@@ -69,7 +69,7 @@
 
 ## プライバシー・セキュリティ設計・ローカル保存先・アンインストール
 
-- **Microsoft Store 審査・署名配布**：Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（現在初回公開審査中・野良インストーラー非配布）。
+- **Microsoft Store 審査・署名配布**：Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（Microsoft Store 公式配布・野良インストーラー非配布）。
 - **開発者サーバーゼロ・テレメトリゼロ**：ファイル・トークン・利用統計を開発者サーバーへ一切送信しません（セッションリプレイ・解析 SDK ゼロ）。Google ドライブのデータは利用者の PC と Google 公式 API の間で直接 HTTPS 通信します。
 - **OAuth・ローカル境界保護**：OAuth ループバックの `redirect_uri` は `http://127.0.0.1:47821`（使用中時は空きループバックポートへ自動フォールバック）に排他バインド＋CSPRNG `state`＋PKCE（`S256`）で保護し、認証完了後は `https://hinatamaxxx.github.io/PlainDrive/auth-complete.html`（またはローカル HTML フォールバック）経由で `plaindrive://auth-complete` を呼び出してアプリ画面へ戻ります。Windows DPAPI トークン保護、`System32` 固定の `dokan2.dll` 読み込み、既定の `CurrentSession` マウント分離（ドライブ設定で他セッション／サービス許可時を除く）、`https://` 限定の `.url` 起動ガードを実装しています。ローカル診断ログでは `AppLog.Redacted` に渡されたドライブ項目名・パスを `[item xxxxxxxx]` に置換（対象例外は `AppLog.Describe` で要約）して保存し、さらにアプリ内のサポート画面からコピーする際に `SanitizeDiagnosticLine` でメールアドレス・OAuth トークン・Windows SID・ユーザープロファイルパスを追加マスクします（共有時は生の `.log` ではなくアプリ内の診断コピーボタンを使用してください）。
 - **全ソースコード公開＆脆弱性報告窓口**：GitHub 上で全ソースコードを公開して第三者による検証を可能にし、GitHub 公式の非公開脆弱性報告窓口（[SECURITY.md](SECURITY.md)）と依存ライブラリの脆弱性監視（Dependabot / Secret Scanning）を運用しています（※外部診断会社による有償の手動セキュリティ監査は未実施です）。

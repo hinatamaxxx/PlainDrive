@@ -7,7 +7,7 @@
 - Product Name: PlainDrive
 - Developer / Publisher: hinatamaxxx (ひなたMAX@hinatamaxxx)
 - Platform: Windows 11 (64-bit x64, Build 22000+)
-- Distribution: Microsoft Store — currently undergoing initial Store certification (MSIX packages signed by Microsoft only; no standalone installers outside the Store). Free download with offline built-in read-only Demo Drive + one-time durable add-on `FullLicense` (`¥2,980 JPY` / `$19.99 USD`; parent app Store ID `9NVXQS885BFS`). Before OAuth key verification, the app shows "接続設定ウィザードを開く…" (Open Connection Setup Wizard…); once the OAuth token-endpoint key check succeeds, "製品版を購入…" (Purchase Full Edition…) appears.
+- Distribution: Microsoft Store — available now on Microsoft Store (MSIX packages signed by Microsoft only; no standalone installers outside the Store). Free download with offline built-in read-only Demo Drive + one-time durable add-on `FullLicense` (`¥2,980 JPY` / `$19.99 USD`; parent app Store ID `9NVXQS885BFS`). Before OAuth key verification, the app shows "接続設定ウィザードを開く…" (Open Connection Setup Wizard…); once the OAuth token-endpoint key check succeeds, "製品版を購入…" (Purchase Full Edition…) appears.
 - Non-Affiliation: Independent Windows application by hinatamaxxx; unaffiliated with Google LLC, Microsoft Corporation, Dokan Project, or rclone.
 
 ## Key Architecture & Features

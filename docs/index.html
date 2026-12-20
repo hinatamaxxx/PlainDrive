@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme-mode="auto" data-store-status="pending">
+<html lang="ja" data-lang="ja" data-theme-mode="auto" data-store-status="live">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -167,7 +167,7 @@
         "url": "https://apps.microsoft.com/detail/9NVXQS885BFS",
         "price": "0",
         "priceCurrency": "JPY",
-        "description": "現在 Microsoft Store の初回公開審査中（Microsoft デジタル署名付き MSIX パッケージのみで配布）。公開後は無料ダウンロードでき、OAuth 設定も Google ログインもインターネット接続も不要のアプリ内蔵デモドライブ（閲覧専用）を体験可能（起動時の Microsoft Store ライセンス確認やデモ内 .url 起動時のブラウザー表示を除く）。ご自身の Google ドライブ利用にはアプリ内で買い切り永続アドオン（FullLicense）の購入が必要です。"
+        "description": "Microsoft Store から無料ダウンロードでき（Microsoft デジタル署名付き MSIX パッケージのみで配布）、OAuth 設定も Google ログインもインターネット接続も不要のアプリ内蔵デモドライブ（閲覧専用）を体験可能（起動時の Microsoft Store ライセンス確認やデモ内 .url 起動時のブラウザー表示を除く）。ご自身の Google ドライブ利用にはアプリ内で買い切り永続アドオン（FullLicense）の購入が必要です。"
       }
     },
     {
@@ -404,7 +404,7 @@
   html[data-lang="th"] span[data-pane="th"],
   html[data-lang="vi"] span[data-pane="vi"] { display: inline !important; }
   html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
-  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
+  html[data-store-status="live"] [data-when-store="live"] { display: none !important; }
 
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -1894,7 +1894,7 @@
         <dd>
           <ul class="spec-bullets">
             <li>有償の第三者セキュリティ診断会社による手動監査は未実施ですが、以下の 4 層の検証可能な体制により透明性と安全性を確保しています。</li>
-            <li>① <strong><span data-when-store="pending">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（現在初回公開審査中・野良インストーラー非配布）</span><span data-when-store="live">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（野良インストーラー非配布）</span></strong> ／ ② <strong>GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口</strong>（<a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）／ ③ <strong>GitHub Secret Scanning ＆ Dependabot 脆弱性監視</strong> ／ ④ <strong>開発者サーバーゼロ設計</strong>（PC ⇄ Google 公式 API 間の直接 HTTPS 通信・<code>http://127.0.0.1:47821</code>（使用中時は空きポート）排他バインド＋CSPRNG <code>state</code>＋PKCE <code>S256</code>・完了後 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> またはローカル HTML 経由で <code>plaindrive://auth-complete</code> へ復帰）。</li>
+            <li>① <strong><span data-when-store="pending">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（Microsoft Store 公式配布・野良インストーラー非配布）</span><span data-when-store="live">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（野良インストーラー非配布）</span></strong> ／ ② <strong>GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口</strong>（<a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）／ ③ <strong>GitHub Secret Scanning ＆ Dependabot 脆弱性監視</strong> ／ ④ <strong>開発者サーバーゼロ設計</strong>（PC ⇄ Google 公式 API 間の直接 HTTPS 通信・<code>http://127.0.0.1:47821</code>（使用中時は空きポート）排他バインド＋CSPRNG <code>state</code>＋PKCE <code>S256</code>・完了後 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> またはローカル HTML 経由で <code>plaindrive://auth-complete</code> へ復帰）。</li>
           </ul>
         </dd>
       </div>
