@@ -7,29 +7,43 @@
 - Product Name: PlainDrive
 - Developer / Publisher: hinatamaxxx (ひなたMAX@hinatamaxxx)
 - Platform: Windows 11 (64-bit x64, Build 22000+)
-- Distribution: Microsoft Store (free download with offline in-memory read-only Demo Drive + one-time durable add-on `FullLicense`)
+- Distribution: Microsoft Store — currently undergoing initial Store certification (MSIX packages signed by Microsoft only; no standalone installers outside the Store). Free download with offline built-in read-only Demo Drive + one-time durable add-on `FullLicense` (Store ID `9NVXQS885BFS`). Before OAuth key verification, the app shows "接続設定ウィザードを開く…" (Open Connection Setup Wizard…); once the OAuth token-endpoint key check succeeds, "製品版を購入…" (Purchase Full Edition…) appears.
 - Non-Affiliation: Independent Windows application by hinatamaxxx; unaffiliated with Google LLC, Microsoft Corporation, Dokan Project, or rclone.
 
 ## Key Architecture & Features
 
-- **Dual-Mount Architecture (selectable per drive)**:
-  1. **Virtual USB Drive Mode (`D:`–`Z:`)**: Uses optional separately installed open-source Dokan Library v2 (`LGPL / MIT`, never bundled; `dokan2.dll` loaded strictly from `Environment.SystemDirectory`). Streams file contents directly over HTTP `Range` requests with an in-memory 1 MiB sliding prefetch buffer for 0-byte local SSD file caching. Supports direct edits `<= 16 MiB` and sequential streaming uploads `> 16 MiB`; `> 16 MiB` partial-overwrite or backward-seek direct exports are not supported (save locally first, then copy). Small app metadata/settings/logs (`%APPDATA%\PlainDrive`, `%LOCALAPPDATA%\PlainDrive`), temporary Explorer preview copies (`%TEMP%\PlainDrive-open`), and "Save to PC" exports still use local storage.
-  2. **Standard Mode (Driver-Free)**: Direct Windows 11 Cloud Files API (`cldapi.dll`) integration with `☁` (cloud-only) / `✓` (kept on device) badges and right-click "Free up space" under `%USERPROFILE%\PlainDrive`.
+- **Dual-Mount Architecture (selectable per registered account drive; 1 Google account = 1 entire My Drive registration; defaults to Virtual USB Drive Mode when Dokan Library v2 is already installed, or Standard Mode when Dokan is not installed)**:
+  1. **Virtual USB Drive Mode (`D:`–`Z:`)**: Uses optional separately installed open-source Dokan Library v2 (`LGPL / MIT`, never bundled; `dokan2.dll` loaded strictly from `Environment.SystemDirectory`). Streams file contents directly over HTTP `Range` requests with a 1 MiB RAM sliding prefetch buffer for 0-byte local SSD file caching. Supports direct edits `<= 16 MiB` (uploaded on save/`FlushFileBuffers` and file close) and sequential streaming uploads `> 16 MiB`; `> 16 MiB` partial/random overwrite or append on existing files (or backward-seek direct exports) returns `NotImplemented` (save locally first, then copy). Small app metadata/settings/logs (`%APPDATA%\PlainDrive`, `%LOCALAPPDATA%\PlainDrive` — redirected under `%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\` in the MSIX edition), temporary preview copies for the built-in Demo Drive or disconnected read-only fallback (`%TEMP%\PlainDrive-open`), and "Save to PC" (`PCへ保存…`) exports still use local storage.
+  2. **Standard Mode (Driver-Free, default when Dokan is not installed)**: Direct Windows 11 Cloud Files API (`cldapi.dll`) integration with `☁` (cloud-only) / `✓` (kept on device) badges and right-click "Free up space" (for synced, non-open files) under `%USERPROFILE%\PlainDrive\<DriveName>`. Files opened in Standard Mode (including via PlainDrive Explorer while connected), files saved/copied into the sync folder, and files pinned "Always keep on this device" consume local disk until dehydrated.
+- **Built-In Demo Drive**: Browsing built-in Demo Drive content requires no Google login or internet connection (Microsoft Store license checks may run on startup, and opening a demo `.url` shortcut opens Google's web page in the default browser). Opening demo files in external apps extracts temporary files to `%TEMP%\PlainDrive-open`; automatic cleanup is attempted on Explorer window close, license activation, and next app startup.
 - **Non-Encrypted Raw Mount**: Files are mounted in their native Google Drive format (readable directly on Google Drive Web and mobile apps).
 - **Safety & Google Drive Edge Cases**:
-  - Multi-Google-account simultaneous sign-in; mount My Drive root (protected from root rename/trash) or any specific folder.
-  - Passwordless 1-click Disconnect (temporary hide) guarded by `FileShare.None` and Windows Restart Manager (`rstrtmgr.dll`).
-  - Deterministic, bijective `rclone`-style fullwidth mapping for Windows-forbidden characters and reserved names.
-  - Duplicate filename disambiguation using immutable Google Drive `fileId` (`<name> (~<id8>)<ext>`).
+  - Multi-Google-account simultaneous sign-in with no fixed app-imposed account limit (simultaneous Virtual USB drives are bounded by available Windows drive letters `D:`–`Z:`, up to 23 letters; storage and transfer quotas follow each Google account's plan). Each signed-in account always mounts its entire My Drive (protecting the My Drive root itself from rename/trash) while signed in, unmounting only on drive removal or sign-out.
+  - Drive removal from list, Google sign-out, and mount-mode switching are blocked while transfers are running, unsent sync-folder files exist, or files are open in other apps. App quit (from the tray) blocks when files are open in other apps, and shows a confirmation dialog before cancelling active transfers. Open-file detection uses `FileShare.None` + Windows Restart Manager (`rstrtmgr.dll`) for Standard Mode sync folders and `%TEMP%\PlainDrive-open`, and Dokan's in-memory open-handle/write-session table for Virtual USB Drive Mode.
+  - Deterministic, bijective `rclone`-style mapping: Windows-forbidden symbols map to fullwidth characters, pre-existing fullwidth symbols and Windows reserved device names (`CON`, `NUL`, etc.) use escape prefix `‛` (U+201B), trailing space maps to `␠`, trailing dot to `．`, and display names use Unicode NFC normalization.
+  - Duplicate filename disambiguation using immutable Google Drive `fileId`: the earliest `CreatedTime` (tie-broken by `fileId` ordinal) keeps the plain name, while others get ` (~<id8>)` (extended/numbered on prefix collision); if the plain-named item is deleted/moved/renamed, a remaining duplicate returns to the plain name on the next listing refresh.
   - Optional read-only `.url` shortcut toggle for Google Docs / Sheets / Slides (default OFF; HTTPS-only URL launch).
-  - Server-side 0-byte move/copy/rename and trash-only deletion (`trashed=true`, never permanent `files.delete`).
-- **Privacy & Security**: Zero developer servers, zero telemetry or session replay, direct HTTPS to Google APIs, loopback OAuth on `127.0.0.1` (default port `47821`, URI scheme `plaindrive://auth-complete`) with CSPRNG `state` + PKCE (`S256`), local DPAPI token protection, and `AppLog.Redacted` local-only logs.
+  - Server-side 0-byte download move/rename/copy applies inside `PlainDrive Explorer` (individual `files.copy` calls; folders copy items sequentially and skip Google Drive shortcuts or items without copy permission, while external app read+write copies perform normal read/write). Deletion never calls permanent `files.delete` and only moves items to Google Drive Trash (`trashed=true`; typically recoverable from Google Drive Trash for 30 days if not permanently emptied and with restore permission).
+- **Privacy & Security**: Zero developer servers, zero telemetry or session replay, direct HTTPS to Google APIs (`googleapis.com`, `accounts.google.com`, `oauth2.googleapis.com`). Loopback OAuth binds `http://127.0.0.1:47821` (or an ephemeral loopback port if busy) with CSPRNG `state` + PKCE (`S256`), redirects the browser to `https://hinatamaxxx.github.io/PlainDrive/auth-complete.html` (or local HTML fallback), and returns to the app via `plaindrive://auth-complete`. OAuth tokens and `SyncState` are DPAPI-encrypted locally (`google-client.json`, change-feed cursors, and locked-folder markers are stored as local plain text). On-disk logs redact item names/paths passed to `AppLog.Redacted` as `[item xxxxxxxx]` (and summarize targeted exceptions); e-mail addresses, OAuth tokens, Windows SIDs, and local user profile paths are additionally scrubbed by `SanitizeDiagnosticLine` when copying diagnostic text via the in-app support button.
 
 ## Official Links
 
 - Official Website: https://hinatamaxxx.github.io/PlainDrive/
+- Usage Guides Index (Japanese): https://hinatamaxxx.github.io/PlainDrive/guides/index.html
 - Google Drive API Setup Guide: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
 - Support & Troubleshooting: https://hinatamaxxx.github.io/PlainDrive/support.html
 - Contact Form: https://hinatamaxxx.github.io/PlainDrive/contact.html
 - Privacy Policy: https://hinatamaxxx.github.io/PlainDrive/privacy.html
 - GitHub Repository: https://github.com/hinatamaxxx/PlainDrive
+
+## Usage Guides (Japanese)
+
+- Guides Hub: https://hinatamaxxx.github.io/PlainDrive/guides/index.html
+- Mount Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:): https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html
+- Fix Google Drive for Desktop C-Drive Cache Bloat: https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html
+- Mount Multiple Google Drive Accounts Simultaneously: https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html
+- Native Windows 11 Explorer Integration Without Extra Drivers: https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-windows-native-explorer-without-driver.html
+- Prevent Duplicate Filenames & Windows Forbidden Character Conflicts: https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html
+- Stream 4K Videos, RAW Photos & AI Assets Without Filling Your SSD: https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html
+- rclone mount vs Google Drive for Desktop vs PlainDrive: https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html
+- Safe Google Drive Operations (30-Day Trash & Open-File Guard): https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html

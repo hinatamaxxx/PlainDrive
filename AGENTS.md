@@ -69,8 +69,8 @@ PlainDrive.exe status | Out-String
 | --- | --- |
 | `package: Microsoft Store (MSIX, …)` | Microsoft Store 版が導入済み |
 | `edition: full (…)` | 製品版ライセンスが有効（全機能利用可） |
-| `transport: Google Drive API (own client, project …)` | 自分の Google API キーでログイン済み（ステップ 3・4 は省略可） |
-| `google-client: yes (project …)` | 自分の Google API キーが登録済み |
+| `transport: Google Drive API (own client, project …)` | 自分の Google OAuth 接続キー（JSON）でログイン済み（ステップ 3・4 は省略可） |
+| `google-client: yes (project …)` | 自分の Google OAuth 接続キー（JSON）が登録済み |
 | `google-sign-in: yes` | Google へログイン済み |
 | `- google-account: <メール>: Active` | 登録済みの各 Google アカウントと状態（`Active`＝ログイン中、`NeedsReauth (…)`＝再ログインが必要など） |
 | `drives: N` | 登録済みのドライブ数と一覧 |
@@ -111,7 +111,7 @@ PlainDrive は開発者サーバーや共有キーを持たず、利用者自身
 | 対象（Audience） | ユーザーの種類「外部」、公開ステータス「本番環境」 | 「テスト中」だと 403 エラーや 7 日失効が起きるため |
 | データアクセス（スコープ） | `https://www.googleapis.com/auth/drive` のみ（`openid`・`email` は自動要求のため追加不要） | アカウント全体のストレージ（マイドライブ）を直接マウントするため |
 | クライアント | 種類「デスクトップ アプリ」（「AI 搭載エージェントに使用する」はオフ） | `http://127.0.0.1:47821`（空きポート自動フォールバック）と PKCE（S256）で認証を受け取るため |
-| 登録 | `PlainDrive.exe register-google` で登録済み（キーは `%APPDATA%\PlainDrive\google-client.json`、トークンは DPAPI で `%LOCALAPPDATA%\PlainDrive\google-accounts\`） | PlainDrive がここから読み込む |
+| 登録 | `PlainDrive.exe register-google` で登録済み（キーは `%APPDATA%\PlainDrive\google-client.json`、トークンは DPAPI で `%LOCALAPPDATA%\PlainDrive\google-accounts\`。MSIX 版では `%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive` および `...\LocalCache\Local\PlainDrive` 配下へ仮想化） | PlainDrive がここから読み込む |
 | 課金・審査 | 請求先アカウント未登録、審査（検証）は申請しない | 無料枠で安全に個人・少人数（100 人まで）利用するため |
 
 ### 進め方
@@ -140,7 +140,7 @@ PlainDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 ## ステップ 4：Google にログインする（利用者操作）
 
-コマンドまたはアプリ画面からログインを開始します（有効時間は 5 分以内）。
+コマンドまたはアプリ画面からログインを開始します（有効時間は 5 分以内。**アプリ内の Google ログインおよびマウント実行には製品版ライセンス `FullLicense` が必要**です）。
 
 ```powershell
 PlainDrive.exe sign-in | Out-String
@@ -150,21 +150,21 @@ PlainDrive.exe sign-in | Out-String
 
 1. マウントしたい Google ドライブのアカウントを選ぶ。
 2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
-3. 完了ページから `plaindrive://auth-complete` でアプリへ戻ります。
+3. 認証後はローカルループバック（`http://127.0.0.1:47821` 等）から完了ページ（`https://hinatamaxxx.github.io/PlainDrive/auth-complete.html` またはローカル HTML）へリダイレクトし、`plaindrive://auth-complete` でアプリへ戻ります。
 
-完了後、`PlainDrive.exe status | Out-String` で `google-sign-in: yes` であることを確認します。
+完了後、`PlainDrive.exe status | Out-String` で `google-sign-in: yes` であることを確認します。なお、アプリ画面（GUI）から未登録アカウントでログインした場合は、そのアカウントのマイドライブ全体が自動登録されます（Dokan Library v2 導入済み環境では仮想 USB モード、未導入環境では標準モードを初期選択）。
 
 ---
 
 ## ステップ 5：ドライブを追加してマウントする
 
-設定ウィンドウの「ドライブ」ページから**「＋ ドライブを追加」**を押し、以下の内容を選びます（パスワード設定は不要です）。
+GUI ログイン時に未登録アカウントのマイドライブ全体が自動登録されますが、手動で追加する場合は設定ウィンドウの「ドライブ」ページから**「＋ ドライブを追加」**を押し、以下の内容を選びます（パスワード設定は不要です）。
 
-- **マウント対象**：Google アカウント全体のストレージ（マイドライブ全体。複数アカウント同時マウントに対応）
-- **マウント方式**：
-  - **仮想 USB ドライブ モード（`D:`〜`Z:`）**：Dokan Library v2 を利用し、16 MiB 以下の RAM ランダム読み書きおよび大容量ファイルのシーケンシャル書き出し・読み取りをローカル SSD 消費 0 バイトで処理（16 MiB 超過の既存ファイルへのインプレース部分ランダム上書きは非対応のため、ローカル編集後にコピーするか標準モードを利用）。
+- **マウント対象**：1 Google アカウント＝アカウント全体のストレージ（マイドライブ全体。複数アカウント同時マウントに対応）
+- **マウント方式**（Dokan Library v2 導入済み環境では仮想 USB モードが初期選択、未導入環境では標準モードが既定）：
+  - **仮想 USB ドライブ モード（`D:`〜`Z:`）**：Dokan Library v2 を利用し、16 MiB 以下の RAM ランダム読み書きおよび大容量ファイルのシーケンシャル書き出し・読み取りをローカル SSD 消費 0 バイトで処理（16 MiB 超過の既存ファイルへのインプレース部分ランダム上書き・追記は `NotImplemented` を返すため、ローカル編集後にコピーするか標準モードを利用）。
   - **標準モード（Windows エクスプローラー Cloud Files 統合）**：追加ドライバー不要でエクスプローラーのナビゲーション ウィンドウに統合。オフライン常時保持にも対応。
-- **CLI での追加**：`PlainDrive.exe drive-vaults` で対象のマイドライブを確認し、`PlainDrive.exe add-drive [表示名] [--account <address>]` でも追加できます（GUI ログイン時は未登録アカウントのマイドライブが自動登録されます）。
+- **CLI での追加**：`PlainDrive.exe drive-vaults` で対象のマイドライブを確認し、`PlainDrive.exe add-drive [表示名] [--account <address>]` でも追加できます（**`FullLicense` が必要**。CLI `add-drive` は**標準モード**で登録されるため、仮想 USB モードにする場合は対象ドライブの「設定」から「仮想 USB ドライブとしてマウント」をオンにしてドライブ文字を選び、「OK（設定を適用）」を押します）。
 
 ---
 
@@ -188,7 +188,7 @@ PlainDrive.exe status | Out-String
 
 ## うまくいかないとき
 
-ログは Microsoft Store 版では `%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs`（通常パスは `%LOCALAPPDATA%\PlainDrive\logs`）に 1 日 1 ファイルで出力されます（ドライブ名・ファイルパス・ユーザー SID は自動匿名化）。
+ログは Microsoft Store 版では `%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs`（通常パスは `%LOCALAPPDATA%\PlainDrive\logs`）に 1 日 1 ファイルで出力されます。ディスク上のログファイルは `AppLog.Redacted` に渡されたドライブ項目名・パスを `[item xxxxxxxx]` に置換（対象例外は `AppLog.Describe` で要約）して保存し、メールアドレス・OAuth トークン・Windows SID・ローカルのユーザープロファイルパスはアプリ内サポート画面の診断コピーボタン使用時に `SanitizeDiagnosticLine` で追加マスクされます（外部へ共有する際は生の `.log` ではなくアプリ内の診断コピーボタンを使用してください）。
 
 | 症状 | よくある原因と対処 |
 | --- | --- |
@@ -205,4 +205,4 @@ PlainDrive.exe status | Out-String
 
 ## アンインストール
 
-Windows の「設定」→「アプリ」→「インストールされているアプリ」から「PlainDrive」をアンインストールします。設定、Google 登録・ログイン情報、ログは削除されます（Google ドライブ上のファイルには影響しません）。標準モードでローカルに保持していたフォルダー（`%USERPROFILE%\PlainDrive`）は必要に応じて手動で片付けられます。
+Windows の「設定」→「アプリ」→「インストールされているアプリ」から「PlainDrive」をアンインストールします。設定、Google 登録・ログイン情報、ログは削除されます（Google ドライブ上のファイルには影響しません）。標準モードでドライブを削除／ログアウトせずにアンインストールした場合は 0 バイトのプレースホルダーやローカルファイルが `%USERPROFILE%\PlainDrive` に残ります（また自動整理時も未送信のローカル編集ファイルは保護のため残されます）。手動削除する場合は未送信の必要なファイルがないか確認・バックアップしてから片付けてください。

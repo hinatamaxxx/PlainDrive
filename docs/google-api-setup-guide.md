@@ -59,9 +59,9 @@ PlainDrive の参照情報（Web にアクセスできる場合は最新のセ�
 
 ### 2. PlainDrive に JSON を登録してログインする
 
-1. PlainDrive の設定ウィンドウで「アカウント」を開き、ダウンロードした JSON ファイルを選びます。
-2. ブラウザーで Google の同意画面が開きます。「このアプリは Google で確認されていません」と表示されたら、左下の**「詳細」→「PlainDrive（安全ではないページ）に移動」**と進み、Google ドライブのアクセス権限にチェックを入れて「次へ」を押します。
-3. 認証完了後、`plaindrive://auth-complete` からアプリへ戻ります。クライアント JSON は `%APPDATA%\PlainDrive\google-client.json`、OAuth トークンは Windows DPAPI で暗号化して `%LOCALAPPDATA%\PlainDrive\google-accounts\` に保存されます。
+1. PlainDrive の設定ウィンドウで**「アカウント」→「Google ドライブ接続ガイドを開く…」→「JSON ファイルを選択…」**を選び、ダウンロードした JSON ファイルを登録します（未購入時は接続キーの登録と簡易確認まで行え、買い切り製品版 `FullLicense` の購入後に Google ログインとマウントが解放されます）。
+2. 製品版ライセンス有効化後に Google ログインを開始すると、ブラウザーで Google の同意画面が開きます。「このアプリは Google で確認されていません」と表示されたら、左下の**「詳細」→「PlainDrive（安全ではないページ）に移動」**と進み、Google ドライブのアクセス権限にチェックを入れて「次へ」を押します。
+3. 認証完了後、ローカルループバック（`http://127.0.0.1:47821`、使用中時は空きループバックポート）から完了ページ（`https://hinatamaxxx.github.io/PlainDrive/auth-complete.html` またはローカル HTML フォールバック）へリダイレクトし、`plaindrive://auth-complete` でアプリへ戻ります。クライアント JSON は `%APPDATA%\PlainDrive\google-client.json`、OAuth トークンは Windows DPAPI で暗号化して `%LOCALAPPDATA%\PlainDrive\google-accounts\` に保存されます（※Microsoft Store 版 MSIX では Windows の仮想化により `%APPDATA%\PlainDrive` は `%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive`、`%LOCALAPPDATA%\PlainDrive` は `...\LocalCache\Local\PlainDrive` 配下へリダイレクトされます）。
 
 ---
 

@@ -1,500 +1,2211 @@
 <!DOCTYPE html>
-<html lang="ja" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme-mode="auto">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlainDrive｜Google ドライブをローカル SSD 消費 0 バイトの外付け D: / Z: ドライブに（Windows 11・買い切り）</title>
-<meta name="description" content="Google ドライブを、ローカル SSD 消費 0 バイトの外付け D: / Z: 仮想 USB ドライブとして直接マウントできる Windows 11（64bit）向け買い切りアプリ。追加ドライバー不要の標準モードも選択可能。複数 Google アカウント同時マウント、設定不要の無料デモドライブ付き。">
+<title>PlainDrive｜Google ドライブを容量ゼロの「外付けドライブ（D: / Z:）」に（Windows 11・買い切り）</title>
+<meta name="description" content="Google ドライブを、そのままの形式でローカル SSD 消費 0 バイトの外付け D: / Z: 仮想 USB ドライブ（Dokan 別途導入時・管理データ等を除く）または追加ドライバー不要の標準モードとして直接マウントできる Windows 11（64bit）向け買い切りアプリ。複数アカウント同時マウント、設定不要の無料デモドライブ付き。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
-<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
-<meta property="og:title" content="PlainDrive｜Google ドライブをローカル SSD 消費 0 バイトの外付け D: / Z: ドライブに">
-<meta property="og:description" content="パソコン版 Google ドライブのキャッシュ肥大化から解放。Dokan Library v2 によるローカル SSD 消費 0 バイトの仮想 USB モードと、追加ドライバー不要の標準モードをドライブごとに選択できる Windows 11 向け完全買い切りアプリ。">
+<meta property="og:title" content="PlainDrive｜Google ドライブを容量ゼロの「外付けドライブ（D: / Z:）」に（Windows 11・買い切り）">
+<meta property="og:description" content="パソコン版 Google ドライブのキャッシュ肥大化から解放。Dokan Library v2 によるローカル SSD 消費 0 バイトの仮想 USB モードと、追加ドライバー不要の標準モードをドライブごとに選択できる Windows 11 向け買い切りアプリ。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/PlainDrive/">
 <meta property="og:site_name" content="PlainDrive">
-<script>(function(){var r=document.documentElement,s=null;try{s=localStorage.getItem('plaindrive-theme-mode')}catch(e){}var m=(s==='light'||s==='dark')?s:'auto',t=m==='auto'?((window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light'):m;r.setAttribute('data-theme',t);r.setAttribute('data-theme-mode',m);var mc=document.getElementById('meta-color-scheme');if(mc)mc.setAttribute('content',m==='auto'?'light dark':m);var mt=document.getElementById('meta-theme-color');if(mt)mt.setAttribute('content',t==='dark'?'#101727':'#faf9f5')})();</script>
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://hinatamaxxx.github.io/PlainDrive/#website","url":"https://hinatamaxxx.github.io/PlainDrive/","name":"PlainDrive","inLanguage":"ja","author":{"@type":"Person","name":"hinatamaxxx","url":"https://github.com/hinatamaxxx"},"about":{"@id":"https://hinatamaxxx.github.io/PlainDrive/#app"}},{"@type":"SoftwareApplication","@id":"https://hinatamaxxx.github.io/PlainDrive/#app","name":"PlainDrive","applicationCategory":"UtilitiesApplication","operatingSystem":"Windows 11 (64-bit)","inLanguage":"ja","url":"https://hinatamaxxx.github.io/PlainDrive/","description":"Google ドライブをローカル SSD 消費 0 バイトの外付け D: / Z: 仮想 USB ドライブ、または追加ドライバー不要の標準 Cloud Files モードとしてマウントできる Windows 11（64bit）向け買い切りアプリ。","author":{"@type":"Person","name":"hinatamaxxx","url":"https://github.com/hinatamaxxx"},"sameAs":["https://github.com/hinatamaxxx/PlainDrive"],"offers":{"@type":"Offer","name":"PlainDrive 無料体験版（オンメモリ デモドライブ付き）","price":"0","priceCurrency":"JPY","description":"Microsoft Store から無料ダウンロードし、OAuth 設定も Google ログインも不要のオンメモリ閲覧専用デモドライブを体験可能。ご自身の Google ドライブ利用には買い切り永続アドオンが必要です。"}}]}</script>
+<script>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('plaindrive-theme-mode'); } catch (e) {}
+  var mode = (stored === 'light' || stored === 'dark') ? stored : 'auto';
+  var theme = mode === 'auto'
+    ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light')
+    : mode;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme-mode', mode);
+  var mc = document.getElementById('meta-color-scheme');
+  if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
+  var mt = document.getElementById('meta-theme-color');
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+})();
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": "https://hinatamaxxx.github.io/PlainDrive/#website",
+      "url": "https://hinatamaxxx.github.io/PlainDrive/",
+      "name": "PlainDrive",
+      "inLanguage": "ja",
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "about": {
+        "@id": "https://hinatamaxxx.github.io/PlainDrive/#app"
+      }
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
+      "name": "PlainDrive",
+      "applicationCategory": "UtilitiesApplication",
+      "operatingSystem": "Windows 11 (64-bit)",
+      "inLanguage": "ja",
+      "url": "https://hinatamaxxx.github.io/PlainDrive/",
+      "downloadUrl": "https://apps.microsoft.com/detail/9NVXQS885BFS",
+      "installUrl": "https://apps.microsoft.com/detail/9NVXQS885BFS",
+      "isAccessibleForFree": true,
+      "featureList": [
+        "Non-encrypted direct Google Drive mount compatible with Web and mobile apps",
+        "0-byte local SSD Virtual USB Drive mount (D:–Z: via separately installed open-source Dokan Library v2)",
+        "Driver-free Windows 11 native Cloud Files API Standard Mode (cldapi.dll)",
+        "Simultaneous multi-account My Drive auto-mount with open-file safety guard",
+        "Direct streaming playback of large videos and photos without local SSD cache",
+        "Zero developer servers (direct HTTPS with user's own Google Cloud OAuth key)",
+        "Free setup-free built-in Demo Drive"
+      ],
+      "description": "Google ドライブをそのままの形式でローカル SSD 消費 0 バイトの外付け D: / Z: 仮想 USB ドライブ（Dokan 別途導入時・管理データ等を除く）または追加ドライバー不要の標準モードとして直接マウントできる Windows 11（64bit）向け買い切りアプリ。",
+      "author": {
+        "@type": "Person",
+        "name": "hinatamaxxx",
+        "url": "https://github.com/hinatamaxxx"
+      },
+      "sameAs": [
+        "https://apps.microsoft.com/detail/9NVXQS885BFS",
+        "https://github.com/hinatamaxxx/PlainDrive"
+      ],
+      "offers": {
+        "@type": "Offer",
+        "name": "PlainDrive 無料体験版（設定・ログイン不要のデモドライブ付き）",
+        "url": "https://apps.microsoft.com/detail/9NVXQS885BFS",
+        "price": "0",
+        "priceCurrency": "JPY",
+        "description": "現在 Microsoft Store の初回公開審査中（Microsoft デジタル署名付き MSIX パッケージのみで配布）。公開後は無料ダウンロードでき、OAuth 設定も Google ログインもインターネット接続も不要のアプリ内蔵デモドライブ（閲覧専用）を体験可能（起動時の Microsoft Store ライセンス確認やデモ内 .url 起動時のブラウザー表示を除く）。ご自身の Google ドライブ利用にはアプリ内で買い切り永続アドオン（FullLicense）の購入が必要です。"
+      }
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://hinatamaxxx.github.io/PlainDrive/#faq",
+      "inLanguage": "ja",
+      "about": {
+        "@id": "https://hinatamaxxx.github.io/PlainDrive/#app"
+      },
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "体験版ではどこまで無料で試せますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "無料ダウンロード後、初回ウィザードの「設定せずにデモドライブを試す」を押せば、OAuth 接続キー設定も Google ログインもインターネット接続も不要のアプリ内蔵「デモドライブ」で専用エクスプローラーの操作感や収録読み物『PlainDriveよもやま話』を試せます（メモ帳等で開いた一時展開ファイルは終了時や次回起動時に自動整理・削除を実行。※起動時の Microsoft Store ライセンス確認やデモ内 .url 起動時のブラウザー表示を除く）。ご自身の Google ドライブは購入前に OAuth 接続キー（JSON）の簡易確認を行い、買い切り製品版の購入後にログインして利用します。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "2 つのマウント方式はどう選べばよいですか？ 追加ドライバーは必要ですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Dokan 未導入時の既定である標準モード（Dokan 導入済み環境では仮想 USB モードを初期選択）は Windows 11 標準の Cloud Files API（cldapi.dll）直結のため、パソコン版 Google ドライブも追加ドライバーも管理者権限も不要です。動画のシーク再生や大容量素材の保管などローカル SSD 消費 0 バイトで使いたいドライブだけ、オープンソースの Dokan Library v2 を別途導入して仮想 USB ドライブ モード（D: / Z:）へ切り替えられます。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "仮想 USB ドライブ モードで 16 MiB 超のファイルを保存・編集するとどうなりますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "16 MiB（約 16.8 MB）以下のファイルはメモリ上で直接編集・保存でき、16 MiB を超える大容量ファイルの新規アップロードや先頭からの一括上書きもローカル一時ファイルを作らずストリーミング送信します。一方、16 MiB 超の既存ファイルの部分上書き・追記や書き込み位置を巻き戻す直接書き出しには非対応のため、一度 PC 側に保存してからドライブへコピーしてください。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "複数の Google アカウントを同時にマウントできますか？ Web 版やスマホとも共有できますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "はい。個人用・仕事用・サブ用など複数の Google アカウントへ同時にログインでき、各アカウントのマイドライブ全体をログイン中常時マウントできます（アプリ側の固定アカウント数上限なし。仮想 USB 同時マウント数は空きドライブ文字 D:〜Z: 最大 23 文字の範囲内、保存容量や転送枠は各 Google アカウントの契約プランに従います）。非暗号化の生マウント専用のため、保存したファイルは Web 版やスマホの Google ドライブアプリからもそのまま閲覧・共有できます。ファイル名や中身まで AES-256 で暗号化したい場合は姉妹アプリの CryptDrive をご利用ください。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "なぜ最初に無料の OAuth 接続キー（JSON）を自分で作るのですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "共有ログインの維持に伴う外部審査コストを避けて買い切りを実現し、他ユーザーとの API 通信枠共有による速度制限も防ぐためです。Google Cloud の無料枠のみで完結し、クレジットカード登録は不要。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "買い切り後に月額料金はかかりますか？ 複数台の Windows 11 PC でも使えますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "一度の買い切りで月額料金はかかりません（個人・法人とも利用可、Google ドライブの保存容量料金は別）。別の Windows 11 PC でも同じ Microsoft アカウントでサインインして「購入を復元」を押せば利用できます。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "大容量アップロードが 1 日 750 GB 付近で止まるのはなぜですか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "PlainDrive 独自の制限ではなく、Google ドライブ側の 1 アカウントあたり 1 日 750 GB のアップロード・複製上限（Web・公式アプリ・API 合算／読み込み・移動・名前変更は対象外）に達したためです。約 24 時間後に自動回復します。"
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Google ドライブ上の同名ファイルや記号、Google ドキュメントはどう扱われますか？",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "普段は意識せずそのまま使えます。Windows のファイル名に使えない記号が含まれるファイルや同一フォルダー内の同名ファイルは、裏側で自動的に全角置き換えや識別 ID 付き表示を行って上書き事故を防ぎます。設定から「Google ドキュメント等のショートカットを表示」をオンにすれば、Google ドキュメントやスプレッドシートもブラウザーで直接開けます。"
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#faf9f5,#101727);--bg-subtle:light-dark(#efefe9,#172136);--bg-elevated:light-dark(#fff,#1b263c);--bg-inset:light-dark(#e8edf2,#24324d);--seg-selected:light-dark(#fff,#334566);--pill-edge:light-dark(rgba(15,23,42,.12),rgba(255,255,255,.16));--border:light-dark(#cbd5e1,#334566);--border-subtle:light-dark(#dfe5ec,rgba(255,255,255,.09));--border-strong:light-dark(#94a3b8,rgba(255,255,255,.24));--text:light-dark(#142038,#f5f7fb);--text-muted:light-dark(#3b4b63,#c7d4e8);--text-subtle:light-dark(#52627a,#a9bad4);--accent:light-dark(#0369a1,#38bdf8);--accent-hover:light-dark(#075985,#7dd3fc);--accent-soft:light-dark(rgba(2,132,199,.08),rgba(56,189,248,.12));--accent-border:light-dark(rgba(3,105,161,.28),rgba(56,189,248,.32));--cyan:light-dark(#0e7490,#22d3ee);--cyan-soft:light-dark(rgba(14,116,144,.1),rgba(34,211,238,.12));--btn-primary-bg:light-dark(#0369a1,#38bdf8);--btn-primary-bg-hover:light-dark(#075985,#7dd3fc);--btn-primary-fg:light-dark(#fff,#082f49);--ok:light-dark(#047857,#34d399);--ok-soft:light-dark(rgba(4,120,87,.1),rgba(52,211,153,.14));--warn-bg:light-dark(#fffbeb,#231b0e);--warn-border:light-dark(#b45309,#f59e0b);--warn-text:light-dark(#78350f,#fde68a);--shadow-sm:0 1px 2px light-dark(rgba(15,23,42,.06),rgba(0,0,0,.35));--shadow-md:0 12px 32px light-dark(rgba(15,23,42,.08),rgba(0,0,0,.45));--radius-sm:6px;--radius-md:10px;--radius-lg:16px;--font-sans:"Segoe UI Variable Text","Segoe UI","Hiragino Sans","Yu Gothic UI","Meiryo",system-ui,sans-serif;--font-mono:"Cascadia Mono",Consolas,ui-monospace,SFMono-Regular,monospace;--ease:cubic-bezier(.22,1,.36,1)}
-:root:has(>head>meta[name="color-scheme"][content="light"]),html[data-theme="light"]{color-scheme:light}
-:root:has(>head>meta[name="color-scheme"][content="dark"]),html[data-theme="dark"]{color-scheme:dark}
-*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%;scrollbar-gutter:stable;scroll-padding-top:76px;background:var(--bg);accent-color:var(--accent)}
-body{margin:0;font-family:var(--font-sans);font-size:1rem;line-height:1.75;color:var(--text);background:var(--bg);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
-a{color:var(--accent);text-decoration:none;text-underline-offset:3px}a:hover{color:var(--accent-hover);text-decoration:underline}
-button{font:inherit}strong{font-weight:650;color:var(--text)}:focus-visible{outline:2.5px solid var(--accent);outline-offset:2px;border-radius:4px}
-code,kbd{font-family:var(--font-mono);font-size:.86em;background:var(--bg-inset);border:1px solid var(--border-subtle);padding:.08em .38em;border-radius:6px;color:var(--text);overflow-wrap:anywhere}
-.visually-hidden:where(:not(:focus-within,:active)){position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important}
-.skip-link{position:fixed;top:-100px;left:16px;z-index:200;padding:10px 16px;border-radius:10px;background:var(--btn-primary-bg);color:var(--btn-primary-fg);font-size:.875rem;font-weight:650}
-.skip-link:focus-visible{top:12px;color:var(--btn-primary-fg);text-decoration:none}
-.icon{display:inline-block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;vertical-align:middle}
-.site-header{position:sticky;top:0;z-index:100;background:color-mix(in oklab,var(--bg) 88%,transparent);backdrop-filter:saturate(140%) blur(12px);border-bottom:1px solid var(--border-subtle)}
-.header-inner{max-width:1120px;margin:0 auto;padding:10px 20px;display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:inline-flex;align-items:center;gap:10px;font-weight:700;font-size:1.0625rem;color:var(--text);letter-spacing:-.01em;text-decoration:none}
-.brand:hover{color:var(--accent);text-decoration:none}.brand-mark{width:30px;height:30px;flex:none}
-.site-nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.site-nav a{color:var(--text-muted);font-size:.875rem;font-weight:550;padding:6px 10px;border-radius:6px;min-height:36px;display:inline-flex;align-items:center}
-.site-nav a:hover{color:var(--text);background:var(--accent-soft);text-decoration:none}
-.theme-seg{display:inline-grid;grid-template-columns:repeat(3,34px);padding:3px;background:var(--bg-subtle);border:1px solid var(--border);border-radius:999px}
-.theme-seg button{width:34px;height:30px;border:0;background:transparent;color:var(--text-muted);border-radius:999px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0}
-.theme-seg button[aria-pressed="true"]{background:var(--seg-selected);color:var(--accent);box-shadow:0 1px 2px var(--pill-edge)}
-.theme-seg button:hover:not([aria-pressed="true"]){color:var(--text)}
-.container{max-width:1120px;margin:0 auto;padding:0 20px}
-section.block{padding:56px 0;border-bottom:1px solid var(--border-subtle)}section.block:last-of-type{border-bottom:0}
-.section-kicker{display:inline-block;font-size:.8125rem;font-weight:700;letter-spacing:.04em;color:var(--accent);margin:0 0 8px}
-.section-title{margin:0 0 12px;font-size:clamp(1.4rem,1.05rem + 1.4vw,2rem);line-height:1.3;letter-spacing:-.02em;text-wrap:balance}
-.section-lead{margin:0 0 28px;max-width:68ch;color:var(--text-muted)}
-p,.card ul li{text-wrap:pretty}
-.nw{white-space:nowrap}
-.hero{padding:52px 0 48px;border-bottom:1px solid var(--border-subtle);background:radial-gradient(900px 420px at 85% 0%,var(--accent-soft),transparent 70%)}
-.hero-grid{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:36px;align-items:center}
-.hero h1{margin:0 0 16px;font-size:clamp(1.68rem,1.15rem + 1.85vw,2.45rem);line-height:1.25;letter-spacing:-.025em;text-wrap:balance}.hero h1 .hl{color:var(--accent)}
-.hero-sub{margin:0 0 22px;font-size:1.04rem;color:var(--text-muted);max-width:58ch}
-.hero-pills{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 26px;padding:0}
-.hero-pills li{font-size:.8125rem;font-weight:600;padding:5px 11px;border-radius:999px;background:var(--bg-elevated);border:1px solid var(--border);color:var(--text)}
-.hero-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:10px 20px;border-radius:10px;border:1px solid var(--border-strong);background:var(--bg-elevated);color:var(--text);font-weight:650;font-size:.9375rem;text-decoration:none;cursor:pointer;box-shadow:var(--shadow-sm);transition:background-color 140ms var(--ease),border-color 140ms var(--ease)}
-.btn:hover{background:var(--bg-subtle);border-color:var(--accent);color:var(--text);text-decoration:none}
-.btn-primary{background:var(--btn-primary-bg);border-color:var(--btn-primary-bg);color:var(--btn-primary-fg)}
-.btn-primary:hover{background:var(--btn-primary-bg-hover);border-color:var(--btn-primary-bg-hover);color:var(--btn-primary-fg)}
-.hero-note{margin:14px 0 0;font-size:.85rem;color:var(--text-subtle)}
-.hero-showcase{margin:0}
-.showcase-frame{background:var(--bg-elevated);border:1px solid var(--border);border-radius:16px;box-shadow:var(--shadow-md);overflow:hidden;font-size:.8125rem}
-.win-titlebar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 14px;background:var(--bg-subtle);border-bottom:1px solid var(--border-subtle)}
-.win-tab{display:inline-flex;align-items:center;gap:7px;padding:4px 11px;background:var(--bg-elevated);border:1px solid var(--border-subtle);border-radius:7px;font-weight:650;color:var(--text)}
-.win-actions{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
-.win-action{display:inline-flex;align-items:center;gap:4px;padding:3px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg-elevated);color:var(--text-muted);font-weight:600;font-size:.71rem;white-space:nowrap}
-.win-action.primary{border-color:var(--accent-border);background:var(--accent-soft);color:var(--accent);font-weight:700}
-.win-address{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border-subtle);background:var(--bg-elevated)}
-.win-crumb{font-family:var(--font-mono);font-size:.78rem;color:var(--text);background:var(--bg-subtle);padding:3px 9px;border-radius:6px;border:1px solid var(--border-subtle);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.win-zero-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;background:var(--ok-soft);color:var(--ok);font-weight:700;font-size:.73rem;white-space:nowrap}
-.win-body{display:grid;grid-template-columns:152px minmax(0,1fr);min-height:248px}
-.win-sidebar{padding:10px 8px;border-right:1px solid var(--border-subtle);background:color-mix(in oklab,var(--bg-subtle) 55%,var(--bg-elevated));display:flex;flex-direction:column;gap:4px}
-.win-side-group{font-size:.7rem;font-weight:700;color:var(--text-subtle);padding:6px 8px 2px}
-.win-side-item{display:flex;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;color:var(--text-muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.win-side-item.active{background:var(--accent-soft);color:var(--accent);font-weight:700}
-.win-files{padding:10px 12px;display:flex;flex-direction:column;gap:6px}
-.win-file-row{display:grid;grid-template-columns:20px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 8px;border-radius:7px;border:1px solid transparent}
-.win-file-row:hover{background:var(--bg-subtle);border-color:var(--border-subtle)}
-.win-file-name{font-weight:600;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.win-file-sub{display:block;font-size:.71rem;color:var(--text-subtle);font-weight:400}
-.win-tag{font-size:.71rem;font-weight:650;padding:2px 7px;border-radius:999px;background:var(--bg-inset);color:var(--text-muted);white-space:nowrap}
-.win-tag.cloud{background:var(--accent-soft);color:var(--accent)}.win-tag.local{background:var(--ok-soft);color:var(--ok)}
-.win-statusbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 14px;font-size:.73rem;color:var(--text-subtle);background:var(--bg-subtle);border-top:1px solid var(--border-subtle)}
-.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.card{background:var(--bg-elevated);border:1px solid var(--border);border-radius:16px;padding:24px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:12px}
-.card.featured{border-color:var(--accent-border);box-shadow:0 0 0 1px var(--accent-border),var(--shadow-sm)}
-.mode-badge{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent);border:1px solid var(--accent-border)}
-.mode-badge.alt{background:var(--cyan-soft);color:var(--cyan);border-color:color-mix(in oklab,var(--cyan) 32%,transparent)}
-.card h3{margin:0;font-size:1.15rem;line-height:1.4}.card p{margin:0;color:var(--text-muted);font-size:.94rem}
-.card ul{margin:0;padding-left:1.25em;color:var(--text-muted);font-size:.93rem}.card ul li{margin-bottom:6px}.card ul li:last-child{margin-bottom:0}
-.callout{margin-top:8px;padding:13px 16px;border-radius:0 var(--radius-md) var(--radius-md) 0;font-size:.875rem;line-height:1.65}
-.callout-warn{background:var(--warn-bg);border-left:3.5px solid var(--warn-border);color:var(--warn-text)}.callout-warn strong{color:var(--warn-text)}
-.callout-info{background:var(--accent-soft);border-left:3.5px solid var(--accent);color:var(--text-muted)}
-.table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:16px;background:var(--bg-elevated);box-shadow:var(--shadow-sm)}
-table{width:100%;border-collapse:collapse;min-width:680px;font-size:.9rem}
-th,td{padding:13px 15px;text-align:left;vertical-align:top;border-bottom:1px solid var(--border-subtle)}
-thead th{background:var(--bg-subtle);font-weight:700;color:var(--text);border-bottom:1px solid var(--border)}
-tbody th{font-weight:650;color:var(--text);width:21%}tbody td{color:var(--text-muted)}tbody tr:last-child th,tbody tr:last-child td{border-bottom:0}
-.col-highlight{background:color-mix(in oklab,var(--accent-soft) 65%,transparent)}
-.step-list{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
-.step-card{background:var(--bg-elevated);border:1px solid var(--border);border-radius:16px;padding:22px}
-.step-num{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--btn-primary-bg);color:var(--btn-primary-fg);font-weight:750;font-size:.875rem;margin-bottom:10px}
-.step-card h3{margin:0 0 8px;font-size:1.05rem}.step-card p{margin:0;font-size:.92rem;color:var(--text-muted)}
-.faq-list{display:grid;gap:12px}
-details.faq-item{background:var(--bg-elevated);border:1px solid var(--border);border-radius:10px;padding:16px 20px}
-details.faq-item summary{cursor:pointer;font-weight:650;color:var(--text);list-style-position:outside}
-details.faq-item p{margin:12px 0 0;color:var(--text-muted);font-size:.94rem}
-.specs-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
-.legal-box{margin-top:22px;padding:20px 22px;background:var(--bg-elevated);border:1px solid var(--border);border-radius:16px;font-size:.9rem;color:var(--text-muted)}
-.legal-box h3{margin:0 0 10px;font-size:1.02rem;color:var(--text)}.legal-box p{margin:0 0 10px}.legal-box p:last-child{margin-bottom:0}
-.site-footer{border-top:1px solid var(--border);background:var(--bg-subtle);padding:32px 0 40px;font-size:.875rem;color:var(--text-subtle)}
-.footer-nav{display:flex;flex-wrap:wrap;gap:14px 20px;margin-bottom:16px}
-.footer-nav a{color:var(--text-muted);font-weight:550}.footer-nav a:hover{color:var(--accent)}
-.footer-copy{margin:8px 0 0;line-height:1.65}
-@media (max-width:960px){.hero-grid,.grid-2,.grid-3,.step-list,.specs-grid{grid-template-columns:1fr}.hero-showcase{display:none!important}.site-nav .nav-sec{display:none}}
-@media (max-width:600px){.win-body{grid-template-columns:1fr}.win-sidebar{border-right:0;border-bottom:1px solid var(--border-subtle);flex-direction:row;flex-wrap:wrap}.win-side-group{width:100%}section.block{padding:40px 0}}
-@media (max-width:580px){.site-header{position:static}.header-inner{padding:8px 16px;gap:6px 8px}.site-nav{order:3;width:100%;justify-content:center}.hero{padding:24px 0 28px}}
-@media (max-width:499px){.hero{text-align:center}.hero-pills,.hero-actions{justify-content:center}}
-@media (max-width:440px){.nw{white-space:normal}}
-@media (max-width:420px){.hero-actions{flex-direction:column;align-items:stretch}.hero-actions .btn{width:100%}}
-@media (max-height:700px){html{scroll-padding-top:56px}.header-inner{min-height:48px;padding:6px 20px}.site-nav a{min-height:32px;padding:4px 9px}.hero{padding:18px 0 16px}.hero-grid{gap:24px}.hero .section-kicker{margin:0 0 6px;font-size:.78rem}.hero h1{margin:0 0 10px;font-size:clamp(1.52rem,1.12rem + 1.35vw,2.05rem);line-height:1.23}.hero-sub{margin:0 0 12px;font-size:.95rem;line-height:1.55}.hero-pills{gap:6px;margin:0 0 14px}.hero-pills li{font-size:.76rem;padding:3px 9px;line-height:1.4}.hero-actions{gap:8px}.hero .hero-actions .btn{min-height:40px;padding:8px 15px;font-size:.875rem}.hero-note{margin:10px 0 0;font-size:.8rem;line-height:1.45}.hero-showcase .win-titlebar,.hero-showcase .win-address,.hero-showcase .win-statusbar{padding-top:5px;padding-bottom:5px}.hero-showcase .win-body{min-height:0}.hero-showcase .win-sidebar{padding:6px;gap:2px}.hero-showcase .win-side-item{padding:3px 7px}.hero-showcase .win-files{padding:6px 10px;gap:3px}.hero-showcase .win-file-row{padding:4px 6px}}
-@media (max-width:420px) and (max-height:640px){.container{padding:0 12px}.header-inner{min-height:0;padding:4px 12px;gap:2px 6px}.brand{font-size:.95rem;gap:7px}.brand-mark{width:24px;height:24px}.theme-seg{grid-template-columns:repeat(3,30px);padding:2px}.theme-seg button{width:30px;height:26px}.site-nav a{min-height:30px;padding:3px 7px;font-size:.8rem}.hero{padding:10px 0 14px}.hero .section-kicker{font-size:.74rem;margin:0 0 4px;line-height:1.3}.hero h1{font-size:1.28rem;line-height:1.22;margin:0 0 6px}.hero-sub{font-size:.83rem;line-height:1.45;margin:0 0 8px}.hero-pills{gap:4px;margin:0 0 8px}.hero-pills li{font-size:.72rem;padding:2px 7px;line-height:1.32}.hero-actions{gap:6px}.hero .hero-actions .btn{min-height:40px;padding:6px 10px;font-size:.82rem;line-height:1.25}}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition:none!important}}
-@media (forced-colors:active){:focus-visible{outline:2px solid Highlight}.btn,.card,.showcase-frame,.theme-seg button[aria-pressed="true"]{border:1px solid CanvasText}}
+  :root {
+    color-scheme: light dark;
+    --bg: #f8fafc;
+    --bg-subtle: #f1f5f9;
+    --bg-elevated: #ffffff;
+    --bg-inset: #e2e8f0;
+    --seg-selected: #ffffff;
+    --art-shadow: #0f172a;
+    --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --border-strong: #94a3b8;
+    --text: #0f172a;
+    --text-muted: #334155;
+    --text-subtle: #475569;
+    --accent: #0369a1;
+    --accent-hover: #075985;
+    --accent-soft: rgba(3, 105, 161, 0.07);
+    --accent-border: rgba(3, 105, 161, 0.24);
+    --btn-primary-bg: #0369a1;
+    --btn-primary-bg-hover: #075985;
+    --btn-primary-fg: #ffffff;
+    --shield: #047857;
+    --warn-border: #d97706;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+    --shadow-frame: 0 12px 32px -12px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.05);
+    --radius-sm: 6px;
+    --radius-md: 8px;
+    --radius-lg: 12px;
+    --font-sans: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, Menlo, monospace;
+    --text-heading: clamp(1.3rem, 2.3vw, 1.65rem);
+    --text-body: 1rem;
+    --text-sm: 0.875rem;
+    --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    accent-color: var(--accent);
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="light"]),
+  html[data-theme="light"] {
+    color-scheme: light;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #0b0f19;
+      --bg-subtle: #111827;
+      --bg-elevated: #151e31;
+      --bg-inset: #1e293b;
+      --seg-selected: #283650;
+      --art-shadow: #3b4f73;
+      --pill-edge: rgba(255, 255, 255, 0.14);
+      --border: #27354d;
+      --border-subtle: rgba(148, 163, 184, 0.13);
+      --border-strong: rgba(148, 163, 184, 0.28);
+      --text: #f8fafc;
+      --text-muted: #cbd5e1;
+      --text-subtle: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #7dd3fc;
+      --accent-soft: rgba(56, 189, 248, 0.10);
+      --accent-border: rgba(56, 189, 248, 0.26);
+      --btn-primary-bg: #0284c7;
+      --btn-primary-bg-hover: #0369a1;
+      --btn-primary-fg: #ffffff;
+      --shield: #34d399;
+      --warn-border: #f59e0b;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+      --shadow-frame: 0 16px 38px -12px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.055);
+    }
+    :root:not([data-theme="light"]) .vault-art {
+      filter: drop-shadow(0 0 1px rgba(245, 246, 250, 0.28));
+    }
+  }
+
+  :root:has(> head > meta[name="color-scheme"][content="dark"]),
+  html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #0b0f19;
+    --bg-subtle: #111827;
+    --bg-elevated: #151e31;
+    --bg-inset: #1e293b;
+    --seg-selected: #283650;
+    --art-shadow: #3b4f73;
+    --pill-edge: rgba(255, 255, 255, 0.14);
+    --border: #27354d;
+    --border-subtle: rgba(148, 163, 184, 0.13);
+    --border-strong: rgba(148, 163, 184, 0.28);
+    --text: #f8fafc;
+    --text-muted: #cbd5e1;
+    --text-subtle: #94a3b8;
+    --accent: #38bdf8;
+    --accent-hover: #7dd3fc;
+    --accent-soft: rgba(56, 189, 248, 0.10);
+    --accent-border: rgba(56, 189, 248, 0.26);
+    --btn-primary-bg: #0284c7;
+    --btn-primary-bg-hover: #0369a1;
+    --btn-primary-fg: #ffffff;
+    --shield: #34d399;
+    --warn-border: #f59e0b;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
+    --shadow-frame: 0 16px 38px -12px rgba(0, 0, 0, 0.56), 0 0 0 1px rgba(255, 255, 255, 0.055);
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]) .vault-art,
+  html[data-theme="dark"] .vault-art {
+    filter: drop-shadow(0 0 1px rgba(245, 246, 250, 0.28));
+  }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    scrollbar-gutter: stable;
+    scroll-padding-top: 76px;
+    background-color: var(--bg);
+  }
+  body {
+    margin: 0;
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: 1.7;
+    color: var(--text);
+    background-color: var(--bg);
+    -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  button, select { font: inherit; }
+  strong { font-weight: 600; color: var(--text); }
+  img { display: block; max-width: 100%; height: auto; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  code {
+    font-family: inherit;
+    font-size: inherit;
+    font-weight: 600;
+    background: none;
+    border: 0;
+    padding: 0;
+    color: inherit;
+    overflow-wrap: anywhere;
+  }
+  #specs code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--text);
+  }
+
+  .visually-hidden {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    padding: 0 !important;
+    margin: -1px !important;
+    overflow: hidden !important;
+    clip-path: inset(50%) !important;
+    white-space: nowrap !important;
+    border: 0 !important;
+  }
+  .skip-link {
+    position: fixed;
+    top: -100px;
+    left: 16px;
+    z-index: 200;
+    padding: 10px 16px;
+    border-radius: var(--radius-md);
+    background-color: var(--text);
+    color: var(--bg);
+    font-size: var(--text-sm);
+    font-weight: 600;
+  }
+  .skip-link:focus-visible { top: 12px; text-decoration: none; }
+
+  .icon {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    flex-shrink: 0;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    fill: none;
+    vertical-align: middle;
+  }
+
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
+  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  .brand, .site-nav, .header-controls { display: flex; align-items: center; }
+  .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
+  .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
+  .brand:hover { color: var(--accent); text-decoration: none; }
+  .brand-mark { display: block; width: 35px; height: 35px; flex-shrink: 0; }
+  .site-nav { justify-self: center; gap: clamp(15px, 1.8vw, 27px); font-size: var(--text-sm); font-weight: 600; overflow-x: auto; scrollbar-width: thin; }
+  .site-nav a { white-space: nowrap; padding-block: 7px; color: var(--text-muted); outline-offset: -2px; }
+  .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--accent); text-decoration: underline 2px; text-underline-offset: 5px; }
+  .header-controls { justify-self: end; flex: none; gap: 12px; }
+  .lang-select { font: inherit; font-size: var(--text-sm); background: var(--bg); color: var(--text); border: 0; padding: 6px 2px; cursor: pointer; width: 118px; max-width: 118px; }
+  .theme-seg {
+    display: grid; grid-template-columns: repeat(3, 1fr); isolation: isolate;
+    padding: 3px; width: 117px; background: var(--bg-inset); border-radius: 40px;
+  }
+  .theme-seg button, .theme-pill { grid-row: 1; border-radius: 40px; }
+  .theme-seg button {
+    display: flex; align-items: center; justify-content: center; gap: 5px;
+    min-width: 0; min-height: 31px; padding: 0; color: var(--text-muted);
+    background: transparent; border: 0; cursor: pointer;
+  }
+  .theme-seg button:hover, .theme-seg button[aria-pressed="true"] { color: var(--accent); }
+  .theme-pill {
+    grid-column: 1; z-index: -1; background: var(--seg-selected);
+    box-shadow: 0 1px 4px #081a381c, inset 0 0 0 1px var(--pill-edge);
+    transform: translateX(200%);
+  }
+  .theme-seg button:first-of-type { grid-column: 1; }
+  html[data-theme-mode="light"] .theme-pill { transform: translateX(0); }
+  html[data-theme-mode="dark"] .theme-pill { transform: translateX(100%); }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-pill { transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1); }
+  }
+  @media (forced-colors: active) {
+    .theme-seg button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  }
+  footer { border-top: 1px solid var(--border); background: var(--bg-subtle); padding: 32px max(5%, (100% - 1120px) / 2); color: var(--text-muted); font-size: var(--text-sm); }
+  .footer-nav, .footer-inner, .footer-links { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 22px; }
+  .footer-inner { justify-content: space-between; }
+  footer a { color: var(--text); padding-block: 5px; font-weight: 600; }
+  .footer-legal { margin: 20px 0 0; color: var(--text-subtle); }
+  @media (max-width: 1060px) {
+    .header-inner { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; padding: 7px 4% 2px; gap: 2px 10px; }
+    .site-nav { order: 3; width: 100%; gap: 20px; }
+    .site-nav a { padding-block: 4px; }
+    html { scroll-padding-top: 92px; }
+  }
+  @media (max-height: 740px) {
+    .header-inner { min-height: 50px; padding-block: 6px; }
+  }
+  @media (max-width: 1060px) and (max-height: 740px) {
+    .header-inner { min-height: 0; padding-block: 5px 1px; gap: 0 10px; }
+    .brand-mark { width: 28px; height: 28px; }
+    .brand { font-size: 20px; }
+    .site-nav a { padding-block: 3px; font-size: 13px; }
+  }
+  @media (max-width: 540px) {
+    .header-inner { padding-inline: 16px; }
+    .brand { gap: 5px; font-size: 19px; }
+    .brand-mark { width: 26px; height: 26px; }
+    .header-controls { gap: 5px; }
+    .header-controls .theme-seg { width: 102px; }
+    .lang-select { font-size: 13px; width: auto; max-width: 21vw; }
+    .site-nav { font-size: 13px; gap: 12px; justify-content: space-between; }
+  }
+  @media (max-width: 500px) {
+    .site-nav { mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent); padding-inline: 10px; margin-inline: -10px; width: calc(100% + 20px); }
+  }
+  @media (max-width: 365px) {
+    .header-inner { padding-inline: 10px; gap: 2px; }
+    .brand { font-size: 16px; }
+    .header-controls .theme-seg { width: 94px; }
+  }
+  @media (max-height: 480px) { .site-header { position: static; } }
+
+  main { margin: auto; max-width: 1176px; padding: 0 28px 100px; overflow-wrap: anywhere; }
+  .hero-copy { padding: clamp(22px, 4.2svh, 54px) 0 clamp(22px, 3.8svh, 46px); }
+  .hero-main { min-width: 0; }
+  @media (min-width: 961px) {
+    .hero-copy {
+      display: grid;
+      grid-template-columns: minmax(0, 1.2fr) minmax(300px, 0.8fr);
+      column-gap: clamp(28px, 3.6vw, 56px);
+      align-items: center;
+      align-content: center;
+      min-height: min(calc(100svh - 110px), 680px);
+      padding: clamp(26px, 4.8svh, 58px) 0 clamp(24px, 4.2svh, 50px);
+    }
+    .hero-main { max-width: 40.5rem; }
+  }
+  .platform { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-muted); font-family: var(--font-sans); font-size: 0.84rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em; }
+  .platform svg { width: 15px; height: 15px; fill: var(--accent); flex-shrink: 0; }
+  .platform-group { display: contents; }
+  .platform-group > span + span { border-left: 1px solid var(--border-strong); padding-left: 10px; }
+  .hero h1 {
+    width: 100%; margin: clamp(12px, 2svh, 20px) 0 clamp(12px, 1.8svh, 18px);
+    font-size: clamp(1.6rem, 0.95rem + 1.9vw, 2.55rem);
+    line-height: 1.28; letter-spacing: -.05em; font-weight: 850; text-wrap: balance;
+  }
+  .nw { white-space: nowrap; }
+  .hero em { font-style: normal; color: var(--accent); }
+  .vault-art { display: block; width: 100%; max-width: 440px; height: auto; justify-self: center; align-self: center; color: var(--text); }
+  .hero-box { width: 100%; padding: 0; background: none; border: 0; }
+  .hero-lead { width: 100%; max-width: 40rem; margin: 0 0 clamp(16px, 2.4svh, 24px); color: var(--text-muted); font-size: clamp(0.9375rem, 0.88rem + 0.2vw, 1.02rem); line-height: 1.76; text-wrap: pretty; }
+  .hero-cta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px 18px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+  .hero-pills {
+    width: 100%;
+    margin: clamp(14px, 2svh, 20px) 0 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .hero-pills li {
+    position: relative;
+    padding-left: 20px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    line-height: 1.5;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+  .hero-pills li::before {
+    content: "✓";
+    position: absolute;
+    left: 0;
+    top: 0;
+    color: var(--shield);
+    font-weight: 800;
+  }
+  .store-badge-link {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px 14px;
+    width: fit-content;
+    color: var(--btn-primary-fg);
+    font-weight: 700;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+  .store-badge-link:hover { text-decoration: none; }
+  .store-badge-link > span {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 20px;
+    min-block-size: 46px;
+    border-radius: 10px;
+    background-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    transition: background-color 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .store-badge-link:hover > span {
+    background-color: var(--btn-primary-bg-hover);
+    transform: translateY(-1px);
+  }
+  .store-badge-link img {
+    height: 46px;
+    width: auto;
+    display: block;
+    transition: transform 160ms var(--ease), opacity 160ms var(--ease);
+  }
+  .store-badge-link:hover img { transform: translateY(-1px); opacity: 0.94; }
+  .hero-stage { margin: 0; }
+  @media (min-width: 761px) {
+    .hero-stage { max-width: min(100%, calc((100svh - 148px) * 16 / 9)); margin-inline: auto; }
+  }
+  @media (min-width: 761px) and (max-height: 800px) {
+    .hero-stage figcaption { line-height: 1.5; }
+  }
+  .hero-stage-media {
+    margin: 0; padding: clamp(8px, 1vw, 14px); border: 1px solid var(--border);
+    background: var(--bg-elevated); border-radius: 16px; box-shadow: var(--shadow-frame);
+  }
+  .hero-stage-media video:not([src]), .gif-frame video:not([src]) { visibility: hidden; }
+  @media (scripting: none) { #hero-demo-clip, #demo-vault { display: none !important; } }
+  .hero-stage-media video { display: block; width: 100%; height: auto; aspect-ratio: 16/9; border-radius: 8px; }
+  .hero-stage figcaption { margin-top: clamp(12px, 5svh - 18px, 22px); color: var(--text-muted); text-align: center; font-size: var(--text-sm); text-wrap: pretty; }
+  @media (max-width: 960px) {
+    .vault-art { display: none !important; }
+    .hero-lead { max-width: none; font-size: 0.9375rem; }
+  }
+  @media (max-width: 760px) {
+    .hero-copy { padding: 18px 0 22px; }
+    .platform { font-size: clamp(0.6875rem, 0.55rem + 0.5vw, 0.8125rem); gap: 4px 8px; }
+    .hero-stage-media { border-radius: 12px; padding: 5px; box-shadow: var(--shadow-frame); }
+    .hero-stage figcaption { text-align: left; }
+  }
+  @media (max-width: 700px) {
+    .store-badge-link > span { min-block-size: 42px; padding: 8px 16px; }
+  }
+  @media (max-height: 700px) {
+    .store-badge-link > span { min-block-size: 42px; padding: 8px 16px; }
+    .store-badge-link img { height: 42px; }
+  }
+  @media (max-width: 500px) {
+    .hero-cta, .store-badge-link { justify-content: center; }
+    .hero-cta { width: 100%; gap: 8px 14px; }
+    .hero-pills { align-items: flex-start; text-align: left; }
+  }
+  @media (max-width: 440px) {
+    .nw { white-space: normal; }
+  }
+  @media (max-width: 420px) {
+    .hero-cta .store-badge-link { width: 100%; gap: 8px 12px; }
+    .hero-cta .store-badge-link img { height: 40px; }
+  }
+  @media (min-width: 961px) and (max-height: 700px) {
+    .hero-copy { padding: 24px 0 24px; }
+    .platform { font-size: 0.8rem; gap: 3px 9px; }
+    .platform-group > span + span { padding-left: 9px; }
+    .hero h1 { margin: 7px 0 8px; font-size: clamp(1.4rem, 0.88rem + 1.38vw, 1.9rem); line-height: 1.25; }
+    .hero-lead { margin-bottom: 11px; font-size: 0.925rem; line-height: 1.72; }
+    .hero-pills { margin-top: 12px; gap: 5px; }
+    .hero-pills li { padding-left: 18px; font-size: 0.82rem; line-height: 1.46; }
+    .vault-art { max-width: 375px; }
+  }
+  @media (max-width: 960px) and (max-height: 700px) {
+    .hero-copy { padding: 20px 0 22px; }
+    .platform { font-size: 0.78rem; gap: 3px 8px; }
+    .hero h1 { margin: 9px 0 10px; font-size: clamp(1.42rem, 0.9rem + 1.5vw, 1.95rem); line-height: 1.26; }
+    .hero-lead { margin-bottom: 14px; font-size: 0.915rem; line-height: 1.66; }
+    .hero-pills { margin-top: 12px; gap: 5px; }
+    .hero-pills li { padding-left: 18px; font-size: 0.82rem; line-height: 1.46; }
+  }
+
+  /* Interactive Demo Preview */
+  #demo-vault .section-head { margin-bottom: 20px; }
+  #demo-vault .section-head p { max-width: none; }
+  .vault { border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); overflow: hidden; box-shadow: var(--shadow-frame); font-size: .875rem; }
+  .vault button { font: inherit; color: inherit; background: transparent; border: 0; cursor: pointer; }
+  .vault svg { width: 19px; height: 19px; flex: none; }
+  .vault .glyph { fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
+  .vault-toolbar, .vault-location, .vault-pass, .vault-mode, .file-list h3, .vault-title, .vault-link, #vault-paths li {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .vault-toolbar { flex-wrap: wrap; background: var(--bg-subtle); border-bottom: 1px solid var(--border); padding: 12px 16px; font-weight: 600; }
+  .vault-location, .vault-pass, .vault-mode { border: 1px solid var(--border); border-radius: 30px; padding: 5px 12px; }
+  .vault-location { background: var(--bg-elevated); }
+  .vault-location svg { width: 23px; height: 23px; }
+  .vault-pass { font-size: .78rem; font-weight: 500; color: var(--text-muted); }
+  .vault-mode { gap: 0; margin-left: auto; background: var(--bg-inset); padding: 3px; color: var(--text-muted); }
+  .vault-mode button { border-radius: inherit; padding: 6px 12px; }
+  .vault-mode button:hover, .vault-link:hover { color: var(--accent-hover); }
+  .vault-mode [aria-pressed="true"] { background: var(--seg-selected); color: var(--accent); box-shadow: 0 0 0 1px var(--pill-edge), var(--shadow-sm); }
+  #vault-preview { display: grid; grid-template-columns: 38% minmax(0, 1fr); }
+  .file-list { padding: 16px 12px; background: var(--bg); border-right: 1px solid var(--border); }
+  .file-list h3 { margin: 14px 12px 4px; font-size: inherit; }
+  .file-list h3 svg, .file-state, .vault-title svg { color: var(--accent); }
+  .file-list button { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; text-align: left; line-height: 1.55; padding: 11px 12px; border-radius: 8px; }
+  .file-list h3 ~ button { padding-left: 32px; }
+  .file-list button span { text-wrap: balance; overflow-wrap: anywhere; }
+  .file-list button > svg:first-child { color: var(--text-muted); }
+  .file-list button:hover { background: var(--accent-soft); }
+  .file-list [aria-pressed="true"] { background: var(--bg-elevated); box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); font-weight: 600; }
+  .file-list [aria-pressed="true"]::before { content: ""; position: absolute; left: 0; width: 3px; height: 24px; border-radius: 3px; background: var(--accent); }
+  .file-state use { transition: opacity .16s; }
+  .file-state.opened { color: var(--shield); }
+  .file-state.opened use:first-child, .file-state:not(.opened) use:last-child { opacity: 0; }
+  .vault-detail:not([hidden]) { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+  .vault-title { padding: 16px 24px; border-bottom: 1px solid var(--border-subtle); line-height: 1.5; }
+  .vault-title svg { width: 26px; height: 26px; }
+  .vault-title h3 { margin: 0; font-size: 1rem; }
+  .vault-title small { display: block; margin-top: 3px; color: var(--text-muted); font-size: .78rem; }
+  .reader { padding: 20px 26px; max-height: 21rem; overflow: auto; font-size: .96rem; line-height: 1.9; outline-offset: -3px; }
+  .reader p { margin: 0 0 1em; text-wrap: pretty; }
+  .reader p:last-child { margin: 0; }
+  .reader p:first-child { font-weight: 700; }
+  .vault .vault-link { margin-top: auto; padding: 12px 24px; border-top: 1px solid var(--border); color: var(--accent); text-align: left; font-weight: 600; outline-offset: -3px; }
+  .vault-link span { flex: 1; }
+  .vault-link samp, #vault-paths samp { display: block; font: .78rem/1.5 var(--font-mono); color: var(--text-muted); }
+  #vault-paths { outline-offset: -3px; }
+  #vault-paths ul { list-style: none; padding: 8px 14px; margin: 0; }
+  #vault-paths li { padding: 8px 10px; border-radius: 6px; }
+  #vault-paths li svg { color: var(--shield); }
+  #vault-paths li small { color: var(--text-muted); }
+  #vault-paths li[id]:not([aria-current]) samp { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #vault-paths [aria-current] { background: var(--accent-soft); box-shadow: inset 3px 0 var(--accent); }
+  #vault-paths [aria-current] samp { color: var(--accent); }
+  @media (max-width: 900px) {
+    .vault-toolbar { justify-content: center; }
+    .vault-mode { margin: 0; }
+  }
+  @media (max-width: 760px) {
+    #vault-preview { grid-template-columns: minmax(0, 1fr); }
+    .vault-toolbar { padding: 10px 6px; gap: 8px; font-size: .75rem; }
+    .vault-location, .vault-pass { padding: 4px 7px; gap: 5px; font-size: .72rem; }
+    .vault-mode button { padding: 8px 5px; }
+    .file-list { padding: 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+    .file-list h3 { margin-top: 8px; }
+    .file-list button { padding-block: 9px; min-height: 42px; }
+    .file-list button span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .reader, .vault-title, .vault .vault-link { padding: 14px 16px; }
+    #vault-paths ul { padding: 6px; }
+  }
+
+  /* Labeled Theme Switcher */
+  .theme-seg--labeled { width: min(100%, 340px); flex: 0 0 auto; }
+  .theme-seg--labeled button { font-size: var(--text-sm); font-weight: 600; min-height: 38px; }
+  @media (max-width: 420px) {
+    .theme-seg--labeled button { font-size: 12px; }
+    .theme-seg--labeled .icon { display: none; }
+  }
+
+  /* Below-the-Fold Sections */
+  .lp-section, #demo-vault {
+    padding-top: clamp(26px, 3vw, 40px);
+    margin-top: clamp(60px, 7vw, 100px);
+    border-top: 1px solid var(--border);
+  }
+  .lp-section > h2,
+  .section-head h2 {
+    margin: 0 0 12px;
+    font-size: clamp(1.5rem, 1.05rem + 1.8vw, 2.5rem);
+    line-height: 1.28;
+    letter-spacing: -0.02em;
+    font-weight: 700;
+    color: var(--text);
+    text-wrap: balance;
+  }
+  .section-head { margin-bottom: 32px; }
+  .section-head p {
+    margin: 0;
+    color: var(--text-muted);
+    max-width: 72ch;
+    line-height: 1.75;
+    text-wrap: pretty;
+  }
+  .section-head--split {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 28px;
+    flex-wrap: wrap;
+  }
+  .section-head-copy { flex: 1 1 420px; min-width: 0; }
+
+  /* Zig-Zag Feature Rows */
+  .zigzag-stack { display: flex; flex-direction: column; gap: 56px; }
+  .zigzag-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1.12fr) minmax(0, 0.88fr);
+    gap: 40px;
+    align-items: center;
+  }
+  .zigzag-row--reverse .zigzag-visual { order: 2; }
+  .gif-frame {
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    background-color: var(--bg-subtle);
+    box-shadow: var(--shadow-frame);
+  }
+  .gif-frame img,
+  .gif-frame video {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+  }
+  .zigzag-copy h3 {
+    margin: 0 0 12px;
+    font-size: var(--text-heading);
+    line-height: 1.3;
+    letter-spacing: -0.015em;
+    font-weight: 700;
+    color: var(--text);
+    text-wrap: balance;
+  }
+  .zigzag-copy p {
+    margin: 0 0 12px;
+    color: var(--text-muted);
+    max-width: 54ch;
+    text-wrap: pretty;
+  }
+  .zigzag-copy p:last-child { margin-bottom: 0; }
+  .theme-switch-inline { margin-top: 16px; }
+
+  /* 4-Pillar Trust Strip */
+  .trust-pillars {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-top: 40px;
+  }
+  .trust-pillar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 18px 20px;
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .trust-pillar-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.4;
+  }
+  .trust-pillar-head .icon { width: 18px; height: 18px; color: var(--accent); }
+  .trust-pillar p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: 1.55; text-wrap: pretty; }
+
+  /* Use Cases Grid */
+  .usecase-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .usecase-tile {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 22px 24px;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .usecase-tile:hover { border-color: var(--accent-border); box-shadow: var(--shadow-frame); }
+  .usecase-tile h3 {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    margin: 0;
+    font-size: var(--text-body);
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.45;
+  }
+  .usecase-tile h3 .icon { width: 20px; height: 20px; margin-top: 2px; color: var(--accent); }
+  .usecase-tile p { margin: 0; font-size: var(--text-body); color: var(--text-muted); line-height: 1.65; text-wrap: pretty; }
+
+  /* Sister App Callout */
+  .sister-callout {
+    margin-top: 22px;
+    padding: 20px 24px;
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--accent-border);
+    background-color: var(--accent-soft);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px 24px;
+    flex-wrap: wrap;
+  }
+  .sister-callout-copy { flex: 1 1 420px; min-width: 0; }
+  .sister-callout h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 700; color: var(--text); }
+  .sister-callout p { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: 1.68; text-wrap: pretty; }
+  .sister-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--accent-border);
+    background-color: var(--bg-elevated);
+    color: var(--accent);
+    font-size: var(--text-sm);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .sister-link:hover { background-color: var(--bg-subtle); color: var(--accent-hover); text-decoration: none; }
+
+  /* Native Accordion FAQ List */
+  .faq-list { margin: auto; max-width: 900px; border-top: 1px solid var(--border); }
+  .faq-item { border-bottom: 1px solid var(--border-subtle); }
+  .faq-item > summary {
+    list-style: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 20px 0;
+    font-size: 1.0625rem;
+    font-weight: 700;
+    color: var(--text);
+    line-height: 1.5;
+    cursor: pointer;
+    transition: color 160ms var(--ease);
+  }
+  .faq-item > summary::-webkit-details-marker { display: none; }
+  .faq-item > summary:hover { color: var(--accent); }
+  .faq-item > summary::after {
+    content: "";
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E") no-repeat center / contain;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round' d='M3.5 6l4.5 4.5L12.5 6'/%3E%3C/svg%3E") no-repeat center / contain;
+    color: var(--text-subtle);
+    transform: rotate(0deg);
+  }
+  .faq-item[open] > summary::after { transform: rotate(180deg); color: var(--accent); }
+  @media (prefers-reduced-motion: no-preference) {
+    .faq-item > summary::after { transition: transform 200ms var(--ease), color 160ms var(--ease); }
+    .faq-item::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      contain: layout;
+      transition: block-size 220ms var(--ease), content-visibility 220ms var(--ease) allow-discrete;
+    }
+    .faq-item:not([open])::details-content { block-size: 0; }
+  }
+  .faq-body { padding: 0 0 22px; max-width: 72ch; font-size: var(--text-body); color: var(--text-muted); line-height: 1.72; }
+  .faq-body p { margin: 0; text-wrap: pretty; }
+
+  /* Pricing */
+  .pricing-stack { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+  .pricing-tier {
+    display: flex; flex-direction: column; gap: 16px; padding: clamp(18px, 3vw, 26px);
+    background: var(--bg-elevated); border: 1px solid var(--border); border-radius: 18px;
+  }
+  .pricing-step { font-size: .8125rem; font-weight: 700; color: var(--text-muted); }
+  .pricing-tier-head { display: flex; flex-direction: column; align-items: start; gap: 5px; }
+  .pricing-tier-head h3 { margin: 0; font-size: 1.12rem; line-height: 1.5; }
+  .pricing-tag { font-size: clamp(1.65rem, 3vw, 2.4rem); letter-spacing: -.035em; font-weight: 800; color: var(--text); line-height: 1.3; }
+  .pricing-tier--full :is(.pricing-step, .pricing-tag) { color: var(--accent); }
+  .pricing-points { margin: 0; padding-left: 1.25em; color: var(--text-muted); }
+  .pricing-points li + li { margin-top: 10px; }
+  .pricing-points li::marker { color: var(--accent); }
+  .price-disclaimer { margin: 20px 0 0; color: var(--text-muted); font-size: var(--text-sm); }
+  @media (max-width: 820px) { .pricing-stack { grid-template-columns: minmax(0, 1fr); } }
+
+  .cta-box {
+    margin-top: clamp(56px, 6.5vw, 88px);
+    padding: clamp(24px, 3.6vw, 36px);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow-frame);
+  }
+  .cta-box--pricing { margin-top: 24px; }
+  .cta-box h2,
+  .cta-box h3 { margin: 0 0 10px; border: 0; padding: 0; font-size: var(--text-heading); line-height: 1.38; color: var(--text); text-wrap: balance; }
+  .cta-box p { margin: 0 0 16px; color: var(--text-muted); max-width: 64ch; text-wrap: pretty; }
+  .cta-box p.cta-note { margin: 12px 0 0; font-size: var(--text-sm); color: var(--text-subtle); }
+  .cta-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+
+  /* Comparison Table (sticky headers + keyboard-scrollable region) */
+  .table-wrap {
+    overflow: auto;
+    max-inline-size: 100%;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background-color: var(--bg-elevated);
+  }
+  table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    font-size: var(--text-sm);
+    line-height: 1.6;
+    min-width: 620px;
+  }
+  th, td {
+    text-align: left;
+    vertical-align: top;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  thead th {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+    background-color: var(--bg-subtle);
+    color: var(--text);
+    font-weight: 700;
+    border-bottom: 1px solid var(--border);
+  }
+  thead th:first-child { z-index: 3; inset-inline-start: 0; }
+  tbody th {
+    position: sticky;
+    inset-inline-start: 0;
+    z-index: 1;
+    background-color: var(--bg-elevated);
+    color: var(--text);
+    font-weight: 600;
+  }
+  td { color: var(--text-muted); }
+  tbody tr:last-child th,
+  tbody tr:last-child td { border-bottom: 0; }
+  .col-cd { color: var(--text); background-color: var(--accent-soft); }
+  thead th.col-cd { background-color: color-mix(in oklab, var(--accent) 12%, var(--bg-subtle)); }
+  .th-sub { display: block; margin-top: 3px; font-size: 0.78125rem; font-weight: 500; color: var(--text-subtle); line-height: 1.45; }
+
+  /* Guides */
+  .article-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .article-card {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 22px 24px;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-sm);
+    color: inherit;
+    text-decoration: none;
+    transition: border-color 160ms var(--ease), transform 160ms var(--ease), box-shadow 160ms var(--ease);
+  }
+  .article-card:hover { border-color: var(--accent); transform: translateY(-2px); box-shadow: var(--shadow-frame); text-decoration: none; }
+  .article-cat { display: inline-block; align-self: flex-start; font-size: 0.8125rem; font-weight: 600; color: var(--accent); }
+  .article-card h3 { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.5; color: var(--text); }
+  .article-card .article-desc { margin: 0; font-size: var(--text-sm); color: var(--text-muted); line-height: 1.65; flex: 1 1 auto; text-wrap: pretty; }
+  .article-cta { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border-subtle); font-size: var(--text-sm); font-weight: 600; color: var(--accent); }
+  .article-card:hover h3 { color: var(--accent); }
+  .article-card:hover .article-cta { text-decoration: underline; }
+  .guides-more { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--border-subtle); }
+  .guides-more a { font-size: var(--text-body); font-weight: 600; }
+
+  /* App Screenshots */
+  .shot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .shot-card {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .shot-frame { border: 0; border-bottom: 1px solid var(--border-subtle); overflow: hidden; background-color: var(--bg-subtle); }
+  .shot-frame img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+  .shot-frame .shot-dark { display: none; }
+  html[data-theme="dark"] .shot-frame .shot-light { display: none; }
+  html[data-theme="dark"] .shot-frame .shot-dark { display: block; }
+  @media (prefers-color-scheme: dark) {
+    html:not([data-theme="light"]) .shot-frame .shot-light { display: none; }
+    html:not([data-theme="light"]) .shot-frame .shot-dark { display: block; }
+  }
+  .shot-card figcaption { margin: 0; padding: 12px 16px; font-size: var(--text-sm); font-weight: 700; color: var(--text); line-height: 1.45; }
+
+  /* Specifications & Legal */
+  .spec-dl { margin: 0; background-color: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-lg); overflow: hidden; }
+  .spec-row {
+    display: grid;
+    grid-template-columns: minmax(190px, 240px) minmax(0, 1fr);
+    gap: 8px 28px;
+    padding: 20px 24px;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .spec-row dt { margin: 0; font-weight: 700; color: var(--text); font-size: var(--text-body); line-height: 1.6; }
+  .spec-row dd { margin: 0; color: var(--text-muted); font-size: var(--text-body); line-height: 1.72; max-width: 70ch; }
+  .spec-row:last-child { border-bottom: 0; }
+  .spec-bullets { margin: 0; padding-left: 18px; }
+  .spec-bullets li { margin-bottom: 6px; text-wrap: pretty; }
+  .spec-bullets li:last-child { margin-bottom: 0; }
+
+  /* Dual Mount Modes */
+  .mount-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
+  .mount-card {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    padding: 26px 24px;
+    background-color: var(--bg-elevated);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-frame);
+  }
+  .mount-badge {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    font-size: var(--text-sm);
+    font-weight: 700;
+    line-height: 1.4;
+    color: var(--accent);
+  }
+  .mount-card--usb .mount-badge { color: var(--shield); }
+  .mount-card h3 { margin: 0; font-size: clamp(1.08rem, 1.7vw, 1.24rem); line-height: 1.4; color: var(--text); text-wrap: balance; }
+  .mount-card > p { margin: 0; color: var(--text-muted); font-size: 0.95rem; line-height: 1.74; text-wrap: pretty; }
+  .mount-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 9px; }
+  .mount-list li { position: relative; padding-left: 22px; font-size: 0.94rem; line-height: 1.62; color: var(--text); text-wrap: pretty; }
+  .mount-list li::before { content: "✓"; position: absolute; left: 0; top: 0; color: var(--shield); font-weight: 800; }
+  .mount-note {
+    margin-top: auto;
+    padding: 12px 14px;
+    border-radius: var(--radius-md);
+    background-color: var(--bg-subtle);
+    border: 1px solid var(--border-subtle);
+    font-size: var(--text-sm);
+    line-height: 1.65;
+    color: var(--text-muted);
+    text-wrap: pretty;
+  }
+  .mount-guide-link { margin: 22px 0 0; font-size: var(--text-body); font-weight: 600; }
+
+  /* Native Store Pending Modal Dialog */
+  .store-dialog {
+    width: min(520px, calc(100vw - 32px));
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    background: var(--bg-elevated);
+    color: var(--text);
+    box-shadow: 0 24px 60px -16px rgba(15, 23, 42, 0.35);
+  }
+  .store-dialog::backdrop {
+    background-color: rgba(15, 23, 42, 0.56);
+    backdrop-filter: blur(3px);
+  }
+  .store-dialog-body { padding: 26px 26px 22px; }
+  .store-dialog-kicker {
+    display: inline-block;
+    margin: 0 0 8px;
+    font-family: var(--font-mono);
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    color: var(--accent);
+  }
+  .store-dialog h2 { margin: 0 0 12px; font-size: 1.25rem; line-height: 1.38; color: var(--text); text-wrap: balance; }
+  .store-dialog p { margin: 0 0 20px; font-size: 0.94rem; line-height: 1.72; color: var(--text-muted); text-wrap: pretty; }
+  .store-dialog-actions { display: flex; flex-wrap: wrap; gap: 10px 12px; justify-content: flex-end; }
+  .dialog-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-strong);
+    background: var(--bg-subtle);
+    color: var(--text);
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none;
+  }
+  .dialog-btn:hover { background: var(--bg-inset); color: var(--text); text-decoration: none; }
+  .dialog-btn-primary {
+    background: var(--btn-primary-bg);
+    border-color: var(--btn-primary-bg);
+    color: var(--btn-primary-fg);
+  }
+  .dialog-btn-primary:hover {
+    background: var(--btn-primary-bg-hover);
+    border-color: var(--btn-primary-bg-hover);
+    color: var(--btn-primary-fg);
+  }
+
+  @media (min-width: 821px) {
+    .spec-row dt { padding-right: 16px; border-right: 1px solid var(--border-subtle); }
+  }
+  @media (max-width: 979px) { .shot-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 960px) { .trust-pillars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 820px) {
+    .zigzag-row { grid-template-columns: 1fr; gap: 22px; }
+    .zigzag-row--reverse .zigzag-visual { order: 0; }
+    .usecase-grid, .article-grid, .mount-grid { grid-template-columns: 1fr; }
+    .spec-row { grid-template-columns: 1fr; gap: 6px; }
+  }
+  @media (max-width: 680px) {
+    main { padding: 0 16px 56px; }
+    tbody th { white-space: normal; min-width: 112px; }
+    .spec-row { padding: 16px 18px; }
+  }
+  @media (max-width: 639px) { .shot-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 560px) { .trust-pillars { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition: none !important;
+    }
+    .store-badge-link:hover,
+    .store-badge-link:hover > span,
+    .store-badge-link:hover img { transform: none; }
+  }
+  @media (forced-colors: active) {
+    :focus-visible { outline: 2px solid Highlight; }
+    .theme-seg button[aria-pressed="true"], .lang-select, .store-dialog { border: 1px solid CanvasText; }
+    .store-badge-link > span { border: 2px solid ButtonText; }
+  }
 </style>
 </head>
 <body>
 <a class="skip-link" href="#main">本文へスキップ</a>
+
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
-<defs>
-<linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
-<linearGradient id="cf" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#7DD3FC"/><stop offset="1" stop-color="#0EA5E9"/></linearGradient>
-<linearGradient id="ch" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
-<linearGradient id="ub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06B6D4"/><stop offset="1" stop-color="#0E7490"/></linearGradient>
-<clipPath id="cc"><path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z"/></clipPath>
-<symbol id="brand-icon" viewBox="0 0 48 48">
-<circle cx="20.6" cy="19.8" r="13" fill="url(#cb)"/>
-<path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z" fill="url(#cf)"/>
-<ellipse cx="11.5" cy="29" rx="10.5" ry="9.2" fill="url(#ch)" clip-path="url(#cc)"/>
-<circle cx="35.8" cy="33.2" r="10.6" fill="url(#ub)" stroke="#F0F9FF" stroke-width="1.5"/>
-<path d="M35.8 37.9V27.9M35.8 34.9L31.8 33.4V31.9M35.8 33.4L39.8 32.1V30.9" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-<polygon points="35.8,26 33.8,29 37.8,29" fill="#FFFFFF"/>
-<circle cx="35.8" cy="37.9" r="1.7" fill="#FFFFFF"/>
-<circle cx="31.8" cy="31.5" r="1.3" fill="#FFFFFF"/>
-<rect x="38.7" y="29.8" width="2.2" height="2.2" rx=".4" fill="#FFFFFF"/>
-</symbol>
-<symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
-<symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
-<symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
-</defs>
+  <defs>
+    <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="cf" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#7DD3FC"/><stop offset="1" stop-color="#0EA5E9"/></linearGradient>
+    <linearGradient id="ch" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="ub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06B6D4"/><stop offset="1" stop-color="#0E7490"/></linearGradient>
+    <clipPath id="cc"><path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z"/></clipPath>
+    <symbol id="brand-icon" viewBox="0 0 48 48">
+      <circle cx="20.6" cy="19.8" r="13" fill="url(#cb)"/>
+      <path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z" fill="url(#cf)"/>
+      <ellipse cx="11.5" cy="29" rx="10.5" ry="9.2" fill="url(#ch)" clip-path="url(#cc)"/>
+      <circle cx="35.8" cy="33.2" r="10.6" fill="url(#ub)" stroke="#F0F9FF" stroke-width="1.5"/>
+      <path d="M35.8 37.9V27.9M35.8 34.9L31.8 33.4V31.9M35.8 33.4L39.8 32.1V30.9" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="35.8,26 33.8,29 37.8,29" fill="#FFFFFF"/>
+      <circle cx="35.8" cy="37.9" r="1.7" fill="#FFFFFF"/>
+      <circle cx="31.8" cy="31.5" r="1.3" fill="#FFFFFF"/>
+      <rect x="38.7" y="29.8" width="2.2" height="2.2" rx=".4" fill="#FFFFFF"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
+  </defs>
 </svg>
-<header class="site-header">
-<div class="header-inner">
-<a class="brand" href="./index.html">
-<svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
-<span>PlainDrive</span>
-</a>
-<nav class="site-nav" aria-label="サイトナビゲーション">
-<a class="nav-sec" href="#mount-modes">2つのマウント方式</a>
-<a class="nav-sec" href="#features">主な機能</a>
-<a class="nav-sec" href="#comparison">比較</a>
-<a href="#pricing">価格・お試し</a>
-<a class="nav-sec" href="#faq">よくある質問</a>
-<a href="./google-api-setup-guide.html">API 設定ガイド</a>
-<a href="./support.html">サポート</a>
-</nav>
-<div class="theme-seg" role="group" aria-label="外観テーマ">
-<button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライトテーマ" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-<button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダークテーマ" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-<button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
-</div>
-</div>
+
+<header class="site-header" id="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
+      <span>PlainDrive</span>
+    </a>
+    <nav class="site-nav" aria-label="サイトナビゲーション">
+      <a href="#how-it-works">仕組み</a>
+      <a href="#pricing">価格</a>
+      <a href="#faq">よくある質問</a>
+      <a href="./guides/index.html">活用ガイド</a>
+      <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./support.html">サポート</a>
+    </nav>
+    <div class="header-controls">
+      <div class="theme-seg" role="group" aria-label="外観テーマ">
+        <span class="theme-pill" aria-hidden="true"></span>
+        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+      </div>
+      <select id="lang-select" class="lang-select" aria-label="言語">
+        <option value="ja">日本語</option>
+      </select>
+    </div>
+  </div>
 </header>
+
 <main id="main" tabindex="-1">
-<section class="hero">
-<div class="container hero-grid">
-<div>
-<p class="section-kicker">Windows 11 (64-bit) 向け・月額なしの完全買い切り</p>
-<h1>Google ドライブを、<span class="hl">ローカル SSD 消費 0 バイト</span>の外付け <span class="nw"><code>D:</code> / <code>Z:</code> ドライブ</span>として<span class="nw">直接マウント</span></h1>
-<p class="hero-sub">パソコン版 Google ドライブのキャッシュ肥大化から解放。別途導入のオープンソース <code>Dokan Library v2</code> による仮想 USB ドライブ モードと、追加ドライバー不要の標準モードをドライブごとに選べます。</p>
-<ul class="hero-pills">
-<li>Windows 11 (64-bit)</li>
-<li>SSD 消費 0 バイト（仮想 USB モード）</li>
-<li>追加ドライバー不要（標準モード）</li>
-<li>複数 Google アカウント同時マウント</li>
-<li>設定不要の無料デモドライブ付き</li>
-<li>月額なしの買い切り</li>
-</ul>
-<div class="hero-actions">
-<a class="btn btn-primary" href="#pricing">無料デモ体験＆買い切りプランを見る</a>
-<a class="btn" href="./google-api-setup-guide.html">Google API 設定ガイド（約 9〜10 分）</a>
-<a class="btn" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">ソースコードを見る（GitHub）</a>
-</div>
-<p class="hero-note">初回ウィザードの「設定せずにデモドライブを試す」なら、OAuth 設定も Google ログインもなしで今すぐ操作感を体験できます。</p>
-</div>
-<figure class="hero-showcase" aria-label="Windows 11 エクスプローラーで PlainDrive をマウントした操作イメージ">
-<div class="showcase-frame" role="img" aria-label="Z:\ マイドライブ (PlainDrive) のマウント画面イメージ。ローカル SSD 消費 0 バイト表示、PlainDriveで開く・エクスプローラーで開く・設定の各操作、禁止文字の安全な全角変換ファイル名、Google ドキュメント .url ショートカット、標準モードの ☁ / ✓ 状態アイコンを表示。">
-<div class="win-titlebar">
-<span class="win-tab">
-<svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><use href="#brand-icon"/></svg>
-<span>Z:\ マイドライブ (PlainDrive)</span>
-</span>
-<span class="win-actions" aria-hidden="true">
-<span class="win-action primary">PlainDriveで開く</span>
-<span class="win-action">エクスプローラーで開く</span>
-<span class="win-action">設定</span>
-</span>
-</div>
-<div class="win-address">
-<span class="win-crumb">Z:\マイドライブ\プロジェクト資料</span>
-<span class="win-zero-badge">● ローカル SSD 消費 0 バイト</span>
-</div>
-<div class="win-body">
-<div class="win-sidebar" aria-hidden="true">
-<div class="win-side-group">仮想 USB ドライブ</div>
-<div class="win-side-item active">💾 Z: マイドライブ</div>
-<div class="win-side-item">💾 Y: 仕事用素材</div>
-<div class="win-side-group">標準モード（Cloud Files）</div>
-<div class="win-side-item">☁ 個人ドライブ</div>
-<div class="win-side-item">✓ 確定申告フォルダー</div>
-</div>
-<div class="win-files">
-<div class="win-file-row">
-<span aria-hidden="true">🎬</span>
-<div class="win-file-name">4K_撮影素材_2026.mp4<span class="win-file-sub">2.4 GB · HTTP Range + 1 MiB RAM 先読みシーク再生</span></div>
-<span class="win-tag cloud">SSD 0B</span>
-</div>
-<div class="win-file-row">
-<span aria-hidden="true">🔗</span>
-<div class="win-file-name">企画書.url<span class="win-file-sub">Google ドキュメント（読み取り専用ショートカット）</span></div>
-<span class="win-tag">ブラウザー起動</span>
-</div>
-<div class="win-file-row">
-<span aria-hidden="true">📄</span>
-<div class="win-file-name">会議：議事録.txt<span class="win-file-sub">禁止文字「:」を rclone 定石準拠で可逆全角変換</span></div>
-<span class="win-tag local">✓ 同期済み</span>
-</div>
-<div class="win-file-row">
-<span aria-hidden="true">🖼️</span>
-<div class="win-file-name">表紙案 (~1a2b3c4d).png<span class="win-file-sub">Google ドライブ同名重複を fileId で安全分離</span></div>
-<span class="win-tag cloud">☁ クラウドのみ</span>
-</div>
-</div>
-</div>
-<div class="win-statusbar">
-<span>4 個の項目 · 複数アカウント同時接続中</span>
-<span>削除は 30 日復元可能なごみ箱移動のみ</span>
-</div>
-</div>
-<figcaption class="visually-hidden">PlainDrive が仮想 USB ドライブ Z: と標準 Cloud Files モードの両方を提供し、ローカル SSD 消費 0 バイトのストリーミング再生や常時マウント、安全なファイル名変換を行う概念図。</figcaption>
-</figure>
-</div>
-</section>
-<section id="mount-modes" class="block">
-<div class="container">
-<p class="section-kicker">DUAL-MOUNT ARCHITECTURE</p>
-<h2 class="section-title">用途に合わせて選べる 2 つのマウント方式</h2>
-<p class="section-lead">ドライブ（登録項目）ごとに方式を切り替えられます。大容量動画や素材置き場にはローカル SSD 消費 0 バイトの仮想 USB モード、オフライン持ち出しや管理者権限のない職場 PC には標準モードが最適です。</p>
-<div class="grid-2">
-<article class="card featured">
-<span class="mode-badge">【1】仮想 USB ドライブ モード（D:〜Z:）</span>
-<h3>ローカル SSD 消費 0 バイトで外付けドライブ化</h3>
-<p>別途導入のオープンソース <code>Dokan Library v2</code>（<a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">公式リリース</a>・LGPL / MIT、本体には非同梱）を検知すると、Google ドライブを <code>D:</code>〜<code>Z:</code> の仮想 USB ドライブとして直接マウントします。</p>
-<ul>
-<li><strong>HTTP <code>Range</code> ＋ RAM 1 MiB スライディング先読みバッファ：</strong>ファイル本体をローカル SSD に保存せずメモリ上で直接ストリーミング。256 GB / 512 GB のノート PC でも大容量動画のシーク再生や大量の写真・素材整理が軽快に動きます。</li>
-<li><strong>日常の読み書き・大容量コピーに対応：</strong>16 MB 以下のファイルはメモリ上で直接編集・保存でき、16 MB を超える大容量ファイルの新規アップロードもローカル一時ファイルを作らずストリーミング送信します。</li>
-<li><strong>安全な DLL 読み込み境界：</strong><code>dokan2.dll</code> は Windows システムディレクトリ（<code>System32</code>）から絶対パスで読み込み、既定では現在の Windows ユーザーセッション（<code>CurrentSession</code>）にのみ公開します。</li>
-</ul>
-<div class="callout callout-warn">
-<strong>【重要】ローカル消費 0 バイトの例外条件と書き込み制約：</strong><br>
-「ローカル SSD 消費 0 バイト」は仮想 USB ドライブ上のファイル本体キャッシュについての仕様です。アプリの設定・同期状態・診断ログ等の小さな管理データ（<code>%APPDATA%\PlainDrive</code>・<code>%LOCALAPPDATA%\PlainDrive</code>）、専用エクスプローラーからファイルを一時閲覧する際の一時領域（<code>%TEMP%\PlainDrive-open</code>）、および「PC へ保存」書き出し時はローカルストレージを使用します。<br>
-また、ローカル一時ファイルを作らないストリーミング方式のため、<strong>16 MB を超える既存ファイルの部分上書き・追記や、書き込み位置を巻き戻す直接書き出し（動画編集ソフトの直接書き出し等）には非対応</strong>です。その場合は一度 PC 側に保存してからドライブへコピーしてください。
-</div>
-</article>
-<article class="card">
-<span class="mode-badge alt">【2】標準モード（Windows 11 Cloud Files API）</span>
-<h3>追加ドライバー不要・管理者権限不要ですぐ利用可能</h3>
-<p>Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）へ直接接続するため、パソコン版 Google ドライブも追加ドライバーも管理者権限も一切不要で、インストール直後から利用できます。</p>
-<ul>
-<li><strong>Windows エクスプローラー左サイドバーに標準統合：</strong>普段通りのフォルダー感覚で操作でき、ファイルごとに <strong>☁（クラウドのみ）</strong>／<strong>✓（この PC に保存済み）</strong>／同期中の状態アイコンを一目で確認できます。</li>
-<li><strong>右クリック「空き領域を増やす」で即キャッシュ解放：</strong>開いたファイルや「このデバイス上に常に保持する」でオフライン保持したファイルも、不要になったら右クリック 1 回でクラウド専用プレースホルダーへ戻せます。</li>
-<li><strong>職場 PC やオフライン持ち出しに最適：</strong>カーネルドライバーを入れられない環境や、移動中にオフラインで作業したいフォルダーの管理に向いています。</li>
-</ul>
-<div class="callout callout-info">
-<strong>補足：</strong>標準モードで開いたファイルや常時保持したファイルは、既定で <code>%USERPROFILE%\PlainDrive</code> 配下にローカル保存されます。空き容量を戻したいときは右クリックの「空き領域を増やす」をご利用ください。
-</div>
-</article>
-</div>
-</div>
-</section>
-<section id="features" class="block">
-<div class="container">
-<p class="section-kicker">SMART ENGINEERING</p>
-<h2 class="section-title">Google ドライブ特有の落とし穴を防ぐ設計</h2>
-<p class="section-lead">ただドライブ文字を割り当てるだけではなく、Windows と Google ドライブの仕様差で起きやすい文字化け・上書き事故・終了時や削除時のデータ破損を構造レベルで防ぎます。</p>
-<div class="grid-3">
-<article class="card">
-<h3>複数アカウントの Google ドライブをそのまま同時マウント</h3>
-<p>個人用・仕事用・サブ用など複数の Google アカウントへ同時にログイン可能。アカウントを切り替えずに、それぞれのアカウント全体のストレージ（マイドライブ全体）を 1 画面へ集約して同時マウントできます（誤ってマイドライブのルート自体を削除・改名できない安全設計）。</p>
-</article>
-<article class="card">
-<h3>ログイン中常時マウント ＆ 使用中ファイル安全保護</h3>
-<p>パスワード入力や毎回の手動接続は不要で、Google アカウントへログインしていれば起動と同時に自動でマウントされます。ドライブの一覧削除やアプリ終了時には、転送中データや他アプリで開いているファイルを <code>FileShare.None</code> と Windows Restart Manager で検知し、保存前のデータ破損事故を安全にブロックします。</p>
-</article>
-<article class="card">
-<h3>禁止文字の全角双方向変換 ＆ 同名重複の <code>fileId</code> 分離</h3>
-<p><code>:</code> <code>/</code> <code>*</code> <code>?</code> などの Windows 禁止文字や予約名を <code>rclone</code> 定石準拠で決定論的かつ可逆に全角変換（例：<code>会議:議事録.txt</code> ⇄ <code>会議：議事録.txt</code>）し、無限再同期ループを防止。Google ドライブ特有の同一フォルダー内同名重複も不変の <code>fileId</code> で <code>&lt;名前&gt; (~&lt;ID先頭8文字&gt;)&lt;拡張子&gt;</code> として分離し、別ファイルの上書き・誤削除を防ぎます。</p>
-</article>
-<article class="card">
-<h3>Google ドキュメント等の <code>.url</code> ショートカット表示トグル</h3>
-<p>既定ではバイナリファイルのみをスッキリ表示。設定の「Google ドキュメント等のショートカットを表示」をオンにすると、Google ドキュメント・スプレッドシート・スライド等を読み取り専用の <code>.url</code> ショートカットとして表示し、ダブルクリックで既定ブラウザーから直接開けます（安全な <code>https://</code> URL のみを許可）。</p>
-</article>
-<article class="card">
-<h3>0 バイト瞬間移動・複製 ＆ 30 日復元可能なごみ箱移動</h3>
-<p>同一ドライブ内の移動・名前変更・ファイル複製は、ファイル本体をダウンロードせず Google Drive API のメタデータ操作だけで瞬間完了。削除操作も永久削除（<code>files.delete</code>）は一切使わず、Google ドライブのごみ箱移動（<code>trashed=true</code>）のみを行うため、万一の誤削除も 30 日以内なら Google ドライブから復元できます。</p>
-</article>
-<article class="card">
-<h3>タブ付き「PlainDrive エクスプローラー」＆ リアルタイム転送速度グラフ</h3>
-<p>Windows 11 エクスプローラー風のタブ・アドレスバー・検索・テーマ切替を備えた「PlainDrive エクスプローラー」（各ドライブの「PlainDriveで開く」ボタンから起動）と、60fps 滑らか進捗バー＋リアルタイム速度グラフ付きの転送ウィンドウを同梱。ドラッグ＆ドロップや <code>Ctrl+V</code> でローカル一時コピーを作らず直接クラウドへ転送できます。</p>
-</article>
-</div>
-</div>
-</section>
-<section id="comparison" class="block">
-<div class="container">
-<p class="section-kicker">HONEST COMPARISON</p>
-<h2 class="section-title">パソコン版 Google ドライブ・<code>rclone mount</code> との違い</h2>
-<p class="section-lead">用途によっては公式アプリや CLI ツールが向く場面もあります。違いを正直に整理しました。</p>
-<div class="table-wrap" tabindex="0" role="region" aria-labelledby="cmp-caption">
-<table>
-<caption id="cmp-caption" class="visually-hidden">PlainDrive、パソコン版 Google ドライブ、rclone mount の機能比較</caption>
-<thead>
-<tr>
-<th scope="col">比較項目</th>
-<th scope="col" class="col-highlight">PlainDrive（仮想 USB モード）</th>
-<th scope="col" class="col-highlight">PlainDrive（標準モード）</th>
-<th scope="col">パソコン版 Google ドライブ</th>
-<th scope="col"><code>rclone mount</code>（CLI）</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<th scope="row">ローカル SSD キャッシュ消費</th>
-<td class="col-highlight"><strong>ファイル本体 0 バイト</strong>（RAM 1 MiB ストリーミング／管理データ等は別途保存）</td>
-<td class="col-highlight">開いた・固定したファイルのみ保持（右クリック「空き領域を増やす」対応）</td>
-<td>ストリーミング時でもローカルキャッシュが肥大化しやすい</td>
-<td>設定（<code>--vfs-cache-mode</code>）次第でキャッシュ肥大または書込失敗</td>
-</tr>
-<tr>
-<th scope="row">追加ドライバー・管理者権限</th>
-<td class="col-highlight">別途導入のオープンソース <code>Dokan Library v2</code> が必要</td>
-<td class="col-highlight"><strong>不要</strong>（Windows 11 標準 <code>cldapi.dll</code> 直結）</td>
-<td>公式インストーラー導入（管理者権限が必要）</td>
-<td>WinFsp 導入＋コマンドライン常駐設定が必要</td>
-</tr>
-<tr>
-<th scope="row">複数アカウント同時マウント</th>
-<td class="col-highlight">複数アカウントのマイドライブ全体を同時マウント可（上限なし）</td>
-<td class="col-highlight">複数アカウントのマイドライブ全体を同時マウント可（上限なし）</td>
-<td>最大 4 アカウント制限・ドライブ全体単位が基本</td>
-<td>アカウントごとに手動で複数マウントコマンドを構築</td>
-</tr>
-<tr>
-<th scope="row">同名重複・禁止文字の安全性</th>
-<td class="col-highlight">全角可逆変換＋<code>fileId</code> 分離で上書き・誤削除を防止</td>
-<td class="col-highlight">全角可逆変換＋<code>fileId</code> 分離で上書き・誤削除を防止</td>
-<td>公式仕様に準拠（一部記号の制約あり）</td>
-<td>重複ファイルで片方が隠れる・予期せず上書きされる落とし穴あり</td>
-</tr>
-<tr>
-<th scope="row">向いているユーザー</th>
-<td class="col-highlight">SSD 容量を圧迫せず動画・写真・素材を D:/Z: で扱いたい方</td>
-<td class="col-highlight">ドライバーなしで軽快に Explorer 統合・オフライン保持したい方</td>
-<td>Google Workspace の高度な共有・ローカルミラー同期が必須の方</td>
-<td>CLI 自動化や複数クラウド横断を自前で構築できる上級者</td>
-</tr>
-</tbody>
-</table>
-</div>
-<div class="callout callout-info" style="margin-top: 20px;">
-<strong>非暗号化・生マウント専用設計について：</strong><br>
-<code>PlainDrive</code> は Google ドライブのファイルを暗号化せずそのままの形式（プレーンな状態＝Web 版やスマートフォンの Google ドライブアプリからもそのまま閲覧・共有できる状態）でマウントするアプリです。クラウド上のファイル名や中身まで AES-256（Cryptomator 互換）で暗号化したい場合は、姉妹アプリの <strong>CryptDrive</strong> をご検討ください。
-</div>
-</div>
-</section>
-<section id="pricing" class="block">
-<div class="container">
-<p class="section-kicker">PRICING &amp; TRY BEFORE YOU BUY</p>
-<h2 class="section-title">月額なしの完全買い切り ＆ 設定不要の無料デモドライブ</h2>
-<p class="section-lead">Microsoft Store での独占配布です。個人・法人・業務利用のいずれも可能で、同じ Microsoft アカウントでサインインすれば別の Windows 11 PC でも購入を復元して利用できます（Google ドライブの保存容量料金は別途 Google 側のプランに従います）。</p>
-<ol class="step-list">
-<li class="step-card">
-<span class="step-num">1</span>
-<h3>無料ダウンロード＆設定不要デモ</h3>
-<p>Microsoft Store から本体を無料で入手し、未購入初回ウィザードの<strong>「設定せずにデモドライブを試す」</strong>をクリック。OAuth 設定も Google ログインも不要のオンメモリ閲覧専用デモドライブで、操作感・表示速度・<code>.url</code> や全角変換の挙動を今すぐ確認できます。</p>
-</li>
-<li class="step-card">
-<span class="step-num">2</span>
-<h3>誤購入防止の購入前 OAuth 簡易確認</h3>
-<p>ご自身の Google ドライブをマウントする場合は、購入前に無料の個人用 Google Cloud デスクトップ OAuth クライアント JSON（<a href="./google-api-setup-guide.html">設定ガイド</a>・無料 Chrome 拡張 Muse を使えば約 9〜10 分）を作成し、アプリ内で接続キーの簡易確認を行えます。</p>
-</li>
-<li class="step-card">
-<span class="step-num">3</span>
-<h3>アプリ内買い切りで全機能解放</h3>
-<p>アプリ内の買い切り永続アドオン（1 回払い・月額課金なし）を購入すると、Google ログインとご自身の Google ドライブの無制限マウント（アカウント数・ドライブ数・容量制限なし）が解放されます。</p>
-</li>
-</ol>
-<div class="hero-actions" style="margin-top: 24px;">
-<a class="btn btn-primary" href="./google-api-setup-guide.html">Google API 設定ガイドを見る</a>
-<a class="btn" href="./support.html">サポート＆トラブル解決ガイド</a>
-<a class="btn" href="./contact.html">お問い合わせ・要望フォーム</a>
-</div>
-</div>
-</section>
-<section id="faq" class="block">
-<div class="container">
-<p class="section-kicker">FAQ</p>
-<h2 class="section-title">よくある質問</h2>
-<div class="faq-list">
-<details class="faq-item" open>
-<summary>なぜ最初に無料の Google OAuth クライアント JSON を自分で作るのですか？</summary>
-<p>共有 OAuth クライアントの維持に伴う高額な外部セキュリティ審査コストを回避して「月額なしの完全買い切り」を実現し、さらに他ユーザーとの API 通信枠共有による速度制限を防ぐためです。Google Cloud の無料枠だけで完結し、請求先アカウント（クレジットカード）の登録は不要です。無料 Chrome 拡張の Muse を使えば約 9〜10 分で作成できます。</p>
-</details>
-<details class="faq-item">
-<summary>仮想 USB ドライブ モードで 16 MB 超のファイルを保存・編集するとどうなりますか？</summary>
-<p>新規ファイルのコピー（16 MB 超の大型動画やアーカイブの貼り付け）は、ローカル一時ファイルを作らずそのままストリーミングで Google ドライブへアップロードできます。一方、16 MB を超える既存ファイルの部分上書き・追記や書き込み位置を巻き戻す直接書き出し（動画編集ソフトからの直接書き出し等）には非対応のため、一度ローカル PC へ保存してからドライブへコピーしてください。</p>
-</details>
-<details class="faq-item">
-<summary>大容量アップロードが 1 日 750 GB 付近で止まるのはなぜですか？</summary>
-<p>PlainDrive 独自の制限ではなく、Google ドライブ側の仕様である <strong>1 アカウントあたり 1 日 750 GB</strong> のアップロード・複製上限（Web・公式アプリ・API 合算／読み込み・移動・名前変更は対象外）に達したためです。約 24 時間後に枠が回復するため、時間をおいて続きを再開できます。</p>
-</details>
-<details class="faq-item">
-<summary>買い切り後に月額料金はかかりますか？ 法人・複数台 PC でも使えますか？</summary>
-<p>買い切り 1 回払いで月額料金はかかりません。個人・個人事業主・法人を問わず業務利用が可能です。1 ライセンスにつき購入者本人（または法人内の使用者 1 名）が管理する複数の Windows 11 PC で、同じ Microsoft アカウントを使って復元利用できます。</p>
-</details>
-<details class="faq-item">
-<summary>開発者のサーバーにファイルや個人情報、操作履歴が送られることはありますか？</summary>
-<p>ありません。PlainDrive はファイル中継サーバーやテレメトリ・アクセス解析サーバーを持たず、Google ドライブのデータはあなたの PC と Google 公式 API の間で直接 HTTPS 通信します。OAuth トークンは Windows DPAPI でローカル保護され、診断ログもファイル名やトークンを匿名化（マスク）したうえでローカルのみに保存されます。詳しくは <a href="./privacy.html">プライバシーポリシー</a> をご覧ください。</p>
-</details>
-</div>
-</div>
-</section>
-<section id="specs" class="block">
-<div class="container">
-<p class="section-kicker">SYSTEM REQUIREMENTS &amp; LEGAL</p>
-<h2 class="section-title">動作環境・プライバシー設計・免責事項</h2>
-<div class="specs-grid">
-<article class="card">
-<h3>動作環境</h3>
-<ul>
-<li><strong>対応 OS：</strong>Windows 11（64-bit / x64、Build 22000 以降）</li>
-<li><strong>対応クラウド：</strong>Google ドライブ（Google Drive API v3 直接通信・複数アカウント同時対応）</li>
-<li><strong>仮想 USB モード（任意）：</strong>別途導入のオープンソース <code>Dokan Library v2</code>（LGPL / MIT、本体非同梱）</li>
-<li><strong>標準モード：</strong>追加ドライバー不要・管理者権限不要（Windows 11 標準 <code>cldapi.dll</code>）</li>
-<li><strong>配布形態：</strong>Microsoft Store（本体無料ダウンロード＋買い切り永続アドオン）</li>
-</ul>
-</article>
-<article class="card">
-<h3>プライバシー＆セキュリティ境界</h3>
-<ul>
-<li><strong>Microsoft Store 審査・署名配布：</strong>Microsoft Store の認定審査・自動マルウェア検査を通過し、Microsoft デジタル署名が付与された MSIX パッケージのみで配布します（野良インストーラー非配布）。</li>
-<li><strong>開発者サーバーゼロ：</strong>ファイル・トークン・利用統計を開発者サーバーへ一切送信しません（セッションリプレイ・解析 SDK ゼロ）。</li>
-<li><strong>OAuth・ローカル境界保護：</strong><code>127.0.0.1</code>（既定ポート <code>47821</code>）排他バインド＋CSPRNG <code>state</code>＋PKCE（<code>S256</code>）、Windows DPAPI トークン保護、<code>System32</code> 固定の DLL 読み込み、<code>AppLog.Redacted</code> 匿名化ログを実装。</li>
-<li><strong>全ソースコード公開＆脆弱性報告窓口：</strong>GitHub 上で全ソースコードを公開して第三者による検証を可能にし、GitHub 公式の非公開脆弱性報告窓口（<code>SECURITY.md</code>）と依存ライブラリの脆弱性監視（Dependabot / Secret Scanning）を運用しています（※外部診断会社による有償の手動セキュリティ監査は未実施です）。</li>
-</ul>
-</article>
-</div>
-<div class="legal-box">
-<h3>免責事項・損害賠償責任の上限・バックアップ責任（消費者契約法第 8 条準拠）</h3>
-<p>PlainDrive は「現状のまま」（AS IS）で提供され、商品性、特定目的への適合性、不具合の不存在を含め、明示・黙示を問わず一切の保証はありません。開発者（ひなたMAX@hinatamaxxx）は、本ソフトウェアの利用または利用不能から生じた損害（データの消失・破損、業務の中断、Google ドライブ等の外部サービスにおける制限やアカウント措置を含みます）について、法令で許される最大限の範囲で責任を負いません。ただし、開発者の故意または重大な過失による損害、および消費者契約法その他の適用法令により免責や責任制限が認められない場合は、この限りではありません。</p>
-<p><strong>軽過失時の損害賠償上限：</strong>消費者契約法その他の適用法令により開発者が軽過失に基づく損害賠償責任を負う場合、開発者の賠償責任は、利用者が本ソフトウェアのライセンスに対して現実に支払った対価の額を上限とします。</p>
-<p><strong>バックアップの責任：</strong>本ソフトウェアで行った作成・編集・削除等の操作は、ご自身の Google ドライブ上の実データへ直接反映されます。重要なデータは、利用者自身の責任で必ず別の媒体や手段にも独立したバックアップを保管してください（詳細は <code>LICENSE.txt</code> および <a href="./privacy.html">プライバシーポリシー</a> をご確認ください）。</p>
-</div>
-</div>
-</section>
+  <!-- ================= 1. HERO ================= -->
+  <section class="hero">
+    <div class="hero-copy">
+      <div class="hero-main">
+        <div class="platform">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z"/></svg>
+          <span class="platform-group"><span>Windows 11 専用</span><span>Google ドライブ対応</span><span>買い切り（サブスクなし）</span></span>
+        </div>
+        <h1>
+          <span class="nw">Google ドライブを、</span><br><span class="nw">容量ゼロの<em>「外付けドライブ」</em>に。</span>
+        </h1>
+        <div class="hero-box">
+          <p class="hero-lead">
+            ブラウザー版は使いにくく、公式デスクトップアプリは PC の容量を食ってしまう不便を解消。<strong>Google ドライブ単体で見渡せる専用エクスプローラー</strong>から任意のフォルダーへ容量消費なしで直接アップロードでき、ファイル本体 SSD 消費 0 バイトの外付け D: / Z: ドライブ（Dokan 別途導入時・管理データ等を除く）や標準モードとしてもマウントできます。
+          </p>
+          <div class="hero-cta">
+            <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+              <span>無料でダウンロード（体験版）</span>
+              <img data-store-badge src="./assets/badges/ms-store-ja-dark.svg" height="46" width="168" alt="Microsoft Store からダウンロード">
+            </a>
+          </div>
+        </div>
+        <ul class="hero-pills" role="list">
+          <li>ブラウザーを開かず Google ドライブ単体の専用エクスプローラーで任意のフォルダーへ直接アップロード（Web・スマホともそのまま共有可）</li>
+          <li>ファイル本体を PC に残さない外付けドライブ表示（D: / Z:、Dokan 別途導入時）と、追加ドライバー不要の標準モードを選択可</li>
+          <li>月額サブスクなしの買い切り — 設定・ログイン不要の無料デモドライブですぐお試し可能</li>
+        </ul>
+      </div>
+
+      <svg class="vault-art" viewBox="0 0 408 304" aria-hidden="true" focusable="false" fill="none" stroke="#142038" stroke-width="3.6" stroke-linejoin="round" stroke-linecap="round">
+        <defs>
+          <pattern id="halftone" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.05" stroke="none" fill="#142038"/></pattern>
+          <path id="spark" d="M0 -16Q1 -2 13 0Q1 2 0 16Q-1 2 -13 0Q-1 -2 0 -16Z"/>
+        </defs>
+        <path stroke="currentColor" stroke-width="2" stroke-dasharray="4 7" d="M341 152C448 64 332 36 234 68S-18 177 28 222Q49 241 111 222"/>
+        <g transform="rotate(-7 197 178)">
+          <path fill="var(--art-shadow)" d="M78 120Q78 110 89 110H163L182 131H330V269Q330 279 319 279H92Q78 279 78 265Z"/>
+          <path fill="#0284c7" d="M72 112Q72 102 82 102H149Q154 102 159 107L175 124H306Q316 124 316 134V255Q316 268 304 268H83Q72 268 72 256Z"/>
+          <path fill="#fdfcf7" d="M95 130H291V230H95Z"/>
+          <g transform="rotate(16 178 165)">
+            <path fill="#fffef8" d="M108 75H209L239 105V216H108Z"/>
+            <path fill="#bae6fd" d="M209 75V105H239Z"/>
+            <path stroke="#0369a1" stroke-width="6" d="M126 98H178M126 113H190M126 128H159"/>
+          </g>
+          <path fill="#7dd3fc" d="M186 155C148 152 139 98 181 88C174 24 269 5 290 69C333 57 359 115 326 142Q314 153 296 155Z"/>
+          <path fill="#0284c7" stroke="none" d="M166 143C215 153 251 129 264 111C308 133 341 111 336 96Q350 142 298 153L186 153Q176 153 166 143Z"/>
+          <path stroke="#fff" stroke-width="6" d="M194 79Q197 52 224 48"/>
+          <path d="M222 93L236 108L263 79" stroke-width="10" stroke="#fff"/>
+          <path fill="#38bdf8" d="M73 256L91 156Q93 145 104 145H336Q349 145 346 159L324 259Q322 270 310 270H85Q71 270 73 256Z"/>
+          <path d="M85 242L100 161Q101 155 109 155H330" stroke="#e0f2fe" stroke-width="6"/>
+          <path fill="url(#halftone)" stroke="none" d="M83 265L292 246L339 165L321 258Q318 267 309 267Z"/>
+          <!-- Cyan USB Drive Connector Badge (no padlock) -->
+          <circle cx="217" cy="215" r="36" fill="#142038"/>
+          <circle cx="213" cy="211" r="36" fill="#0891b2"/>
+          <circle cx="213" cy="211" r="30" fill="#06b6d4" stroke="#ecfeff" stroke-width="2.4"/>
+          <path d="M213 227V195M213 217L199 212V207M213 212L227 207V203" stroke="#ffffff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+          <polygon points="213,188 206,199 220,199" fill="#ffffff" stroke="none"/>
+          <circle cx="213" cy="228" r="5" fill="#ffffff" stroke="none"/>
+          <circle cx="199" cy="205" r="4" fill="#ffffff" stroke="none"/>
+          <rect x="223.5" y="199" width="7" height="7" rx="1.4" fill="#ffffff" stroke="none"/>
+        </g>
+        <use href="#spark" transform="translate(103 46) scale(1.15)" fill="#7dd3fc" stroke="currentColor"/>
+        <use href="#spark" transform="translate(370 177)" fill="#7dd3fc" stroke="currentColor"/>
+        <use href="#spark" transform="translate(42 126) scale(.7)" fill="currentColor" stroke="currentColor"/>
+        <g transform="translate(284 212) rotate(10)">
+          <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
+          <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+        </g>
+      </svg>
+    </div>
+
+    <figure class="hero-stage">
+      <div class="hero-stage-media">
+        <video id="hero-demo-clip" data-hero-clip="1" autoplay loop muted playsinline disablePictureInPicture disableRemotePlayback preload="metadata" width="1920" height="1080" aria-label="PlainDrive 専用エクスプローラーで Google ドライブをそのままの形式で開き、一時コピーなしで直接ストリーミング転送する様子"></video>
+        <noscript><video src="./assets/clips/hero-drive-ja-light.mp4" controls loop muted playsinline preload="metadata" width="1920" height="1080" aria-label="PlainDrive"></video></noscript>
+      </div>
+      <figcaption id="hero-gif-caption">Google ドライブ単体でエクスプローラー表示できる「PlainDrive エクスプローラー」。任意のフォルダーを開いてドラッグ＆ドロップやコピペするだけで、ローカルストレージの容量を使わずに（管理データのみ PC 保存）直接アップロードできます。</figcaption>
+    </figure>
+  </section>
+
+  <!-- ================= 2. HOW IT WORKS ================= -->
+  <section class="lp-section" id="how-it-works">
+    <div class="section-head">
+      <h2>主な特徴と仕組み</h2>
+      <p>「ブラウザー版はフォルダー操作やアップロードが使いにくい」「Windows の公式アプリはローカルストレージの容量を食ってしまう」という両方の不便を解消します。</p>
+    </div>
+
+    <div class="zigzag-stack">
+      <!-- Feature 1 -->
+      <div class="zigzag-row">
+        <figure class="zigzag-visual gif-frame">
+          <video class="demo-loop" data-clip-base="./assets/clips/drag-drop-direct" autoplay loop muted playsinline disablePictureInPicture disableRemotePlayback preload="metadata" width="1920" height="1080" aria-label="Google ドライブ単体の専用エクスプローラーを開き、任意のフォルダーへローカル一時コピーを作らず直接アップロードする様子"></video>
+        </figure>
+        <div class="zigzag-copy">
+          <h3>Google ドライブ単体の専用エクスプローラーで、任意のフォルダーへ直接アップロード</h3>
+          <p>ブラウザーの使いにくい画面で階層を探し回る必要はありません。タブ・アドレスバー・検索・ショートカットキーまで Windows エクスプローラーと同じ操作感の「PlainDrive エクスプローラー」で、Google ドライブ単体の中身をサクサク見渡せます。</p>
+          <p>入れたいフォルダーを開いてドラッグ＆ドロップやコピペ（Ctrl+V）するだけで、公式アプリのようにローカルストレージを消費せず直接アップロード完了（管理データのみ PC 保存）。<code>PlainDrive エクスプローラー</code> 内の同一ドライブ移動・名前変更・複製も、ダウンロード 0 バイトのサーバー側処理で完了します（フォルダー複製時は項目を順次複製し、ショートカットや複製権限のない項目はスキップ。Windows 上の外部アプリからのコピーは通常の読み書き転送になります）。</p>
+        </div>
+      </div>
+
+      <!-- Feature 2 -->
+      <div class="zigzag-row zigzag-row--reverse">
+        <figure class="zigzag-visual gif-frame">
+          <video class="demo-loop" data-clip-base="./assets/clips/always-mounted-tray" autoplay loop muted playsinline disablePictureInPicture disableRemotePlayback preload="metadata" width="1920" height="1080" aria-label="複数アカウントのマイドライブをログイン中常時マウントし、通知領域から転送状況を確認する様子"></video>
+        </figure>
+        <div class="zigzag-copy">
+          <h3>複数アカウントをログイン中常時マウント。使用中ファイルも安全保護</h3>
+          <p>個人用・仕事用・サブ用など複数の Google アカウントへ同時にログインでき、各アカウントのマイドライブ全体を起動と同時に常時マウント。毎回の手動接続は不要で、通知領域（タスクトレイ）から転送状況や空き容量も一目で確認できます。</p>
+          <p>ドライブの一覧削除・Google ログアウト・マウント方式切り替え時は、転送中データ・未送信ファイル・他アプリで使用中のファイルがあると安全にブロックします。通知領域からのアプリ終了時も使用中ファイルがあればブロックし、転送実行中の場合は確認ダイアログ（「実行中の転送も中止されます」）で承認を得た場合のみ中止します（標準モードは <code>FileShare.None</code> と Windows Restart Manager、仮想 USB モードは Dokan のオープンハンドル管理で検知）。</p>
+        </div>
+      </div>
+
+      <!-- Feature 3 -->
+      <div class="zigzag-row">
+        <figure class="zigzag-visual gif-frame">
+          <video class="demo-loop" data-clip-base="./assets/clips/direct-cloud-sync" autoplay loop muted playsinline disablePictureInPicture disableRemotePlayback preload="metadata" width="1920" height="1080" aria-label="この PC の外付け Z: ドライブで扱ったファイルが、Web 版やスマートフォンの Google ドライブからも専用アプリなしでそのまま開ける様子"></video>
+        </figure>
+        <div class="zigzag-copy">
+          <h3>スマホやブラウザーともそのまま連携。専用アプリなしで閲覧・共有</h3>
+          <p>ファイル名も中身も Google ドライブ本来の形式でそのまま保存するため、入れた写真・動画・書類は外出先の iPhone・Android の Google ドライブアプリや Web ブラウザーからも専用アプリなしでそのまま開けます。</p>
+          <p>開発者サーバーを一切経由せず Google 公式 API と直接通信し、共有リンクの発行も普段通り。万一うっかり削除しても永久削除 API（<code>files.delete</code>）は使用せず Google ドライブのごみ箱移動（<code>trashed=true</code>）のみを行います（通常 30 日間、ごみ箱から完全削除されておらず復元権限がある場合に Google ドライブ側から復元可能）。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="trust-pillars">
+      <article class="trust-pillar">
+        <div class="trust-pillar-head">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 15h4M15 15h2"/></svg>
+          <span>ファイル本体 SSD 消費 0 バイト</span>
+        </div>
+        <p>仮想 USB モード（D: / Z:・Dokan 別途導入時）は RAM 1 MiB 先読みで直接ストリーミング</p>
+      </article>
+      <article class="trust-pillar">
+        <div class="trust-pillar-head">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 3 7.5 12 12l9-4.5Z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16.5 9 4.5 9-4.5"/></svg>
+          <span>そのまま共有できる生マウント</span>
+        </div>
+        <p>Web 版・スマホの Google ドライブと完全互換、独自形式の囲い込みゼロ</p>
+      </article>
+      <article class="trust-pillar">
+        <div class="trust-pillar-head">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.4 8.3 8 9.5 4.6-1.2 8-4.5 8-9.5V6Z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>開発者サーバー経由ゼロ</span>
+        </div>
+        <p>ご自身の OAuth 接続キーで Google 公式 API と直接 HTTPS 通信</p>
+      </article>
+      <article class="trust-pillar">
+        <div class="trust-pillar-head">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 9-4 3 4 3"/><path d="m16 9 4 3-4 3"/><path d="m14 5-4 14"/></svg>
+          <span>全ソース公開 ＆ Store 署名配布</span>
+        </div>
+        <p>GitHub でコード公開・Microsoft 署名 MSIX のみ配布（初回公開審査中）</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= 3. MOUNT MODES ================= -->
+  <section class="lp-section" id="mount-modes" aria-labelledby="mount-modes-title">
+    <div class="section-head">
+      <h2 id="mount-modes-title">用途に合わせて選べる 2 つのマウント方式</h2>
+      <p>ドライブごとに方式をいつでも切り替えられます。大容量動画や素材置き場にはローカル SSD 消費 0 バイトの仮想 USB モード、オフライン持ち出しや管理者権限のない職場 PC には標準モードが最適です。</p>
+    </div>
+
+    <div class="mount-grid">
+      <article class="mount-card mount-card--usb">
+        <span class="mount-badge">ノート PC の空き容量を減らしたくない方に（Dokan 導入済み時の初期選択）</span>
+        <h3>仮想 USB ドライブ モード（D:〜Z:）</h3>
+        <p>別途導入のオープンソース <code>Dokan Library v2</code>（<a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">公式リリース</a>・LGPL / MIT、本体非同梱）を導入済みの環境では初期選択となり、Google ドライブを <code>D:</code>〜<code>Z:</code> の仮想 USB ドライブとして直接マウントします。</p>
+        <ul class="mount-list" role="list">
+          <li><strong>ファイル本体のローカル SSD 消費 0 バイト：</strong>HTTP <code>Range</code> ＋ RAM 1 MiB 先読みバッファで直接ストリーミング。4K 動画のシーク再生や大量の写真・素材整理が軽快</li>
+          <li><strong>日常の読み書き・大容量コピーに対応：</strong>16 MiB（約 16.8 MB）以下のファイルはメモリ上で直接編集・保存、16 MiB 超の新規アップロードや先頭からの一括上書きもローカル一時ファイルなしでストリーミング送信</li>
+          <li><strong>安全な DLL 境界：</strong><code>dokan2.dll</code> は <code>System32</code> から絶対パスで読み込み、既定では現在の Windows ユーザーセッション（<code>CurrentSession</code>）のみへ公開</li>
+        </ul>
+        <p class="mount-note">※「ローカル SSD 消費 0 バイト」は仮想 USB ドライブ上のファイル本体キャッシュについての仕様です（アプリの設定・同期状態・診断ログ等の小さな管理データ、内蔵デモドライブやオフライン閲覧時の一時領域 <code>%TEMP%\PlainDrive-open</code>、および「PCへ保存…」書き出し時はローカルを使用します）。また、ローカル一時ファイルを作らない方式のため <strong>16 MiB 超の既存ファイルの部分上書き・追記や書き込み位置を巻き戻す直接書き出しには非対応</strong>です（一度 PC に保存してからコピーしてください）。</p>
+      </article>
+
+      <article class="mount-card">
+        <span class="mount-badge">ソフトを入れるだけですぐ使いたい方に（Dokan 未導入時の既定）</span>
+        <h3>標準モード（Windows 11 Cloud Files API）</h3>
+        <p>Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）へ直接接続するため、<strong>パソコン版 Google ドライブ・追加ドライバー・管理者権限はすべて不要</strong>でインストール直後から使えます（Dokan 未導入環境では既定のマウント方式として選択されます）。</p>
+        <ul class="mount-list" role="list">
+          <li>エクスプローラー左サイドバーへ標準統合し、<strong>☁（クラウドのみ）</strong>／<strong>✓（この PC に保存済み）</strong>を一目で判別</li>
+          <li>開いたファイルや「このデバイス上に常に保持する」でオフライン保持したファイルも、同期済みかつ未使用なら右クリック「空き領域を増やす」で即座にクラウド専用へ解放</li>
+          <li>日常的に上書き編集する書類（16 MiB 超の上書き保存も制限なし）や、ドライバーを入れられない職場 PC に最適</li>
+        </ul>
+        <p class="mount-note">※ 標準モードでは、開いたファイル（接続中の <code>PlainDrive エクスプローラー</code> から開いたものを含む）、同期フォルダーへ新規保存・コピーしたファイル、および「このデバイス上に常に保持する」にしたファイルが <code>%USERPROFILE%\PlainDrive\&lt;ドライブ名&gt;</code> 配下にローカル保存されます。大容量ファイルのまとめてアップロードは、PlainDrive 専用エクスプローラーへ直接ドロップすると一時コピーなしで安定高速に完了します。</p>
+      </article>
+    </div>
+    <p class="mount-guide-link"><a href="./guides/google-drive-virtual-usb-drive-zero-ssd.html">仮想 USB ドライブ モードと標準モードの詳しい使い分けガイドを読む →</a></p>
+  </section>
+
+  <!-- ================= 5. USE CASES ================= -->
+  <section class="lp-section" id="use-cases">
+    <div class="section-head">
+      <h2>こんな方におすすめ</h2>
+      <p>空き容量の限られたノート PC から、複数の Google アカウントを使い分けるクリエイター・ビジネス環境まで、Google ドライブを本来の外付けドライブ感覚で軽快に活かせます。</p>
+    </div>
+
+    <div class="usecase-grid">
+      <article class="usecase-tile">
+        <h3>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
+          <span>256GB / 512GB ノート PC の SSD 空き容量不足</span>
+        </h3>
+        <p>パソコン版 Google ドライブの隠しキャッシュ肥大化から解放。仮想 USB モード（Dokan 別途導入時）ならファイル本体の SSD 消費 0 バイトで、2 TB 以上の Google One / Google AI プランをそのまま外付けドライブ化できます。</p>
+      </article>
+
+      <article class="usecase-tile">
+        <h3>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <span>動画・写真・生成 AI 素材の直接再生と整理</span>
+        </h3>
+        <p>HTTP <code>Range</code> と RAM 1 MiB 先読みバッファにより、大容量の動画・写真・生成 AI 素材をローカルへ丸ごとダウンロードせずにシーク再生や仕分け整理ができます。</p>
+      </article>
+
+      <article class="usecase-tile">
+        <h3>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>個人用＋仕事用など複数アカウントの同時マウント</span>
+        </h3>
+        <p>公式アプリの 4 アカウント上限に縛られず、複数の Google アカウントへ同時ログインしてそれぞれのマイドライブ全体を 1 画面へ集約・同時マウントできます。</p>
+      </article>
+
+      <article class="usecase-tile">
+        <h3>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+          <span>Web 版やスマホともそのまま共有したい非暗号化運用</span>
+        </h3>
+        <p>ファイル名も中身も Google ドライブ本来の形式で保存するため、チームメンバーへの共有リンク発行やスマートフォンからの閲覧・編集もこれまで通りシームレスに行えます。</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- ================= 6. COMPARISON ================= -->
+  <section class="lp-section" id="comparison">
+    <div class="section-head">
+      <h2>他ツールとの違い</h2>
+      <p>Google Workspace の高度なローカルミラー同期には公式アプリ、CLI 自動化や複数クラウド横断には <code>rclone mount</code> が向く場面もあります。用途ごとの特徴を比較表にまとめました。</p>
+    </div>
+
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive、パソコン版 Google ドライブ、rclone mount の機能比較">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">比較項目</th>
+            <th scope="col" class="col-cd">PlainDrive（仮想 USB / 標準）<span class="th-sub">Windows 11 専用・GUI 買い切り</span></th>
+            <th scope="col">パソコン版 Google ドライブ<span class="th-sub">Google 公式デスクトップアプリ</span></th>
+            <th scope="col">ブラウザー版 / <code>rclone mount</code><span class="th-sub">Web 画面 / コマンドライン</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">任意のフォルダーへ直接アップロード</th>
+            <td class="col-cd"><strong>対応</strong>（Google ドライブ単体の専用エクスプローラーから一時コピーなしで直接送信）</td>
+            <td>ローカルキャッシュ領域を経由して同期（PC の空き容量を消費）</td>
+            <td>ブラウザーは階層移動や大量送信が不便 ／ CLI は手動コマンド指定</td>
+          </tr>
+          <tr>
+            <th scope="row">ローカル SSD キャッシュ消費</th>
+            <td class="col-cd"><strong>仮想 USB：ファイル本体 0 バイト</strong>（管理データ等を除く）／ <strong>標準</strong>：開いた分のみ保持</td>
+            <td>ストリーミング設定でもローカルキャッシュが肥大化しやすい</td>
+            <td>ブラウザーは閲覧のたび DL 発生 ／ CLI は設定次第でキャッシュ肥大</td>
+          </tr>
+          <tr>
+            <th scope="row">追加ドライバー・管理者権限</th>
+            <td class="col-cd"><strong>標準モードは不要</strong>（<code>cldapi.dll</code> 直結）／ 仮想 USB のみ <code>Dokan Library v2</code> を別途導入</td>
+            <td>公式インストーラー導入（管理者権限が必要）</td>
+            <td>ブラウザーは不要 ／ <code>rclone mount</code> は WinFsp 導入＋常駐設定が必要</td>
+          </tr>
+          <tr>
+            <th scope="row">複数アカウント・料金</th>
+            <td class="col-cd"><strong>アプリ側のアカウント数上限なし</strong>（仮想 USB は空き文字 D:〜Z: 最大 23 文字・スマホや Web とも共有可）／ <strong>買い切り</strong></td>
+            <td>最大 4 アカウント制限あり ／ 無料</td>
+            <td>手動切替または複数マウントコマンド構築 ／ 無料</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <aside class="sister-callout" aria-label="姉妹アプリ CryptDrive のご案内">
+      <div class="sister-callout-copy">
+        <h3>姉妹アプリのご案内（クラウド上のファイルを暗号化したい場合）</h3>
+        <p>PlainDrive は Web 版やスマホともそのまま共有できる「非暗号化・生マウント専用」です。Google ドライブ上のファイル名や中身まで AES-256（Cryptomator 互換）で丸ごと暗号化して守りたい場合は、姉妹アプリの <strong>CryptDrive</strong> をご利用ください。</p>
+      </div>
+      <a class="sister-link" href="https://hinatamaxxx.github.io/CryptDrive/" target="_blank" rel="noopener noreferrer">姉妹アプリ CryptDrive を見る →</a>
+    </aside>
+  </section>
+
+  <!-- ================= 7. SCREENSHOTS ================= -->
+  <section class="lp-section" id="screenshots">
+    <div class="section-head section-head--split">
+      <div class="section-head-copy">
+        <h2>アプリ画面</h2>
+        <p>Windows 11 標準アプリと同じ操作感で設計された実際の動作画面です。右のスイッチでライト・ダーク表示を切り替えられます。</p>
+      </div>
+      <div class="theme-seg theme-seg--labeled" role="group" aria-label="外観テーマ">
+        <span class="theme-pill" aria-hidden="true"></span>
+        <button type="button" data-set-theme="light" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg>
+          <span>ライト</span>
+        </button>
+        <button type="button" data-set-theme="dark" aria-pressed="false">
+          <svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg>
+          <span>ダーク</span>
+        </button>
+        <button type="button" data-set-theme="auto" aria-pressed="true">
+          <svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg>
+          <span>自動</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="shot-grid">
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/explorer.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="専用エクスプローラー（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/explorer-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="専用エクスプローラー（ダークモード）">
+        </div>
+        <figcaption>専用エクスプローラー</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/drives.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="ドライブ一覧と常時マウント（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/drives-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="ドライブ一覧と常時マウント（ダークモード）">
+        </div>
+        <figcaption>ドライブ一覧と常時マウント</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/transfer.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="転送の速度グラフと進捗（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/transfer-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="転送の速度グラフと進捗（ダークモード）">
+        </div>
+        <figcaption>転送の速度グラフと進捗</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/drive-settings.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="ドライブの設定（仮想 USB ⇄ 標準モード）（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/drive-settings-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="ドライブの設定（仮想 USB ⇄ 標準モード）（ダークモード）">
+        </div>
+        <figcaption>ドライブの設定（仮想 USB ⇄ 標準モード）</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/general.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="全般設定とショートカット表示（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/general-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="全般設定とショートカット表示（ダークモード）">
+        </div>
+        <figcaption>全般設定と外観テーマ</figcaption>
+      </figure>
+      <figure class="shot-card">
+        <div class="shot-frame">
+          <img class="shot-light" src="./assets/screenshots/ja/activity.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="通知領域と最近のアクティビティ（ライトモード）">
+          <img class="shot-dark" src="./assets/screenshots/ja/activity-dark.webp" width="1920" height="1080" loading="lazy" decoding="async" alt="通知領域と最近のアクティビティ（ダークモード）">
+        </div>
+        <figcaption>通知領域と最近のアクティビティ</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <!-- ================= 8. PRICING ================= -->
+  <section class="lp-section" id="pricing">
+    <div class="section-head">
+      <h2>価格と導入の流れ</h2>
+      <p>まずは初期設定・ログイン不要の無料デモドライブで使い心地をお試しいただけます。ご自身の Google ドライブでの利用は、アプリ内から一度の買い切りでずっと解放されます（月額課金なし）。</p>
+    </div>
+
+    <div class="pricing-stack">
+      <article class="pricing-tier">
+        <div class="pricing-tier-head">
+          <span class="pricing-step">STEP 1 · まずは無料でお試し</span>
+          <span class="pricing-tag">無料</span>
+          <h3>無料体験版（デモドライブ＆接続確認）</h3>
+        </div>
+        <ul class="pricing-points">
+          <li>Microsoft Store から無料ダウンロードし、「設定せずにデモドライブを試す」から OAuth 設定・Google ログイン不要ですぐ起動</li>
+          <li>Google ログイン・インターネット接続不要で閲覧できるアプリ内蔵「デモドライブ」（閲覧専用）で、専用エクスプローラーの操作感や収録読み物『PlainDriveよもやま話』をすぐ体験（外部アプリで開いた際の一時展開ファイルは終了時や次回起動時に自動整理・削除を実行。※起動時の Microsoft Store ライセンス確認やデモ内 <code>.url</code> 起動時を除く）</li>
+          <li>購入前にご自身の OAuth 接続キー（JSON）の簡易動作確認が可能（未確認時は「接続設定ウィザードを開く…」を表示し、OAuth トークンエンドポイントでのキー確認が完了すると「製品版を購入…」が表示されて誤購入を防止）</li>
+        </ul>
+      </article>
+
+      <article class="pricing-tier pricing-tier--full">
+        <div class="pricing-tier-head">
+          <span class="pricing-step">STEP 2 · アプリ内でいつでも解放</span>
+          <span class="pricing-tag">買い切り</span>
+          <h3>製品版ライセンス（FullLicense）</h3>
+        </div>
+        <ul class="pricing-points">
+          <li>一度の買い切りでずっと利用可能。月額サブスク・追加課金なし、「購入を復元」で複数台の Windows 11 PC に対応（※最新の販売価格は Microsoft Store 購入画面に表示されます）</li>
+          <li>ご自身の Google ドライブ（無料枠〜Google One / Google AI 等の大容量プラン）をアプリ側の固定アカウント数上限なしで同時マウント（仮想 USB 同時マウント数は空きドライブ文字 D:〜Z: 最大 23 文字まで、保存容量・転送枠は各アカウントの契約プランに準拠）</li>
+          <li>ローカル SSD 消費 0 バイトの仮想 USB ドライブ（D:〜Z:、Dokan 別途導入時）と、ドライバー不要の標準モードの両方を無制限に利用可能（個人・法人・業務利用可）</li>
+        </ul>
+      </article>
+    </div>
+
+    <div class="cta-box cta-box--pricing">
+      <h3>まずは無料体験版をダウンロード</h3>
+      <p>現在 Microsoft Store の初回公開審査中です。公開後は Microsoft Store から無料で入手でき、デモドライブで動作を確かめて OAuth 接続キー（JSON）の確認を済ませたあと、アプリ内の「製品版を購入…」からいつでも買い切りライセンスへ切り替えられます。</p>
+      <div class="cta-row">
+        <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+          <span>無料でダウンロード（体験版）</span>
+          <img data-store-badge src="./assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
+        </a>
+      </div>
+    </div>
+
+    <p class="price-disclaimer">※本体ダウンロードは無料です。最新の販売価格は Microsoft Store 購入画面に表示されます。決済・消費税等の取り扱いは販売元プラットフォームである Microsoft Store の表示価格・規約に準拠します（Google ドライブの保存容量料金は別途 Google 側のプランに従います）。</p>
+  </section>
+
+  <!-- ================= 9. FAQ ================= -->
+  <section class="lp-section" id="faq">
+    <div class="section-head">
+      <h2>よくある質問</h2>
+      <p>導入前によくいただく疑問をまとめました。トラブル時の対処法は <a href="./support.html">サポート＆トラブル解決ガイド</a> もあわせてご覧ください。</p>
+    </div>
+
+    <div class="faq-list">
+      <details class="faq-item" open>
+        <summary>Q. 体験版ではどこまで無料で試せますか？</summary>
+        <div class="faq-body"><p>無料ダウンロード後、初回ウィザードの「設定せずにデモドライブを試す」を押せば、OAuth 接続キー設定も Google ログインもインターネット接続も不要のアプリ内蔵「デモドライブ」で、専用エクスプローラーの操作感や収録読み物『PlainDriveよもやま話』を試せます（メモ帳等で開いた際の一時展開ファイルは終了時や次回起動時に自動整理・削除を実行。※起動時の Microsoft Store ライセンス確認やデモ内 <code>.url</code> 起動時のブラウザー表示を除く）。ご自身の Google ドライブは購入前に OAuth 接続キー（JSON）の簡易確認を行い、買い切り製品版の購入後にログインして利用します。</p></div>
+      </details>
+
+      <details class="faq-item" open>
+        <summary>Q. 2 つのマウント方式はどう選べばよいですか？ 追加ドライバーは必要ですか？</summary>
+        <div class="faq-body"><p>Dokan 未導入時の既定である<strong>標準モード</strong>（Dokan 導入済み環境では<strong>仮想 USB ドライブ モード</strong>を初期選択）は Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）直結のため、パソコン版 Google ドライブも追加ドライバーも管理者権限も不要です。大容量動画のシーク再生や写真・素材置き場などローカル SSD 消費 0 バイトで使いたいドライブだけ、オープンソースの <code>Dokan Library v2</code> を別途導入して<strong>仮想 USB ドライブ モード（D: / Z:）</strong>へ切り替えられます。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. 仮想 USB ドライブ モードで 16 MiB 超のファイルを保存・編集するとどうなりますか？</summary>
+        <div class="faq-body"><p>16 MiB（約 16.8 MB）以下のファイルはメモリ上で直接編集・保存でき、16 MiB を超える大容量動画やアーカイブの新規コピーや先頭からの一括上書きもローカル一時ファイルを作らずストリーミング送信します。一方、16 MiB を超える既存ファイルの部分上書き・追記や書き込み位置を巻き戻す直接書き出し（動画編集ソフトからの直接書き出し等）には非対応のため、一度 PC 側へ保存してからドライブへコピーしてください。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. 複数の Google アカウントを同時にマウントできますか？ Web 版やスマホとも共有できますか？</summary>
+        <div class="faq-body"><p>はい。個人用・仕事用・サブ用など複数の Google アカウントへ同時にログインでき、各アカウント全体のストレージ（マイドライブ全体）をログイン中常時マウントできます（アプリ側の固定アカウント数上限なし。仮想 USB 同時マウント数は空きドライブ文字 D:〜Z: 最大 23 文字の範囲内、保存容量や転送枠は各 Google アカウントの契約プランに従います）。非暗号化の生マウント専用のため、保存したファイルは Web 版やスマホの Google ドライブアプリからもそのまま閲覧・共有できます。ファイル名や中身まで AES-256 で暗号化したい場合は、姉妹アプリの <a href="https://hinatamaxxx.github.io/CryptDrive/" target="_blank" rel="noopener noreferrer">CryptDrive</a> をご検討ください。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. なぜ最初に無料の OAuth 接続キー（JSON）を自分で作るのですか？ 難しくありませんか？</summary>
+        <div class="faq-body"><p>共有ログインの維持に伴う高額な外部セキュリティ審査コストを回避して「月額なしの完全買い切り」を実現し、他ユーザーとの API 通信枠共有による速度制限も防ぐためです。Google Cloud の無料枠のみで完結し、クレジットカード登録は不要です。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> をご覧ください）。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. 買い切り後に月額料金はかかりますか？ 複数台の Windows 11 PC でも使えますか？</summary>
+        <div class="faq-body"><p>一度の買い切りで月額料金はかかりません（個人・個人事業主・法人を問わず業務利用可、Google ドライブの保存容量料金は別）。買い替え先や別の Windows 11 PC でも、同じ Microsoft アカウントでサインインして「購入を復元」を押せば利用できます。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. 大容量アップロードが 1 日 750 GB 付近で止まるのはなぜですか？</summary>
+        <div class="faq-body"><p>PlainDrive 独自の制限ではなく、Google ドライブ側の 1 アカウントあたり <strong>1 日 750 GB</strong> のアップロード・複製上限（Web・公式アプリ・API 合算／読み込み・移動・名前変更は対象外）に達したためです。約 24 時間後に枠が回復するため、時間をおいて続きを再開できます。</p></div>
+      </details>
+
+      <details class="faq-item">
+        <summary>Q. Google ドライブ上の同名ファイルや記号、Google ドキュメントはどう扱われますか？</summary>
+        <div class="faq-body"><p>普段は意識せずそのまま使えます。Windows のファイル名に使えない記号（<code>:</code> や <code>?</code> など）を含むファイルや同一フォルダー内の同名ファイルがあっても、裏側で自動的に全角置き換えや識別 ID 付き表示を行って上書き事故を防ぎます。また、設定の「Google ドキュメント等のショートカットを表示」をオンにすれば、Google ドキュメントやスプレッドシートもダブルクリックで既定のブラウザーから開けます（技術的な開発裏話は <a href="./guides/google-drive-duplicate-filenames-forbidden-chars-windows.html">開発よもやま話コラム</a> もご覧ください）。</p></div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ================= 10. GUIDES ================= -->
+  <section class="lp-section" id="guides">
+    <div class="section-head">
+      <h2>用途別の活用ガイド・読みもの</h2>
+      <p>SSD 容量の解放ワークフローから、複数アカウントの同時マウント、他ツールとの比較、開発よもやま話まで詳しくまとめた記事を公開しています。</p>
+    </div>
+
+    <div class="article-grid">
+      <a class="article-card" href="./guides/google-drive-virtual-usb-drive-zero-ssd.html">
+        <span class="article-cat">SSD 消費 0 バイト・仮想 USB ドライブ</span>
+        <h3>Google ドライブをローカル SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）としてマウントする方法</h3>
+        <p class="article-desc">256GB / 512GB ノート PC でファイル本体の SSD 消費を 0 バイトに抑えて（Dokan 別途導入時・管理データ等を除く）大容量動画のシーク再生や整理を行う手順と、標準モードとの使い分けを解説。</p>
+        <span class="article-cta" aria-hidden="true">記事を読む →</span>
+      </a>
+
+      <a class="article-card" href="./guides/stream-videos-and-ai-assets-from-google-drive.html">
+        <span class="article-cat">大容量データ整理・SSD 容量解放向け</span>
+        <h3>大容量の動画・写真・生成 AI 素材で埋まるノート PC の SSD を解放するストリーミング活用術</h3>
+        <p class="article-desc">ローカルストレージに一時コピーを作らず直接転送するワークフローと、増え続ける 4K 動画・画像コレクションを軽快に整理する手順をまとめています。</p>
+        <span class="article-cta" aria-hidden="true">記事を読む →</span>
+      </a>
+
+      <a class="article-card" href="./guides/google-drive-desktop-cache-bloat-fix.html">
+        <span class="article-cat">C ドライブ圧迫・キャッシュ対策</span>
+        <h3>パソコン版 Google ドライブのキャッシュ肥大化で C ドライブが埋まる原因と解決策</h3>
+        <p class="article-desc">ストリーミング設定でも SSD が減り続ける理由を整理し、ファイル本体キャッシュ 0 バイト運用へ切り替えてローカル容量を守る手順を紹介。</p>
+        <span class="article-cta" aria-hidden="true">記事を読む →</span>
+      </a>
+
+      <a class="article-card" href="./guides/multiple-google-drive-accounts-simultaneous-mount.html">
+        <span class="article-cat">複数アカウント同時運用</span>
+        <h3>複数の Google アカウント（個人・仕事・サブ）を同時に Windows へ常時マウントする手順</h3>
+        <p class="article-desc">アカウント切り替えなしで複数のマイドライブ全体を同時接続し、ドライブ文字（Z: / Y:）と標準モードを組み合わせて整理する方法を解説。</p>
+        <span class="article-cta" aria-hidden="true">記事を読む →</span>
+      </a>
+
+      <a class="article-card" href="./guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+        <span class="article-cat">ソフト比較・選び方</span>
+        <h3>パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと用途別の選び方</h3>
+        <p class="article-desc">パソコン版 Google ドライブ・rclone mount・PlainDrive の仕組み・手間・複数アカウント対応・料金体系の違いを比較しています。</p>
+        <span class="article-cta" aria-hidden="true">記事を読む →</span>
+      </a>
+    </div>
+
+    <p class="guides-more"><a href="./guides/index.html">すべての活用ガイド・コラム一覧を見る（全8記事）→</a></p>
+  </section>
+
+  <!-- ================= 11. SPECS & LEGAL ================= -->
+  <section class="lp-section" id="specs">
+    <div class="section-head">
+      <h2>動作環境・セキュリティ境界・免責事項</h2>
+      <p>システム要件、マウント方式の制限事項、プライバシー境界、および消費者契約法第 8 条に準拠した免責・賠償上限を明記しています。</p>
+    </div>
+
+    <dl class="spec-dl">
+      <div class="spec-row">
+        <dt>対応 OS・クラウド</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li><code>Windows 11（64 ビット / Build 22000 以降）</code> ／ <code>Google ドライブ</code>（Google Drive API v3 直接通信・複数アカウント同時対応）。</li>
+            <li>初回のみ Google Cloud で無料の個人用デスクトップ OAuth 接続キー（JSON）を作成します（<a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> 参照）。</li>
+          </ul>
+        </dd>
+      </div>
+
+      <div class="spec-row">
+        <dt>マウント方式と制限事項</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li><strong>標準モード（Dokan 未導入時の既定）</strong>：Windows 11 標準の Cloud Files API（<code>cldapi.dll</code>）で動作するため、追加ドライバーも管理者権限も不要です。</li>
+            <li><strong>仮想 USB ドライブ モード（<code>D:</code>〜<code>Z:</code>・Dokan 導入済み時の初期選択）</strong>：オープンソースの <code>Dokan Library v2</code>（LGPL / MIT）を別途導入して利用します（<code>dokan2.dll</code> は <code>System32</code> からのみ厳格に読み込み／カーネルドライバー本体は非同梱）。仮想 USB ドライブ上のファイル本体のローカル SSD 消費は <strong>0 バイト</strong>（管理データ・デモ／オフライン閲覧用一時領域・「PCへ保存…」書き出し時を除く）で、16 MiB（約 16.8 MB）以下のファイルの直接編集に対応します。</li>
+            <li>ローカルに一時ファイルを作らないストリーミング方式のため、仮想 USB ドライブ上では <strong>16 MiB を超える既存ファイルの部分上書き・追記や書き込み位置を戻す直接保存には非対応</strong>です（先頭からの新規アップロードや一括上書きは対応。大きな書き出しデータは一度 PC 側に保存してからコピーしてください）。</li>
+          </ul>
+        </dd>
+      </div>
+
+      <div class="spec-row">
+        <dt>ローカルデータとアカウント管理</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li><strong>仮想 USB ドライブ モード</strong>：ファイル本体はメモリ（RAM）上でストリーミング処理され、<code>%USERPROFILE%\PlainDrive</code> へファイル本体を残しません。</li>
+            <li><strong>標準モード</strong>：開いたファイル（接続中の <code>PlainDrive エクスプローラー</code> から開いたものを含む）、同期フォルダーへ新規保存・コピーしたファイル、および「このデバイス上に常に保持する」にしたファイルは <code>%USERPROFILE%\PlainDrive\&lt;ドライブ名&gt;</code> にローカル保存されます（同期済みかつ未使用のファイルは右クリック「空き領域を増やす」で解放可）。</li>
+            <li>OAuth トークンと同期状態（<code>SyncState</code>）は Windows DPAPI でローカル保護されます。ローカル診断ログファイルでは <code>AppLog.Redacted</code> に渡されたドライブ項目名・パスを <code>[item xxxxxxxx]</code> に置換して保存し、メールアドレス・OAuth トークン・Windows SID・ユーザープロファイルパスはアプリ内のサポート画面からコピーする際に <code>SanitizeDiagnosticLine</code> で追加マスクされます（問い合わせ時は生の <code>.log</code> ではなくアプリ内の診断コピーボタンをご利用ください）。共有 PC では Windows ユーザーアカウントを分け、離席時は <code>Win+L</code> で画面ロックしてください。</li>
+          </ul>
+        </dd>
+      </div>
+
+      <div class="spec-row">
+        <dt>Google ドライブ側の制限と製品識別</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li>Google ドライブには 1 アカウントあたり 1 日 750 GB までのアップロード・複製上限があります。</li>
+            <li>Google ドライブは Google LLC の商標、Windows / Microsoft Store は Microsoft Corporation の商標、Dokan は Dokan Project のオープンソースソフトウェアです。PlainDrive は個人開発者 <strong>ひなたMAX@hinatamaxxx</strong> による独立した Windows アプリであり、Google LLC・Microsoft Corporation・Dokan Project・rclone プロジェクトとは一切提携していません。</li>
+          </ul>
+        </dd>
+      </div>
+
+      <div class="spec-row">
+        <dt>セキュリティ検証と配布基盤</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li>有償の第三者セキュリティ診断会社による手動監査は未実施ですが、以下の 4 層の検証可能な体制により透明性と安全性を確保しています。</li>
+            <li>① <strong>Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（現在初回公開審査中・野良インストーラー非配布）</strong> ／ ② <strong>GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口</strong>（<a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）／ ③ <strong>GitHub Secret Scanning ＆ Dependabot 脆弱性監視</strong> ／ ④ <strong>開発者サーバーゼロ設計</strong>（PC ⇄ Google 公式 API 間の直接 HTTPS 通信・<code>http://127.0.0.1:47821</code>（使用中時は空きポート）排他バインド＋CSPRNG <code>state</code>＋PKCE <code>S256</code>・完了後 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> またはローカル HTML 経由で <code>plaindrive://auth-complete</code> へ復帰）。</li>
+          </ul>
+        </dd>
+      </div>
+
+      <div class="spec-row">
+        <dt>免責事項・損害賠償上限・バックアップ責任</dt>
+        <dd>
+          <ul class="spec-bullets">
+            <li>PlainDrive は「現状のまま」（AS IS）で提供され、法令で許される最大限の範囲において、データの破損・消失その他本ソフトの利用から生じた一切の損害について開発者（ひなたMAX@hinatamaxxx）は責任を負いません。</li>
+            <li>ただし、開発者の故意または重大な過失による場合、および消費者契約法その他の適用法令により免責や責任制限が認められない場合を除きます。<strong>消費者契約法その他の適用法令により開発者が軽過失に基づく損害賠償責任を負う場合、開発者の賠償責任は、利用者が本ソフトウェアのライセンスに対して現実に支払った対価の額を上限とします</strong>（詳細は <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a> および <a href="./privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a> を参照）。</li>
+            <li>本ソフトウェアでの操作は Google ドライブ上の実データへ直接反映されます。重要なファイルは利用者自身の責任で必ず別の媒体にも独立したバックアップを保管してください。</li>
+          </ul>
+        </dd>
+      </div>
+    </dl>
+  </section>
+
+  <!-- ================= 12. BOTTOM CTA ================= -->
+  <section class="cta-box" aria-labelledby="cta-heading">
+    <h2 id="cta-heading">まずは体験版で触ってみよう</h2>
+    <p>Google ログインも初期設定もインターネット接続も不要（※起動時の Microsoft Store ライセンス確認やデモ内 <code>.url</code> 起動時を除く）。現在 Microsoft Store の公開審査中で、公開後は無料でダウンロードしてアプリ内蔵「デモドライブ」で専用エクスプローラーの操作性をお試しいただけます。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>無料でダウンロード（体験版）</span>
+        <img data-store-badge src="./assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
+      </a>
+    </div>
+    <p class="cta-note">※初期設定・Google ログイン・クレジットカード登録なしで無料デモドライブをすぐ試せます</p>
+  </section>
 </main>
+
+<!-- ================= 13. FOOTER ================= -->
 <footer class="site-footer">
-<div class="container">
-<nav class="footer-nav" aria-label="フッターナビゲーション">
-<a href="./index.html" aria-current="page">ホーム</a>
-<a href="./google-api-setup-guide.html">Google API 設定ガイド</a>
-<a href="./support.html">サポート</a>
-<a href="./contact.html">お問い合わせ</a>
-<a href="./privacy.html">プライバシーポリシー</a>
-<a href="./llms.txt">llms.txt</a>
-<a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
-</nav>
-<p class="footer-copy">
-<strong>製品識別・非提携表記：</strong>PlainDrive は個人開発者 <strong>ひなたMAX@hinatamaxxx</strong> が制作した独立した Windows アプリです。Google LLC（Google ドライブ）、Microsoft Corporation（Windows / Microsoft Store）、Dokan Project（Dokan Library）、rclone プロジェクトとは一切提携関係にありません。記載の社名・製品名・サービス名は各社の商標または登録商標です。
-</p>
-<p class="footer-copy">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
-</div>
+  <nav class="footer-nav" aria-label="フッター">
+    <a href="./index.html" aria-current="page">ホーム</a>
+    <a href="./guides/index.html">活用ガイド</a>
+    <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./support.html">サポート</a>
+    <a href="./contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+    <a href="./privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+    <a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>
+  </nav>
+  <p class="footer-legal">
+    © ひなたMAX@hinatamaxxx. Google ドライブは Google LLC の商標、Windows および Microsoft Store は Microsoft Corporation の商標、Dokan は Dokan Project のオープンソースソフトウェアです。PlainDrive は個人開発の独立した Windows アプリであり、Google LLC・Microsoft Corporation・Dokan Project・rclone プロジェクトとは一切提携関係にありません。
+  </p>
 </footer>
-<script>(function(){'use strict';var r=document.documentElement,K='plaindrive-theme-mode',mq=window.matchMedia?window.matchMedia('(prefers-color-scheme: dark)'):null;function stored(){try{var v=localStorage.getItem(K);return(v==='light'||v==='dark')?v:'auto'}catch(e){return'auto'}}function apply(mode,persist){var m=(mode==='light'||mode==='dark')?mode:'auto';if(persist){try{if(m==='auto')localStorage.removeItem(K);else localStorage.setItem(K,m)}catch(e){}}var t=m==='auto'?((mq&&mq.matches)?'dark':'light'):m;r.setAttribute('data-theme',t);r.setAttribute('data-theme-mode',m);var b=document.querySelectorAll('[data-set-theme]');for(var i=0;i<b.length;i++)b[i].setAttribute('aria-pressed',String(b[i].getAttribute('data-set-theme')===m));var mc=document.getElementById('meta-color-scheme');if(mc)mc.setAttribute('content',m==='auto'?'light dark':m);var mt=document.getElementById('meta-theme-color');if(mt)mt.setAttribute('content',t==='dark'?'#101727':'#faf9f5')}var btns=document.querySelectorAll('[data-set-theme]');for(var i=0;i<btns.length;i++)btns[i].addEventListener('click',function(){apply(this.getAttribute('data-set-theme'),true)});if(mq&&mq.addEventListener)mq.addEventListener('change',function(){if(stored()==='auto')apply('auto',false)});window.addEventListener('storage',function(e){if(e.key===K)apply(stored(),false)});apply(stored(),false)})();</script>
+
+<!-- Native Store Certification Pending Dialog (closedby="any" + JS backdrop fallback) -->
+<dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
+  <form method="dialog" class="store-dialog-body">
+    <span class="store-dialog-kicker">MICROSOFT STORE · CERTIFICATION IN PROGRESS</span>
+    <h2 id="store-pending-title">現在 Microsoft Store の公開審査中です</h2>
+    <p>PlainDrive（Store ID: <code>9NVXQS885BFS</code>）は現在 Microsoft Store の認定審査中です。審査完了後、このボタンから無料体験版（OAuth 設定・ログイン不要のアプリ内蔵「デモドライブ」同梱）をすぐダウンロードできるようになります。</p>
+    <div class="store-dialog-actions">
+      <a class="dialog-btn dialog-btn-primary" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">公開ソースコードを見る（GitHub）</a>
+      <button type="submit" class="dialog-btn">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var THEME_KEY = 'plaindrive-theme-mode';
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var rmQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function isReduced() { return !!(rmQuery && rmQuery.matches); }
+  function storedMode() {
+    try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+
+  function safePlay(v) {
+    if (!v || isReduced()) { return; }
+    v.muted = true;
+    v.defaultMuted = true;
+    var p = v.play();
+    if (p && p.catch) { p.catch(function () {}); }
+  }
+  function triggerFallback(v) {
+    if (!v || !v._pdFallback || v._pdFallbackUsed) { return; }
+    v._pdFallbackUsed = true;
+    v.setAttribute('src', v._pdFallback);
+    v.load();
+    if (!isReduced() && v._pdInView !== false) { safePlay(v); }
+  }
+  function bindVideo(v) {
+    if (!v || v._pdBound) { return; }
+    v._pdBound = true;
+    v.addEventListener('error', function () { triggerFallback(v); });
+  }
+  function swapVideoSrc(v, nextSrc, fallbackSrc) {
+    if (!v) { return; }
+    bindVideo(v);
+    v._pdFallback = fallbackSrc || null;
+    if (v.getAttribute('src') === nextSrc) {
+      if (v.error) { triggerFallback(v); }
+      else if (!isReduced() && v.paused && v._pdInView !== false) { safePlay(v); }
+      return;
+    }
+    var hadSrc = v.hasAttribute('src');
+    var prevTime = hadSrc ? (v.currentTime || 0) : 0;
+    if (v._pdMeta) {
+      v.removeEventListener('loadedmetadata', v._pdMeta);
+      v._pdMeta = null;
+    }
+    v._pdFallbackUsed = false;
+    v.muted = true;
+    v.defaultMuted = true;
+    v.setAttribute('src', nextSrc);
+    if (hadSrc && prevTime > 0) {
+      var onMeta = function () {
+        v.removeEventListener('loadedmetadata', onMeta);
+        v._pdMeta = null;
+        try {
+          var dur = v.duration;
+          v.currentTime = (isFinite(dur) && dur > 0) ? Math.min(prevTime, dur) : prevTime;
+        } catch (e) {}
+        if (!isReduced() && v._pdInView !== false) { safePlay(v); }
+      };
+      v._pdMeta = onMeta;
+      v.addEventListener('loadedmetadata', onMeta);
+    }
+    v.load();
+    if (isReduced()) {
+      v.removeAttribute('autoplay');
+      v.pause();
+    } else {
+      safePlay(v);
+    }
+  }
+
+  var prefetchedSettingsClips = {};
+  function settingsClipUrl(direction) {
+    return './assets/clips/settings-to-' + direction + '-ja.mp4';
+  }
+  function prefetchSettingsClips() {
+    if (!window.fetch || location.protocol === 'file:') { return; }
+    ['dark', 'light'].forEach(function (dir) {
+      var url = settingsClipUrl(dir);
+      if (prefetchedSettingsClips[url]) { return; }
+      prefetchedSettingsClips[url] = true;
+      try { fetch(url, { credentials: 'same-origin' }).catch(function () {}); } catch (e) {}
+    });
+  }
+  function bindSettingsClip(v) {
+    if (!v || v._pdSettingsBound) { return; }
+    v._pdSettingsBound = true;
+    v.addEventListener('loadedmetadata', function () {
+      if (!v._pdPlaying) {
+        try { v.currentTime = 0; } catch (e) {}
+        v.pause();
+      }
+    });
+    v.addEventListener('canplay', function () {
+      if (v._pdPlayPending && v._pdPlaying && !isReduced()) {
+        v._pdPlayPending = false;
+        v.muted = true;
+        v.defaultMuted = true;
+        if (v.paused) {
+          var p = v.play();
+          if (p && p.catch) { p.catch(function () {}); }
+        }
+      }
+    });
+    v.addEventListener('ended', function () {
+      v._pdPlaying = false;
+      if (v._pdPlayPending) { return; }
+      var curTheme = v._pdThemeState || (root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
+      armSettingsClip(v, curTheme);
+    });
+  }
+  function armSettingsClip(v, theme) {
+    if (!v) { return; }
+    bindSettingsClip(v);
+    var nextDir = theme === 'dark' ? 'light' : 'dark';
+    var armedSrc = settingsClipUrl(nextDir);
+    v._pdThemeState = theme;
+    v._pdPlaying = false;
+    v._pdPlayPending = false;
+    v.muted = true;
+    v.defaultMuted = true;
+    if (v.getAttribute('src') !== armedSrc) {
+      v.setAttribute('src', armedSrc);
+      v.load();
+    } else {
+      try { v.currentTime = 0; } catch (e) {}
+    }
+    v.pause();
+  }
+  function playSettingsTransition(v, nextTheme) {
+    if (!v) { return; }
+    bindSettingsClip(v);
+    if (isReduced()) {
+      armSettingsClip(v, nextTheme);
+      return;
+    }
+    var playClip = settingsClipUrl(nextTheme);
+    v._pdThemeState = nextTheme;
+    v._pdPlaying = true;
+    v.muted = true;
+    v.defaultMuted = true;
+    if (v.getAttribute('src') === playClip) {
+      v._pdPlayPending = v.readyState < 3;
+      try { v.currentTime = 0; } catch (e) {}
+      var p = v.play();
+      if (p && p.catch) { p.catch(function () {}); }
+    } else {
+      v._pdPlayPending = true;
+      v.setAttribute('src', playClip);
+      v.load();
+      var p2 = v.play();
+      if (p2 && p2.catch) { p2.catch(function () {}); }
+    }
+  }
+
+  function syncBadges() {
+    var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var badgeSrc = theme === 'dark' ? './assets/badges/ms-store-ja-light.svg' : './assets/badges/ms-store-ja-dark.svg';
+    each('[data-store-badge]', function (img) {
+      if (img.getAttribute('src') !== badgeSrc) { img.setAttribute('src', badgeSrc); }
+    });
+  }
+
+  function syncClips(themeChanged) {
+    var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    var heroClip = document.getElementById('hero-demo-clip');
+    if (heroClip) {
+      swapVideoSrc(heroClip, './assets/clips/hero-drive-ja-' + theme + '.mp4', './assets/clips/hero-drive-ja-light.mp4');
+    }
+    var settingsClip = document.getElementById('settings-theme-clip');
+    if (settingsClip) {
+      bindSettingsClip(settingsClip);
+      if (themeChanged) {
+        playSettingsTransition(settingsClip, theme);
+      } else if (settingsClip._pdThemeState !== theme || !settingsClip.getAttribute('src')) {
+        armSettingsClip(settingsClip, theme);
+      }
+      prefetchSettingsClips();
+    }
+    each('video[data-clip-base]', function (v) {
+      var base = v.getAttribute('data-clip-base');
+      if (base) { swapVideoSrc(v, base + '-ja-' + theme + '.mp4', base + '-ja-light.mp4'); }
+    });
+  }
+
+  var videoObserver = ('IntersectionObserver' in window) ? new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var v = entry.target;
+      v._pdInView = entry.isIntersecting;
+      if (isReduced()) { v.pause(); return; }
+      if (entry.isIntersecting) { safePlay(v); }
+      else if (!v.paused) { v.pause(); }
+    });
+  }, { rootMargin: '240px 0px' }) : null;
+  if (videoObserver) {
+    each('#hero-demo-clip, video.demo-loop, video[data-clip-base]', function (v) {
+      bindVideo(v);
+      videoObserver.observe(v);
+    });
+  }
+
+  var renderedTheme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+
+  function applyTheme(mode, persist) {
+    var m = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    if (persist) {
+      try {
+        if (m === 'auto') { localStorage.removeItem(THEME_KEY); }
+        else { localStorage.setItem(THEME_KEY, m); }
+      } catch (e) {}
+    }
+    var t = (m === 'auto') ? ((mq && mq.matches) ? 'dark' : 'light') : m;
+    var changed = t !== renderedTheme;
+    renderedTheme = t;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-mode', m);
+    each('[data-set-theme]', function (btn) {
+      btn.setAttribute('aria-pressed', String(btn.getAttribute('data-set-theme') === m));
+    });
+    var mt = document.getElementById('meta-theme-color');
+    if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
+    var mc = document.getElementById('meta-color-scheme');
+    if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
+    syncBadges();
+    syncClips(changed);
+  }
+
+  /* Interactive Demo Preview */
+  var preview = document.getElementById('vault-preview');
+  var reader = preview ? preview.querySelector('.reader') : null;
+  var paths = document.getElementById('vault-paths');
+  var pc = document.getElementById('vault-pc');
+  var modeButtons = document.querySelectorAll('.vault-mode button');
+  var localMode = modeButtons[0];
+  var driveMode = modeButtons[1];
+
+  function selectDemoFile(button) {
+    if (!preview || !reader || !paths || !pc || !button) { return; }
+    var prev = preview.querySelector('.file-list [aria-pressed="true"]');
+    if (prev) { prev.setAttribute('aria-pressed', 'false'); }
+    button.setAttribute('aria-pressed', 'true');
+    var id = button.getAttribute('aria-controls');
+    var prevArt = reader.querySelector('article:not([hidden])');
+    if (prevArt) { prevArt.hidden = true; }
+    var nextArt = id ? document.getElementById(id) : null;
+    if (nextArt) { nextArt.hidden = false; }
+    reader.scrollTop = 0;
+    var prevPath = paths.querySelector('[aria-current]');
+    if (prevPath) { prevPath.removeAttribute('aria-current'); }
+    var nextPath = id ? document.getElementById('path-' + id) : null;
+    if (nextPath) {
+      nextPath.setAttribute('aria-current', 'true');
+      var linkSamp = pc.querySelector('.vault-link samp');
+      if (linkSamp) { linkSamp.textContent = nextPath.textContent; }
+    }
+    var labelEl = button.querySelector('span');
+    var label = labelEl ? labelEl.textContent : button.textContent;
+    var pcHeading = pc.querySelector('.vault-title h3');
+    var pathStrong = paths.querySelector('.vault-title strong');
+    if (pcHeading) { pcHeading.textContent = label; }
+    if (pathStrong) { pathStrong.textContent = label; }
+    if (!pc.hidden) {
+      var state = button.querySelector('.file-state');
+      if (state) {
+        state.classList.add('opened');
+        state.setAttribute('aria-label', '閲覧済み');
+      }
+    }
+  }
+
+  function showDriveView(showRemote) {
+    if (!pc || !paths || !localMode || !driveMode) { return; }
+    pc.hidden = showRemote;
+    paths.hidden = !showRemote;
+    localMode.setAttribute('aria-pressed', String(!showRemote));
+    driveMode.setAttribute('aria-pressed', String(showRemote));
+    if (!showRemote) {
+      selectDemoFile(preview.querySelector('.file-list [aria-pressed="true"]'));
+    }
+  }
+
+  if (preview) {
+    each('.file-list button', function (button) {
+      button.addEventListener('click', function () {
+        selectDemoFile(button);
+        if (window.matchMedia && window.matchMedia('(max-width: 760px)').matches) {
+          (pc.hidden ? paths : pc).scrollIntoView({ block: 'nearest' });
+        }
+      });
+    });
+    if (localMode) { localMode.addEventListener('click', function () { showDriveView(false); }); }
+    if (driveMode) { driveMode.addEventListener('click', function () { showDriveView(true); }); }
+    var vaultLink = pc ? pc.querySelector('.vault-link') : null;
+    if (vaultLink) {
+      vaultLink.addEventListener('click', function () {
+        showDriveView(true);
+        paths.focus({ preventScroll: true });
+        paths.scrollIntoView({ block: 'nearest' });
+      });
+    }
+    showDriveView(false);
+  }
+
+  /* Store Certification Pending Native Dialog */
+  var storeDialog = document.getElementById('store-pending-dialog');
+  if (storeDialog) {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (e) {
+        if (typeof storeDialog.showModal === 'function') {
+          e.preventDefault();
+          if (!storeDialog.open) { storeDialog.showModal(); }
+        }
+      });
+    });
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      storeDialog.addEventListener('click', function (event) {
+        if (event.target !== storeDialog) { return; }
+        var rect = storeDialog.getBoundingClientRect();
+        var isDialogContent = (
+          rect.top <= event.clientY &&
+          event.clientY <= rect.top + rect.height &&
+          rect.left <= event.clientX &&
+          event.clientX <= rect.left + rect.width
+        );
+        if (isDialogContent) { return; }
+        storeDialog.close();
+      });
+    }
+  }
+
+  each('[data-set-theme]', function (btn) {
+    btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
+  });
+
+  function syncDemoVideos(reduced) {
+    each('#hero-demo-clip, video.demo-loop', function (v) {
+      v.controls = !!reduced;
+      if (reduced) {
+        v.removeAttribute('autoplay');
+        v.pause();
+      } else {
+        v.muted = true;
+        v.defaultMuted = true;
+        v.setAttribute('autoplay', '');
+        if (v._pdInView !== false) { safePlay(v); }
+      }
+    });
+    var settingsClip = document.getElementById('settings-theme-clip');
+    if (settingsClip && reduced) { armSettingsClip(settingsClip, renderedTheme); }
+  }
+  if (rmQuery) {
+    syncDemoVideos(rmQuery.matches);
+    if (rmQuery.addEventListener) {
+      rmQuery.addEventListener('change', function (e) { syncDemoVideos(e.matches); });
+    }
+  }
+
+  applyTheme(storedMode(), false);
+
+  if (mq && mq.addEventListener) {
+    mq.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
+  }
+  window.addEventListener('storage', function (e) {
+    if (e.key === THEME_KEY) {
+      applyTheme((e.newValue === 'light' || e.newValue === 'dark') ? e.newValue : 'auto', false);
+    }
+  });
+})();
+</script>
 </body>
 </html>
