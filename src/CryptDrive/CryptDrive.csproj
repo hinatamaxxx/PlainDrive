@@ -1,0 +1,63 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <!-- WPF's Windows 11 (Fluent) theme is still marked experimental. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
+    <ApplicationIcon>Assets\PlainDrive.ico</ApplicationIcon>
+    <!-- No Windows SDK version in the target: its C# projection (24 MB) is not needed (see Windows\SyncRootManager.cs). -->
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <!-- Default local dev build is framework-dependent; Microsoft Store MSIX (Pack-StoreMsix.ps1) publishes self-contained win-x64. -->
+    <SelfContained>false</SelfContained>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <AssemblyName>PlainDrive</AssemblyName>
+    <RootNamespace>CryptDrive</RootNamespace>
+    <!-- The Windows Runtime startup task call goes through the ABI with function pointers (Windows\WinRt.cs). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The WPF SDK drops these implicit usings; the rest of the app relies on them. -->
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <Using Remove="System.Windows.Forms" />
+    <Using Remove="System.Drawing" />
+    <EmbeddedResource Include="Assets\PlainDrive.ico" />
+    <EmbeddedResource Include="Assets\PlainDrive-sync.ico" />
+    <EmbeddedResource Include="Assets\PlainDrive-explorer.ico" />
+    <Resource Include="Assets\oauth-guide\*.png" />
+    <Resource Include="Assets\api-guide\*.png" />
+    <!-- Shown inside the app ("このアプリについて"), as in the repository. -->
+    <EmbeddedResource Include="..\..\LICENSE.txt" LogicalName="CryptDrive.LICENSE.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-NOTICES.txt" LogicalName="CryptDrive.THIRD-PARTY-NOTICES.txt" />
+    <!-- The translations of the Japanese texts (see Localization\Loc.cs); Japanese itself is the code's. -->
+    <EmbeddedResource Include="Localization\*.json" LogicalName="CryptDrive.Localization.%(Filename).json" />
+    <Using Include="CryptDrive.Localization" />
+    <InternalsVisibleTo Include="CryptDrive.Tests" />
+  </ItemGroup>
+  <!-- Release builds set ReleaseBuild=true; see Windows\AppUpdater.cs. -->
+  <ItemGroup Condition="'$(ReleaseBuild)' == 'true'">
+    <AssemblyMetadata Include="ReleaseBuild" Value="true" />
+  </ItemGroup>
+  <!-- The Microsoft Store's package (Pack-StoreMsix.ps1): updated by the Store only (STORE_BUILD). -->
+  <PropertyGroup Condition="'$(StoreBuild)' == 'true'">
+    <DefineConstants>$(DefineConstants);STORE_BUILD</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(StoreBuild)' == 'true'">
+    <AssemblyMetadata Include="StoreBuild" Value="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(StoreBuild)' != 'true'">
+    <EmbeddedResource Include="Assets\PlainDrive-dev.ico" />
+    <EmbeddedResource Include="Assets\PlainDrive-explorer-dev.ico" />
+    <EmbeddedResource Include="Assets\PlainDrive-sync-dev.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Vanara.PInvoke.CldApi" Version="5.0.7" />
+    <PackageReference Include="Vanara.PInvoke.Kernel32" Version="5.0.7" />
+    <PackageReference Include="Vanara.PInvoke.Ole" Version="5.0.7" />
+    <PackageReference Include="DokanNet" Version="2.3.0.3" />
+  </ItemGroup>
+</Project>

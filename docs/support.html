@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme-mode="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>サポート＆トラブル解決ガイド — PlainDrive</title>
+<meta name="description" content="PlainDrive サポート＆トラブル解決ガイド。OAuth 認証エラー、Dokan Library v2 の検出、16 MB 超の直接上書き制約、750 GB 上限、ファイル使用中保護、ログの場所、各種窓口をまとめています。">
+<link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/support.html">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
+<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="color-scheme" content="light dark" id="meta-color-scheme">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="サポート＆トラブル解決ガイド — PlainDrive">
+<meta property="og:description" content="PlainDrive のよくある症状と対処法、診断ログの取得方法、GitHub Issues・お問い合わせフォーム・Microsoft Store 決済サポート窓口を案内します。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hinatamaxxx.github.io/PlainDrive/support.html">
+<meta property="og:site_name" content="PlainDrive">
+<script>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('plaindrive-theme-mode'); } catch (e) {}
+  var mode = (stored === 'light' || stored === 'dark') ? stored : 'auto';
+  var theme = mode === 'auto'
+    ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light')
+    : mode;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme-mode', mode);
+  var mc = document.getElementById('meta-color-scheme');
+  if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
+  var mt = document.getElementById('meta-theme-color');
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #faf9f5; --bg-subtle: #efefe9; --bg-elevated: #ffffff; --bg-inset: #e8edf2;
+    --seg-selected: #ffffff; --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1; --border-subtle: #dfe5ec; --border-strong: #94a3b8;
+    --text: #142038; --text-muted: #3b4b63; --text-subtle: #52627a;
+    --accent: #0369a1; --accent-hover: #075985; --accent-soft: rgba(2, 132, 199, 0.08); --accent-border: rgba(3, 105, 161, 0.28);
+    --btn-primary-bg: #0369a1; --btn-primary-bg-hover: #075985; --btn-primary-fg: #ffffff;
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px;
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, monospace;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light"]), html[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101727; --bg-subtle: #172136; --bg-elevated: #1b263c; --bg-inset: #24324d;
+      --seg-selected: #334566; --pill-edge: rgba(255,255,255,0.16);
+      --border: #334566; --border-subtle: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.24);
+      --text: #f5f7fb; --text-muted: #c7d4e8; --text-subtle: #a9bad4;
+      --accent: #38bdf8; --accent-hover: #7dd3fc; --accent-soft: rgba(56,189,248,0.12); --accent-border: rgba(56,189,248,0.32);
+      --btn-primary-bg: #38bdf8; --btn-primary-bg-hover: #7dd3fc; --btn-primary-fg: #082f49;
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]), html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101727; --bg-subtle: #172136; --bg-elevated: #1b263c; --bg-inset: #24324d;
+    --seg-selected: #334566; --pill-edge: rgba(255,255,255,0.16);
+    --border: #334566; --border-subtle: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.24);
+    --text: #f5f7fb; --text-muted: #c7d4e8; --text-subtle: #a9bad4;
+    --accent: #38bdf8; --accent-hover: #7dd3fc; --accent-soft: rgba(56,189,248,0.12); --accent-border: rgba(56,189,248,0.32);
+    --btn-primary-bg: #38bdf8; --btn-primary-bg-hover: #7dd3fc; --btn-primary-fg: #082f49;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; scroll-padding-top: 76px; background-color: var(--bg); }
+  body { margin: 0; font-family: var(--font-sans); font-size: 1rem; line-height: 1.75; color: var(--text); background-color: var(--bg); }
+  a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  :focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  code { font-family: var(--font-mono); font-size: 0.86em; background-color: var(--bg-inset); border: 1px solid var(--border-subtle); padding: 0.08em 0.36em; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+  .visually-hidden:where(:not(:focus-within, :active)) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+  .skip-link { position: fixed; top: -100px; left: 16px; z-index: 200; padding: 10px 16px; border-radius: var(--radius-md); background-color: var(--btn-primary-bg); color: var(--btn-primary-fg); font-size: 0.875rem; font-weight: 650; }
+  .skip-link:focus-visible { top: 12px; text-decoration: none; }
+  .icon { display: inline-block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  .site-header { position: sticky; top: 0; z-index: 100; background-color: color-mix(in oklab, var(--bg) 88%, transparent); backdrop-filter: saturate(140%) blur(12px); border-bottom: 1px solid var(--border-subtle); }
+  .header-inner { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; color: var(--text); }
+  .brand:hover { color: var(--accent); text-decoration: none; }
+  .brand-mark { width: 28px; height: 28px; }
+  .site-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .site-nav a { color: var(--text-muted); font-size: 0.875rem; font-weight: 550; padding: 6px 10px; border-radius: var(--radius-sm); min-height: 36px; display: inline-flex; align-items: center; }
+  .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--accent); background-color: var(--accent-soft); text-decoration: none; }
+  .theme-seg { display: inline-grid; grid-template-columns: repeat(3, 34px); padding: 3px; background-color: var(--bg-subtle); border: 1px solid var(--border); border-radius: 999px; }
+  .theme-seg button { width: 34px; height: 30px; border: 0; background: transparent; color: var(--text-muted); border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .theme-seg button[aria-pressed="true"] { background-color: var(--seg-selected); color: var(--accent); box-shadow: 0 1px 2px var(--pill-edge); }
+  main { max-width: 880px; margin: 0 auto; padding: 36px 20px 64px; }
+  h1 { margin: 0 0 10px; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.3; }
+  .lead { margin: 0 0 24px; color: var(--text-muted); }
+  .doc-section { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--border-subtle); }
+  .doc-section h2 { margin: 0 0 14px; font-size: 1.24rem; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background-color: var(--bg-elevated); }
+  table { width: 100%; border-collapse: collapse; min-width: 580px; font-size: 0.92rem; }
+  th, td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-subtle); }
+  thead th { background-color: var(--bg-subtle); font-weight: 700; border-bottom: 1px solid var(--border); }
+  tbody th { font-weight: 650; width: 30%; color: var(--text); }
+  tbody td { color: var(--text-muted); }
+  tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+  .channel-list { display: grid; gap: 14px; }
+  .channel-card { background-color: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 18px 20px; }
+  .channel-card h3 { margin: 0 0 6px; font-size: 1.04rem; }
+  .channel-card p { margin: 0 0 12px; color: var(--text-muted); font-size: 0.92rem; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-strong); background-color: var(--bg-elevated); color: var(--text); font-weight: 650; font-size: 0.9rem; text-decoration: none; }
+  .btn:hover { border-color: var(--accent); background-color: var(--bg-subtle); text-decoration: none; }
+  .btn-primary { background-color: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-fg); }
+  .btn-primary:hover { background-color: var(--btn-primary-bg-hover); border-color: var(--btn-primary-bg-hover); color: var(--btn-primary-fg); }
+  .site-footer { border-top: 1px solid var(--border); background-color: var(--bg-subtle); padding: 28px 20px 36px; font-size: 0.875rem; color: var(--text-subtle); }
+  .footer-inner { max-width: 980px; margin: 0 auto; }
+  .footer-nav { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 12px; }
+  .footer-nav a { color: var(--text-muted); font-weight: 550; }
+  .footer-nav a[aria-current="page"] { color: var(--accent); }
+  @media (forced-colors: active) { :focus-visible { outline: 2px solid Highlight; } .channel-card, .btn { border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="cf" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#7DD3FC"/><stop offset="1" stop-color="#0EA5E9"/></linearGradient>
+    <linearGradient id="ch" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="ub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06B6D4"/><stop offset="1" stop-color="#0E7490"/></linearGradient>
+    <clipPath id="cc"><path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z"/></clipPath>
+    <symbol id="brand-icon" viewBox="0 0 48 48">
+      <circle cx="20.6" cy="19.8" r="13" fill="url(#cb)"/>
+      <path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z" fill="url(#cf)"/>
+      <ellipse cx="11.5" cy="29" rx="10.5" ry="9.2" fill="url(#ch)" clip-path="url(#cc)"/>
+      <circle cx="35.8" cy="33.2" r="10.6" fill="url(#ub)" stroke="#F0F9FF" stroke-width="1.5"/>
+      <path d="M35.8 37.9V27.9M35.8 34.9L31.8 33.4V31.9M35.8 33.4L39.8 32.1V30.9" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="35.8,26 33.8,29 37.8,29" fill="#FFFFFF"/>
+      <circle cx="35.8" cy="37.9" r="1.7" fill="#FFFFFF"/>
+      <circle cx="31.8" cy="31.5" r="1.3" fill="#FFFFFF"/>
+      <rect x="38.7" y="29.8" width="2.2" height="2.2" rx=".4" fill="#FFFFFF"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
+      <span>PlainDrive</span>
+    </a>
+    <nav class="site-nav" aria-label="サイトナビゲーション">
+      <a href="./index.html">ホーム</a>
+      <a href="./google-api-setup-guide.html">API 設定ガイド</a>
+      <a href="./support.html" aria-current="page">サポート</a>
+      <a href="./contact.html">お問い合わせ</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+    </nav>
+    <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライトテーマ" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダークテーマ" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <h1>サポート＆トラブル解決ガイド</h1>
+  <p class="lead">PlainDrive は個人開発者（<strong>ひなたMAX@hinatamaxxx</strong>）が制作している Windows 11 アプリです。よくある症状のチェック表、診断ログの確認方法、およびお問い合わせ窓口をまとめています。</p>
+
+  <section class="doc-section" aria-labelledby="chk-title">
+    <h2 id="chk-title">1. よくある症状と対処法</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title">
+      <table>
+        <caption class="visually-hidden">PlainDrive のよくある症状と対処法</caption>
+        <thead>
+          <tr>
+            <th scope="col">症状・エラー</th>
+            <th scope="col">原因と対処法</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><code>redirect_uri_mismatch</code></th>
+            <td>Google Cloud の OAuth クライアント種類が「ウェブ アプリケーション」等になっています。種類を<strong>「デスクトップ アプリ」</strong>として新規作成し、ダウンロードした JSON を再登録してください（<a href="./google-api-setup-guide.html">Google API 設定ガイド</a>）。</td>
+          </tr>
+          <tr>
+            <th scope="row"><code>access_denied</code> ／ 約 7 日でログイン失効</th>
+            <td>Google Auth Platform の「対象（Audience）」が<strong>「テスト中」</strong>のままです。<strong>「アプリを公開」</strong>を押して<strong>「本番環境」</strong>に切り替えてください（審査・課金・JSON 再作成はいずれも不要）。</td>
+          </tr>
+          <tr>
+            <th scope="row">ログイン後にドライブが表示されない</th>
+            <td>Google 同意画面で「Google ドライブのすべてのファイルの参照、編集、作成、削除」にチェックが入っているか確認し、再ログインしてください。ログアウトやアカウントの削除は、設定の<strong>「アカウント」タブにある各アカウントカード右上の <code>⋯</code> メニュー</strong>から行えます。</td>
+          </tr>
+          <tr>
+            <th scope="row">仮想 USB ドライブ モードが選べない</th>
+            <td>オープンソースの <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a>（<code>DokanSetup.exe</code>）が未導入です。インストールすると PC 再起動なしで約 2 秒以内に自動検出されます。</td>
+          </tr>
+          <tr>
+            <th scope="row">仮想 USB モードで 16 MB 超の直接上書きができない</th>
+            <td>ローカル一時ファイルを作らないストリーミング方式の仕様です。動画編集ソフトの直接書き出しや 16 MB 超の部分上書きは、一度 PC のローカルフォルダーへ保存してからドライブへコピーしてください。</td>
+          </tr>
+          <tr>
+            <th scope="row">アプリ終了やドライブの一覧削除ができない</th>
+            <td>転送中または他アプリがドライブ内のファイルを開いている間は、保存前のデータ破損を防ぐため終了や削除を安全にブロックします。使用中アプリを閉じるか転送完了を待ってから再度実行してください。マウントを解除したい場合は、ドライブの「設定」から一覧より削除するか、「アカウント」タブから対象アカウントをログアウトしてください。</td>
+          </tr>
+          <tr>
+            <th scope="row">大容量アップロードが 1 日 750 GB 付近で止まる</th>
+            <td>Google Drive API の 1 アカウントあたり <strong>1 日 750 GB</strong> 上限に達しています。約 24 時間後に自動回復するため、時間をおいて続きを再開してください。</td>
+          </tr>
+          <tr>
+            <th scope="row">Google ドキュメントやスプレッドシートが見えない</th>
+            <td>既定ではスッキリ表示するため非表示になっています。設定の<strong>「全般」→「Google ドキュメント等のショートカットを表示」</strong>をオンにすると、読み取り専用の <code>.url</code> ショートカットとして表示されます。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="doc-section">
+    <h2>2. 診断ログの保存場所と取得方法</h2>
+    <p>PlainDrive はトラブル調査用の動作ログを <code>AppLog.Redacted</code> で匿名化（ファイル名・パス・トークンをマスク）したうえでローカルに 1 日 1 ファイル保存します。アプリ内の<strong>「このアプリについて」→「サポートとログ」→「診断ログのみコピー」</strong>から 1 クリックでコピーできます。</p>
+    <p>手動で確認する場合の保存先：<code>%LOCALAPPDATA%\PlainDrive\logs</code>（Microsoft Store パッケージ版では <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>）。</p>
+  </section>
+
+  <section class="doc-section">
+    <h2>3. お問い合わせ・報告窓口</h2>
+    <div class="channel-list">
+      <article class="channel-card">
+        <h3>お問い合わせ・要望フォーム（GitHub アカウント不要）</h3>
+        <p>機能要望やご意見、診断ログを添えた不具合報告を Google フォーム（別タブ）から送信できます。</p>
+        <a class="btn btn-primary" href="./contact.html">お問い合わせページへ</a>
+      </article>
+      <article class="channel-card">
+        <h3>GitHub Issues（不具合報告・技術的な議論）</h3>
+        <p>再現手順や仕様に関するご質問・不具合報告は GitHub Issues へお寄せください。</p>
+        <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues を開く</a>
+      </article>
+      <article class="channel-card">
+        <h3>Microsoft Store サポート（購入・領収書・返金）</h3>
+        <p>決済・ライセンスの復元・返金手続きは Microsoft Store が専任で対応しています。</p>
+        <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft アカウントの注文履歴を開く</a>
+      </article>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav class="footer-nav" aria-label="フッターナビゲーション">
+      <a href="./index.html">ホーム</a>
+      <a href="./google-api-setup-guide.html">Google API 設定ガイド</a>
+      <a href="./support.html" aria-current="page">サポート</a>
+      <a href="./contact.html">お問い合わせ</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+      <a href="./llms.txt">llms.txt</a>
+      <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+    <p>© ひなたMAX@hinatamaxxx. All rights reserved.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var THEME_KEY = 'plaindrive-theme-mode';
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function storedMode() {
+    try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function applyTheme(mode, persist) {
+    var m = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    if (persist) { try { if (m === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, m); } catch (e) {} }
+    var t = (m === 'auto') ? ((mq && mq.matches) ? 'dark' : 'light') : m;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-mode', m);
+    var btns = document.querySelectorAll('[data-set-theme]');
+    for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-set-theme') === m));
+    var mc = document.getElementById('meta-color-scheme');
+    if (mc) mc.setAttribute('content', m === 'auto' ? 'light dark' : m);
+    var mt = document.getElementById('meta-theme-color');
+    if (mt) mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5');
+  }
+  var buttons = document.querySelectorAll('[data-set-theme]');
+  for (var i = 0; i < buttons.length; i++) buttons[i].addEventListener('click', function () { applyTheme(this.getAttribute('data-set-theme'), true); });
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (storedMode() === 'auto') applyTheme('auto', false); });
+  window.addEventListener('storage', function (ev) { if (ev.key === THEME_KEY) applyTheme(storedMode(), false); });
+  applyTheme(storedMode(), false);
+})();
+</script>
+</body>
+</html>

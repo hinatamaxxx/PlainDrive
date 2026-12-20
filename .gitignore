@@ -1,0 +1,15 @@
+bin/
+obj/
+.vs/
+*.user
+client_secrets.json
+tokens/
+artifacts/
+google-client.json
+*.pfx
+*.p12
+*.pem
+*.snk
+client_secret*.json
+rclone.conf
+.env

@@ -1,0 +1,620 @@
+using System.Text;
+using CryptDrive.Google;
+
+namespace CryptDrive.Vault;
+
+/// <summary>
+/// A Google Drive child resolved into a deterministic, collision-free Windows display name bound to its immutable <see cref="DriveItem.Id"/>.
+/// </summary>
+public sealed record ResolvedDriveChild(
+    DriveItem Item,
+    string WindowsName,
+    bool IsDisambiguated,
+    bool IsGoogleDocShortcut,
+    byte[]? ShortcutBytes,
+    long ConfirmedAtTick = 0,
+    bool ConfirmedByMutation = false);
+
+/// <summary>
+/// Bijective rclone-style filename codec between raw Google Drive names and valid Windows names,
+/// plus Google Workspace web-only shortcut helpers, deterministic duplicate disambiguation, and path helpers.
+/// </summary>
+public static class DriveNameCodec
+{
+    /// <summary>Escape character (U+201B SINGLE HIGH-REVERSED-9 QUOTATION MARK) ensuring strict bijection.</summary>
+    public const char Quote = '\u201B';
+
+    public const string ShortcutMimeType = "application/vnd.google-apps.shortcut";
+    public const string GoogleAppsMimePrefix = "application/vnd.google-apps.";
+    public const int MaxDepth = 64;
+
+    private const char FullwidthBackslash = '\uFF3C'; // ＼
+    private const char FullwidthSlash = '\uFF0F';     // ／
+    private const char FullwidthColon = '\uFF1A';     // ：
+    private const char FullwidthAsterisk = '\uFF0A';  // ＊
+    private const char FullwidthQuestion = '\uFF1F';  // ？
+    private const char FullwidthQuote = '\uFF02';     // ＂
+    private const char FullwidthLess = '\uFF1C';      // ＜
+    private const char FullwidthGreater = '\uFF1E';   // ＞
+    private const char FullwidthPipe = '\uFF5C';      // ｜
+    private const char FullwidthDot = '\uFF0E';       // ．
+    private const char SymbolSpace = '\u2420';        // ␠
+    private const char SymbolDelete = '\u2421';       // ␡
+
+    internal const string AsideMark = ".plaindrive-aside-";
+
+    /// <summary>
+    /// Converts a raw Google Drive name into a valid Windows filename.
+    /// Strictly bijective: <c>ToDriveName(ToWindowsName(s)) == s</c> holds for all non-empty strings.
+    /// </summary>
+    public static string ToWindowsName(string driveName)
+    {
+        ArgumentNullException.ThrowIfNull(driveName);
+        if (driveName.Length == 0) return "";
+
+        var sb = new StringBuilder(driveName.Length + 4);
+        var lastIndex = driveName.Length - 1;
+        for (var i = 0; i < driveName.Length; i++)
+        {
+            var c = driveName[i];
+            if (TryMapForbiddenChar(c, out var mapped))
+            {
+                sb.Append(mapped);
+            }
+            else if (c == Quote)
+            {
+                sb.Append(Quote).Append(Quote);
+            }
+            else if (IsEverywhereTargetChar(c))
+            {
+                sb.Append(Quote).Append(c);
+            }
+            else if (i == lastIndex && c == '.')
+            {
+                sb.Append(FullwidthDot);
+            }
+            else if (i == lastIndex && c == ' ')
+            {
+                sb.Append(SymbolSpace);
+            }
+            else if (i == lastIndex && (c == FullwidthDot || c == SymbolSpace))
+            {
+                sb.Append(Quote).Append(c);
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        var encoded = sb.ToString();
+        if (IsReservedDeviceName(encoded))
+            return Quote + encoded;
+
+        return encoded;
+    }
+
+    /// <summary>
+    /// Inverse of <see cref="ToWindowsName"/>: converts a Windows display name back to its raw Google Drive name.
+    /// For any valid unescaped Windows filename without <see cref="Quote"/>, <c>ToWindowsName(ToDriveName(win)) == win</c>.
+    /// </summary>
+    public static string ToDriveName(string windowsName)
+    {
+        ArgumentNullException.ThrowIfNull(windowsName);
+        if (windowsName.Length == 0) return "";
+
+        var start = 0;
+        // Every literal leading Quote in a Drive name becomes an EVEN run of Quotes (2k >= 2).
+        // Only a genuine reserved Windows device name receives a single leading Quote before an ASCII letter.
+        if (windowsName.Length > 1
+            && windowsName[0] == Quote
+            && windowsName[1] != Quote
+            && IsReservedDeviceName(windowsName.AsSpan(1)))
+        {
+            start = 1;
+        }
+
+        var sb = new StringBuilder(windowsName.Length - start);
+        var lastIndex = windowsName.Length - 1;
+        for (var i = start; i < windowsName.Length; i++)
+        {
+            var c = windowsName[i];
+            if (c == Quote && i + 1 < windowsName.Length)
+            {
+                var next = windowsName[i + 1];
+                if (next == Quote || IsEverywhereTargetChar(next)
+                    || (i + 1 == lastIndex && (next == FullwidthDot || next == SymbolSpace)))
+                {
+                    sb.Append(next);
+                    i++;
+                    continue;
+                }
+            }
+
+            if (TryUnmapTargetChar(c, out var original))
+            {
+                sb.Append(original);
+            }
+            else if (i == lastIndex && c == FullwidthDot)
+            {
+                sb.Append('.');
+            }
+            else if (i == lastIndex && c == SymbolSpace)
+            {
+                sb.Append(' ');
+            }
+            else
+            {
+                sb.Append(c);
+            }
+        }
+
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Returns true when <paramref name="windowsName"/> is a canonical round-trip Windows name
+    /// (i.e. <c>ToWindowsName(ToDriveName(nfc)) == nfc</c>, rejecting lone unescaped <see cref="Quote"/> or forbidden characters).
+    /// </summary>
+    public static bool IsCanonicalWindowsName(string windowsName)
+    {
+        if (string.IsNullOrEmpty(windowsName)) return false;
+        var nfc = windowsName.IsNormalized(NormalizationForm.FormC)
+            ? windowsName
+            : windowsName.Normalize(NormalizationForm.FormC);
+        return string.Equals(ToWindowsName(ToDriveName(nfc)), nfc, StringComparison.Ordinal);
+    }
+
+    private static bool TryMapForbiddenChar(char c, out char mapped)
+    {
+        switch (c)
+        {
+            case '\\': mapped = FullwidthBackslash; return true;
+            case '/': mapped = FullwidthSlash; return true;
+            case ':': mapped = FullwidthColon; return true;
+            case '*': mapped = FullwidthAsterisk; return true;
+            case '?': mapped = FullwidthQuestion; return true;
+            case '"': mapped = FullwidthQuote; return true;
+            case '<': mapped = FullwidthLess; return true;
+            case '>': mapped = FullwidthGreater; return true;
+            case '|': mapped = FullwidthPipe; return true;
+            case '\u007F': mapped = SymbolDelete; return true;
+            default:
+                if (c <= '\u001F')
+                {
+                    mapped = (char)(0x2400 + c);
+                    return true;
+                }
+                mapped = default;
+                return false;
+        }
+    }
+
+    private static bool TryUnmapTargetChar(char c, out char original)
+    {
+        switch (c)
+        {
+            case FullwidthBackslash: original = '\\'; return true;
+            case FullwidthSlash: original = '/'; return true;
+            case FullwidthColon: original = ':'; return true;
+            case FullwidthAsterisk: original = '*'; return true;
+            case FullwidthQuestion: original = '?'; return true;
+            case FullwidthQuote: original = '"'; return true;
+            case FullwidthLess: original = '<'; return true;
+            case FullwidthGreater: original = '>'; return true;
+            case FullwidthPipe: original = '|'; return true;
+            case SymbolDelete: original = '\u007F'; return true;
+            default:
+                if (c is >= '\u2400' and <= '\u241F')
+                {
+                    original = (char)(c - 0x2400);
+                    return true;
+                }
+                original = default;
+                return false;
+        }
+    }
+
+    private static bool IsEverywhereTargetChar(char c) =>
+        c is FullwidthBackslash or FullwidthSlash or FullwidthColon or FullwidthAsterisk
+            or FullwidthQuestion or FullwidthQuote or FullwidthLess or FullwidthGreater
+            or FullwidthPipe or SymbolDelete
+        || c is >= '\u2400' and <= '\u241F';
+
+    /// <summary>
+    /// Returns true if <paramref name="name"/> is a Windows reserved device name (case-insensitive, alone or before the first dot):
+    /// CON, PRN, AUX, NUL, CONIN$, CONOUT$, COM1..COM9, LPT1..LPT9, COM¹..COM³, LPT¹..LPT³.
+    /// </summary>
+    public static bool IsReservedDeviceName(string name) => IsReservedDeviceName(name.AsSpan());
+
+    public static bool IsReservedDeviceName(ReadOnlySpan<char> name)
+    {
+        if (name.Length == 0) return false;
+        var dot = name.IndexOf('.');
+        var stem = (dot < 0 ? name : name[..dot]).TrimEnd(" .");
+        if (stem.Length is 3 or 6 or 7)
+        {
+            return stem.Equals("CON", StringComparison.OrdinalIgnoreCase)
+                || stem.Equals("PRN", StringComparison.OrdinalIgnoreCase)
+                || stem.Equals("AUX", StringComparison.OrdinalIgnoreCase)
+                || stem.Equals("NUL", StringComparison.OrdinalIgnoreCase)
+                || stem.Equals("CONIN$", StringComparison.OrdinalIgnoreCase)
+                || stem.Equals("CONOUT$", StringComparison.OrdinalIgnoreCase);
+        }
+        if (stem.Length == 4
+            && (stem[..3].Equals("COM", StringComparison.OrdinalIgnoreCase)
+                || stem[..3].Equals("LPT", StringComparison.OrdinalIgnoreCase)))
+        {
+            return stem[3] is >= '1' and <= '9' or '\u00B9' or '\u00B2' or '\u00B3';
+        }
+        return false;
+    }
+
+    /// <summary>True when <paramref name="mimeType"/> is a Google Drive shortcut item.</summary>
+    public static bool IsGoogleShortcut(string? mimeType) =>
+        string.Equals(mimeType, ShortcutMimeType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when <paramref name="mimeType"/> is a Google Workspace web-only document (Docs, Sheets, Slides, etc., excluding folders and shortcuts).</summary>
+    public static bool IsGoogleWorkspaceDoc(string? mimeType) =>
+        mimeType is { Length: > 0 }
+        && mimeType.StartsWith(GoogleAppsMimePrefix, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(mimeType, DriveApi.FolderType, StringComparison.OrdinalIgnoreCase)
+        && !string.Equals(mimeType, ShortcutMimeType, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns a validated HTTPS URL for an Internet Shortcut, falling back to Drive's file open URL when unsafe or absent.</summary>
+    public static string SafeShortcutUrl(string fileId, string? webViewLink)
+    {
+        if (!string.IsNullOrWhiteSpace(webViewLink))
+        {
+            var trimmed = webViewLink.Trim();
+            if (trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && !ContainsControlOrLineBreak(trimmed)
+                && Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)
+                && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+            {
+                return trimmed;
+            }
+        }
+        return "https://drive.google.com/open?id=" + Uri.EscapeDataString(fileId);
+    }
+
+    private static bool ContainsControlOrLineBreak(string value)
+    {
+        foreach (var c in value)
+            if (c is '\r' or '\n' || char.IsControl(c)) return true;
+        return false;
+    }
+
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
+    /// <summary>Builds UTF-8 bytes of a Windows <c>.url</c> Internet Shortcut pointing to <paramref name="fileId"/>.</summary>
+    public static byte[] BuildInternetShortcutBytes(string fileId, string? webViewLink) =>
+        Encoding.UTF8.GetBytes("[InternetShortcut]\r\nURL=" + SafeShortcutUrl(fileId, webViewLink) + "\r\n");
+
+    /// <summary>
+    /// Returns true when <paramref name="pathOrName"/> refers to a Windows Internet Shortcut (<c>.url</c>),
+    /// including NTFS Alternate Data Stream suffixes (e.g. <c>evil.url::$DATA</c>, <c>evil.url:stream</c>)
+    /// and trailing Windows-normalized dots/spaces (e.g. <c>evil.url .</c>).
+    /// </summary>
+    public static bool IsInternetShortcutPath(string? pathOrName)
+    {
+        if (string.IsNullOrEmpty(pathOrName)) return false;
+        var leaf = ExtractLeafSpan(pathOrName);
+        if (leaf.IsEmpty) return false;
+        var colon = leaf.IndexOf(':');
+        var baseName = colon < 0 ? leaf : leaf[..colon];
+        var stem = baseName.TrimEnd(" .");
+        return stem.EndsWith(".url", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Returns true when the filename segment of <paramref name="pathOrName"/> carries an NTFS Alternate Data Stream suffix
+    /// (a <c>':'</c> after stripping any leading drive specifier such as <c>C:</c>).
+    /// </summary>
+    public static bool HasAlternateDataStream(string? pathOrName)
+    {
+        if (string.IsNullOrEmpty(pathOrName)) return false;
+        return ExtractLeafSpan(pathOrName).Contains(':');
+    }
+
+    private static ReadOnlySpan<char> ExtractLeafSpan(string pathOrName)
+    {
+        var span = pathOrName.AsSpan();
+        var lastSep = span.LastIndexOfAny('/', '\\');
+        var leaf = lastSep < 0 ? span : span[(lastSep + 1)..];
+        if (lastSep < 0 && leaf.Length >= 2 && char.IsAsciiLetter(leaf[0]) && leaf[1] == ':')
+            leaf = leaf[2..];
+        return leaf;
+    }
+
+    /// <summary>
+    /// Decodes raw <c>.url</c> file bytes (strict UTF-8 with optional BOM, falling back to system ANSI / Shift-JIS on invalid UTF-8)
+    /// and extracts a validated <c>https://</c> URL, or returns null.
+    /// </summary>
+    public static string? TryParseInternetShortcutHttpsUrl(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.IsEmpty) return null;
+        if (bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+            bytes = bytes[3..];
+        if (bytes.IsEmpty) return null;
+
+        string content;
+        try
+        {
+            content = StrictUtf8.GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            content = Encoding.GetEncoding(0).GetString(bytes);
+        }
+        return TryParseInternetShortcutHttpsUrl(content);
+    }
+
+    /// <summary>Extracts a validated HTTPS URL from a Windows <c>.url</c> Internet Shortcut file; returns null for non-HTTPS or malformed input.</summary>
+    public static string? TryParseInternetShortcutHttpsUrl(string content)
+    {
+        if (string.IsNullOrWhiteSpace(content)) return null;
+        var inSection = false;
+        foreach (var rawLine in content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var line = rawLine.Trim();
+            if (line.StartsWith('[') && line.EndsWith(']'))
+            {
+                inSection = line.Equals("[InternetShortcut]", StringComparison.OrdinalIgnoreCase);
+                continue;
+            }
+            if (!inSection || !line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase)) continue;
+            var candidate = line[4..].Trim();
+            if (candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
+                && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                && !ContainsControlOrLineBreak(candidate))
+            {
+                return candidate;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Appends <paramref name="suffix"/> before the filename extension on the underlying raw Drive name
+    /// and re-encodes via <see cref="ToWindowsName"/> + NFC so position-dependent escapes stay canonical.
+    /// </summary>
+    public static string AppendSuffixBeforeExtension(string windowsName, string suffix, bool isFolder = false)
+    {
+        ArgumentNullException.ThrowIfNull(windowsName);
+        ArgumentNullException.ThrowIfNull(suffix);
+
+        string result;
+        if (!isFolder
+            && windowsName.EndsWith(".url", StringComparison.OrdinalIgnoreCase)
+            && windowsName.Length > 4
+            && !IsCanonicalWindowsName(windowsName))
+        {
+            var rawDocStem = ToDriveName(windowsName[..^4]);
+            result = ToWindowsName(rawDocStem + suffix) + windowsName[^4..];
+        }
+        else
+        {
+            var raw = ToDriveName(windowsName);
+            string combined;
+            if (!isFolder && raw.LastIndexOf('.') is var dot and > 0)
+                combined = raw[..dot] + suffix + raw[dot..];
+            else
+                combined = raw + suffix;
+            result = ToWindowsName(combined);
+        }
+
+        return result.IsNormalized(NormalizationForm.FormC) ? result : result.Normalize(NormalizationForm.FormC);
+    }
+
+    /// <summary>
+    /// Resolves raw Google Drive siblings in one directory into deterministic, unique (case-insensitive) Windows display names.
+    /// Earliest item by <c>(CreatedUtc, Id)</c> keeps the clean base name; collisions receive <c> (~&lt;idPrefix&gt;)</c>.
+    /// </summary>
+    public static IReadOnlyList<ResolvedDriveChild> ResolveDirectoryItems(IReadOnlyList<DriveItem> rawItems, bool showGoogleDocsShortcuts)
+    {
+        ArgumentNullException.ThrowIfNull(rawItems);
+        if (rawItems.Count == 0) return [];
+
+        var groups = new Dictionary<string, List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes)>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var item in rawItems)
+        {
+            if (item.Trashed) continue;
+            if (IsGoogleShortcut(item.MimeType)) continue;
+
+            var isDocShortcut = !item.IsFolder && IsGoogleWorkspaceDoc(item.MimeType);
+            if (isDocShortcut && !showGoogleDocsShortcuts) continue;
+
+            var rawBase = string.IsNullOrEmpty(item.Name)
+                ? "Untitled_" + item.Id[..Math.Min(8, item.Id.Length)]
+                : ToWindowsName(item.Name);
+            if (!rawBase.IsNormalized(NormalizationForm.FormC))
+                rawBase = rawBase.Normalize(NormalizationForm.FormC);
+            var baseWindowsName = isDocShortcut ? rawBase + ".url" : rawBase;
+            var shortcutBytes = isDocShortcut ? BuildInternetShortcutBytes(item.Id, item.WebViewLink) : null;
+
+            if (!groups.TryGetValue(baseWindowsName, out var list))
+            {
+                list = [];
+                groups[baseWindowsName] = list;
+            }
+            list.Add((item, baseWindowsName, isDocShortcut, shortcutBytes));
+        }
+
+        if (groups.Count == 0) return [];
+
+        var orderedGroups = groups
+            .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => pair.Value
+                .OrderBy(entry => entry.Item.CreatedUtc ?? DateTime.MinValue)
+                .ThenBy(entry => entry.Item.Id, StringComparer.Ordinal)
+                .ToList())
+            .ToList();
+
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resolved = new List<ResolvedDriveChild>(rawItems.Count);
+
+        // Pass 1: assign primary (earliest) item of each group its clean base name.
+        foreach (var group in orderedGroups)
+        {
+            var first = group[0];
+            usedNames.Add(first.BaseName);
+            resolved.Add(new ResolvedDriveChild(first.Item, first.BaseName, IsDisambiguated: false, first.IsDocShortcut, first.ShortcutBytes));
+        }
+
+        // Pass 2: disambiguate colliding items (index >= 1) deterministically against all occupied names.
+        foreach (var group in orderedGroups)
+        {
+            for (var i = 1; i < group.Count; i++)
+            {
+                var entry = group[i];
+                var rawDriveName = string.IsNullOrEmpty(entry.Item.Name)
+                    ? "Untitled_" + entry.Item.Id[..Math.Min(8, entry.Item.Id.Length)]
+                    : entry.Item.Name;
+                string rawStem, rawExt;
+                if (!entry.Item.IsFolder && !entry.IsDocShortcut && rawDriveName.LastIndexOf('.') is var dot and > 0)
+                {
+                    rawStem = rawDriveName[..dot];
+                    rawExt = rawDriveName[dot..];
+                }
+                else
+                {
+                    rawStem = rawDriveName;
+                    rawExt = "";
+                }
+
+                string EncodeCandidate(string rawCandidate)
+                {
+                    var encoded = ToWindowsName(rawCandidate);
+                    if (!encoded.IsNormalized(NormalizationForm.FormC))
+                        encoded = encoded.Normalize(NormalizationForm.FormC);
+                    return entry.IsDocShortcut ? encoded + ".url" : encoded;
+                }
+
+                var id = entry.Item.Id;
+                var prefixLen = Math.Min(8, id.Length);
+                string candidate;
+                while (true)
+                {
+                    candidate = EncodeCandidate($"{rawStem} (~{id[..prefixLen]}){rawExt}");
+                    if (usedNames.Add(candidate)) break;
+                    if (prefixLen < id.Length)
+                    {
+                        prefixLen++;
+                        continue;
+                    }
+                    var counter = 2;
+                    while (true)
+                    {
+                        candidate = EncodeCandidate($"{rawStem} (~{id}-{counter}){rawExt}");
+                        if (usedNames.Add(candidate)) break;
+                        counter++;
+                    }
+                    break;
+                }
+
+                resolved.Add(new ResolvedDriveChild(entry.Item, candidate, IsDisambiguated: true, entry.IsDocShortcut, entry.ShortcutBytes));
+            }
+        }
+
+        resolved.Sort((a, b) =>
+        {
+            var cmp = StringComparer.OrdinalIgnoreCase.Compare(a.WindowsName, b.WindowsName);
+            return cmp != 0 ? cmp : StringComparer.Ordinal.Compare(a.Item.Id, b.Item.Id);
+        });
+        return resolved;
+    }
+
+    // ---------------------------------------------------------------- Path & Safety Helpers
+
+    /// <summary>
+    /// Normalizes a virtual drive path to '/'-separated NFC form without leading/trailing slashes ("" is root).
+    /// Treats "." as "" and rejects ".." traversal segments and fully qualified OS paths.
+    /// </summary>
+    public static string NormalizePath(string? path)
+    {
+        if (string.IsNullOrEmpty(path)) return "";
+        if (Path.IsPathFullyQualified(path))
+            throw new ArgumentException("Rooted or fully qualified paths are not allowed.", nameof(path));
+
+        var replaced = path.Replace('\\', '/').Trim('/');
+        if (replaced.Length == 0 || replaced == ".") return "";
+
+        var normalized = replaced.IsNormalized(NormalizationForm.FormC)
+            ? replaced
+            : replaced.Normalize(NormalizationForm.FormC);
+
+        var rawSegments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var clean = new List<string>(rawSegments.Length);
+        foreach (var segment in rawSegments)
+        {
+            if (segment == "..")
+                throw new ArgumentException("Path traversal ('..') is not allowed.", nameof(path));
+            if (segment == ".") continue;
+            clean.Add(segment);
+        }
+
+        return clean.Count == 0 ? "" : string.Join('/', clean);
+    }
+
+    /// <summary>Parent directory of a normalized path ("" for top-level entries and root).</summary>
+    public static string ParentPath(string normalizedPath)
+    {
+        if (string.IsNullOrEmpty(normalizedPath)) return "";
+        var slash = normalizedPath.LastIndexOf('/');
+        return slash < 0 ? "" : normalizedPath[..slash];
+    }
+
+    /// <summary>Leaf name of a normalized path ("" for root).</summary>
+    public static string LeafName(string normalizedPath)
+    {
+        if (string.IsNullOrEmpty(normalizedPath)) return "";
+        var slash = normalizedPath.LastIndexOf('/');
+        return slash < 0 ? normalizedPath : normalizedPath[(slash + 1)..];
+    }
+
+    /// <summary>Combines a parent path and a child segment into a normalized path.</summary>
+    public static string CombinePath(string parent, string name)
+    {
+        var normalizedParent = NormalizePath(parent);
+        if (string.IsNullOrEmpty(name)) return normalizedParent;
+        var normalizedName = name.IsNormalized(NormalizationForm.FormC) ? name : name.Normalize(NormalizationForm.FormC);
+        return normalizedParent.Length == 0 ? normalizedName : normalizedParent + "/" + normalizedName;
+    }
+
+    /// <summary>True when <paramref name="candidate"/> is strictly inside <paramref name="folder"/> (case-insensitive).</summary>
+    public static bool IsInside(string candidate, string folder) =>
+        folder.Length > 0
+        && candidate.Length > folder.Length + 1
+        && candidate[folder.Length] == '/'
+        && candidate.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>True when <paramref name="name"/> is a safe single Windows filename (no separators, forbidden chars, controls, bidi controls, or reserved device names).</summary>
+    public static bool IsSafeName(string name)
+    {
+        if (name.Length == 0 || name is "." or ".." || name[^1] is '.' or ' ') return false;
+        foreach (var c in name)
+            if (c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) || IsBidiControl(c))
+                return false;
+        return !IsReservedDeviceName(name);
+    }
+
+    /// <summary>Bidirectional formatting controls that can spoof filename extensions (e.g. RLO U+202E).</summary>
+    public static bool IsBidiControl(char c) =>
+        c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\u200E' or '\u200F' or '\u061C';
+
+    /// <summary>Generates a unique temporary aside name for safe rename/replace staging.</summary>
+    public static string MakeAsideName(string name, DateTime utcNow)
+    {
+        var raw = ToDriveName(name);
+        var encoded = ToWindowsName($"{raw}{AsideMark}{utcNow:yyyyMMdd'T'HHmmss'Z'}-{Guid.NewGuid().ToString("N")[..8]}");
+        if (!encoded.IsNormalized(NormalizationForm.FormC))
+            encoded = encoded.Normalize(NormalizationForm.FormC);
+        return encoded.Length <= 255 ? encoded : $"{AsideMark}{Guid.NewGuid():N}";
+    }
+}

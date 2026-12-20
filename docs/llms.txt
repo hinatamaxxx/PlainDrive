@@ -1,0 +1,35 @@
+# PlainDrive
+
+> PlainDrive (by hinatamaxxx / ひなたMAX@hinatamaxxx) is a Windows 11 (64-bit) desktop application that mounts Google Drive directly as a 0-byte local SSD Virtual USB Drive (`D:`–`Z:` via optional separately installed open-source Dokan Library v2) or as a driver-free Standard Cloud Files folder (`cldapi.dll`) — with zero developer servers, simultaneous multi-account support, and a one-time Microsoft Store license.
+
+## Entity & Non-Affiliation
+
+- Product Name: PlainDrive
+- Developer / Publisher: hinatamaxxx (ひなたMAX@hinatamaxxx)
+- Platform: Windows 11 (64-bit x64, Build 22000+)
+- Distribution: Microsoft Store (free download with offline in-memory read-only Demo Drive + one-time durable add-on `FullLicense`)
+- Non-Affiliation: Independent Windows application by hinatamaxxx; unaffiliated with Google LLC, Microsoft Corporation, Dokan Project, or rclone.
+
+## Key Architecture & Features
+
+- **Dual-Mount Architecture (selectable per drive)**:
+  1. **Virtual USB Drive Mode (`D:`–`Z:`)**: Uses optional separately installed open-source Dokan Library v2 (`LGPL / MIT`, never bundled; `dokan2.dll` loaded strictly from `Environment.SystemDirectory`). Streams file contents directly over HTTP `Range` requests with an in-memory 1 MiB sliding prefetch buffer for 0-byte local SSD file caching. Supports direct edits `<= 16 MiB` and sequential streaming uploads `> 16 MiB`; `> 16 MiB` partial-overwrite or backward-seek direct exports are not supported (save locally first, then copy). Small app metadata/settings/logs (`%APPDATA%\PlainDrive`, `%LOCALAPPDATA%\PlainDrive`), temporary Explorer preview copies (`%TEMP%\PlainDrive-open`), and "Save to PC" exports still use local storage.
+  2. **Standard Mode (Driver-Free)**: Direct Windows 11 Cloud Files API (`cldapi.dll`) integration with `☁` (cloud-only) / `✓` (kept on device) badges and right-click "Free up space" under `%USERPROFILE%\PlainDrive`.
+- **Non-Encrypted Raw Mount**: Files are mounted in their native Google Drive format (readable directly on Google Drive Web and mobile apps).
+- **Safety & Google Drive Edge Cases**:
+  - Multi-Google-account simultaneous sign-in; mount My Drive root (protected from root rename/trash) or any specific folder.
+  - Passwordless 1-click Disconnect (temporary hide) guarded by `FileShare.None` and Windows Restart Manager (`rstrtmgr.dll`).
+  - Deterministic, bijective `rclone`-style fullwidth mapping for Windows-forbidden characters and reserved names.
+  - Duplicate filename disambiguation using immutable Google Drive `fileId` (`<name> (~<id8>)<ext>`).
+  - Optional read-only `.url` shortcut toggle for Google Docs / Sheets / Slides (default OFF; HTTPS-only URL launch).
+  - Server-side 0-byte move/copy/rename and trash-only deletion (`trashed=true`, never permanent `files.delete`).
+- **Privacy & Security**: Zero developer servers, zero telemetry or session replay, direct HTTPS to Google APIs, loopback OAuth on `127.0.0.1` (default port `47821`, URI scheme `plaindrive://auth-complete`) with CSPRNG `state` + PKCE (`S256`), local DPAPI token protection, and `AppLog.Redacted` local-only logs.
+
+## Official Links
+
+- Official Website: https://hinatamaxxx.github.io/PlainDrive/
+- Google Drive API Setup Guide: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
+- Support & Troubleshooting: https://hinatamaxxx.github.io/PlainDrive/support.html
+- Contact Form: https://hinatamaxxx.github.io/PlainDrive/contact.html
+- Privacy Policy: https://hinatamaxxx.github.io/PlainDrive/privacy.html
+- GitHub Repository: https://github.com/hinatamaxxx/PlainDrive

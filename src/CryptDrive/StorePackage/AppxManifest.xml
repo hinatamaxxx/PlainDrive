@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Microsoft Store's package of PlainDrive (Pack-StoreMsix.ps1 builds it; the Store signs it): the whole program in
+  the package (PlainDrive.exe and its self-contained .NET), shown in the Start menu as any app. The version is set by
+  Pack-StoreMsix.ps1. Only one restricted capability, runFullTrust (a desktop app: the Cloud Files API for the drives in
+  Explorer); no unvirtualizedResources, no external location, no COM server and no Explorer context menu.
+  - Starting at sign-in: the startup task PlainDriveStartup (Windows\PackageStartupTask.cs); it starts PlainDrive
+    in the notification area ("tray").
+  - "PlainDrive.exe" in a terminal: the execution alias, for "PlainDrive.exe status" with the package's identity.
+  - "plaindrive:" links: the Google sign-in's page in the browser opens plaindrive://auth-complete, which starts
+    PlainDrive.exe with the link (Windows\UriProtocol.cs): the running PlainDrive's window comes to the front.
+-->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:uap10="http://schemas.microsoft.com/appx/manifest/uap/windows10/10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  IgnorableNamespaces="uap uap3 uap10 rescap desktop">
+  <Identity Name="hinatamaxxx.PlainDrive" Publisher="CN=D612778E-F531-4093-9220-73D47140D060" Version="0.0.0.0" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>PlainDrive</DisplayName>
+    <PublisherDisplayName>hinatamaxxx</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="ja-jp" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <Applications>
+    <Application Id="PlainDrive" Executable="PlainDrive.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="gui">
+      <uap:VisualElements DisplayName="PlainDrive" Description="PlainDrive - Direct Google Drive mounting as a virtual USB drive and Windows Explorer integration"
+        BackgroundColor="transparent" Square150x150Logo="Assets\Square150x150Logo.png" Square44x44Logo="Assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="Assets\Wide310x150Logo.png" Square71x71Logo="Assets\Square71x71Logo.png" ShortName="PlainDrive">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+      </uap:VisualElements>
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="PlainDrive.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="tray">
+          <desktop:StartupTask TaskId="PlainDriveStartup" Enabled="true" DisplayName="PlainDrive" />
+        </desktop:Extension>
+        <uap3:Extension Category="windows.protocol" Executable="PlainDrive.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:Protocol Name="plaindrive" Parameters="&quot;%1&quot;" />
+        </uap3:Extension>
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="PlainDrive.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="PlainDrive.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+      </Extensions>
+    </Application>
+    <Application Id="Explorer" Executable="PlainDrive.exe" EntryPoint="Windows.FullTrustApplication" uap10:Parameters="explore">
+      <uap:VisualElements DisplayName="PlainDrive Explorer" Description="PlainDrive Explorer - Browse and upload directly to Google Drive"
+        BackgroundColor="transparent" Square150x150Logo="Assets\ExplorerSquare150x150Logo.png" Square44x44Logo="Assets\ExplorerSquare44x44Logo.png">
+        <uap:DefaultTile Square71x71Logo="Assets\ExplorerSquare71x71Logo.png" ShortName="PlainDrive Explorer" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+</Package>

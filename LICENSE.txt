@@ -1,0 +1,141 @@
+PlainDrive 利用規約・ソースコード閲覧ライセンス（個人・法人・業務利用可・再配布および転売禁止）
+PlainDrive License Agreement (Personal and Business Use Permitted; Redistribution and Resale Prohibited)
+
+Copyright (c) hinatamaxxx. All rights reserved.
+
+================================================================================
+日本語
+================================================================================
+
+本ライセンスは、PlainDrive のソースコード、ドキュメント、ビルド用スクリプト、実行ファイル、
+およびインストーラー（以下「本ソフトウェア」）に適用されます。
+本ライセンスで明示的に許諾されていない権利は、すべて著作権者（ひなたMAX@hinatamaxxx）に留保されます。
+
+1. 許諾されること
+   (a) 公式配布版の利用（個人・法人・業務利用可）:
+       著作権者が公式の販売窓口（Microsoft Store 等）で提供する製品版を購入した利用者（個人・個人事業主・法人・団体を含みます）は、
+       プライベート用途だけでなく、社内および業務上の目的でも本ソフトウェアをインストールして使用できます。
+       1 ライセンスにつき、購入者本人または法人内の使用者 1 名が管理する PC で利用できます。
+   (b) ソースコードの閲覧・監査と自分用のビルド:
+       公開リポジトリのソースコードは、誰でも閲覧・監査できます。
+       また、利用者自身が使用する PC の上で、ソースコードから自らビルドして使用することを許諾します（個人用途・業務用途を問いません）。
+       ただし、ビルドした実行ファイル・インストーラー・パッケージまたは改変版を、第三者へ配布・公開・共有・販売することは禁止します（第2条）。
+       ビルド不要ですぐに自動更新付きで利用したい場合は、Microsoft Store から入手してください。
+
+2. 禁止されること（再配布・転売および違法用途の禁止）
+   (a) 再配布の禁止:
+       本ソフトウェアの実行ファイル、インストーラー、更新パッケージ、または改変版は、
+       有償・無償やソースコードかビルド済みかを問わず、第三者へ配布・公開・譲渡・貸与・共有してはなりません。
+       公式リポジトリや公式販売ページへのリンクを共有することは自由です。
+   (b) 再販・商用提供・同梱の禁止:
+       本ソフトウェアまたはその派生物を販売・再許諾・賃貸することや、有償・無償を問わずサービスやホスティングとして第三者に提供することは禁止します。
+       他の製品やサービスへ同梱・組み込んで配布または販売することも禁止します。
+   (c) 著作権表示およびライセンスの保全:
+       本ソフトウェアに含まれる著作権表示および本ライセンスの文言を、削除または変更してはなりません。
+   (d) 違法用途への使用禁止:
+       本ソフトウェアを、法令に違反するコンテンツの保存・配布・共有、その他第三者の権利を侵害する違法な目的で使用してはなりません。
+
+3. 無保証・免責
+   本ソフトウェアは「現状のまま」（AS IS）で提供されます。
+   商品性、特定目的への適合性、不具合の不存在を含め、明示・黙示を問わず一切の保証はありません。
+   本ソフトウェアの利用または利用不能から生じた損害（データの消失・破損、業務の中断、Google ドライブ等の外部サービスにおける制限やアカウント措置を含みます）について、
+   著作権者は法令で許される最大限の範囲で責任を負いません。
+   ただし、著作権者の故意または重大な過失による損害、および消費者契約法その他の法令により免責や責任制限が認められない場合は、この限りではありません。
+   消費者契約法その他の適用法令により著作権者が軽過失に基づく損害賠償責任を負う場合、著作権者の賠償責任は、利用者が本ソフトウェアのライセンスに対して現実に支払った対価の額を上限とします。
+
+4. バックアップの責任
+   本ソフトウェアは、利用者の Google ドライブ上のファイルおよびフォルダーを直接マウントして操作します。
+   本ソフトウェアを通じて行った作成・編集・移動・削除等の操作は Google ドライブ上の実データに直接反映されます（削除は Google ドライブのごみ箱移動を行いますが、ごみ箱の保持期限や外部サービスの仕様により復元できなくなる場合があります）。
+   重要なデータは、利用者自身の責任で必ず別の媒体や手段にも独立したバックアップを保管してください。
+
+5. 第三者ソフトウェア
+   本ソフトウェアは、MIT License に基づく第三者ソフトウェア（.NET Runtime / WPF / Windows Forms、Vanara、GitHub Octicons、DokanNet、LTRData.Extensions）を利用しています。
+   これらの部品には本ライセンスではなく、各ソフトウェアの MIT License（THIRD-PARTY-NOTICES.txt 参照）が適用されます。
+   また、Microsoft Store 向けの自己完結型 MSIX パッケージに同梱される一部の Microsoft 製 Windows 専用ネイティブランタイムバイナリ（coreclr.dll、Microsoft.DiaSymReader.Native.amd64.dll、PresentationNative_cor3.dll、vcruntime140_cor3.dll、wpfgfx_cor3.dll、および D3DCompiler_47_cor3.dll）ならびにランタイム内蔵の第三者コンポーネントには、THIRD-PARTY-NOTICES.txt に詳述するとおり Microsoft の再配布ライセンス（Microsoft .NET Library License / Microsoft Windows SDK License）および同梱の DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT が適用されます。
+   なお、仮想 USB ドライブ モードで任意に利用するオープンソースの Dokan Library v2（dokan2.dll / dokan2.sys、LGPL / MIT）は本ソフトウェアに同梱されておらず、利用者が別途導入する独立した外部ソフトウェアです。
+
+6. 終了および優先言語
+   本ライセンスの条件に違反した場合、本ライセンスに基づく利用許諾は自動的に終了します。
+   日本語文と翻訳文（英語版）の間に差異が生じた場合は、日本語文（正本）が優先します。
+
+7. 準拠法
+   本ライセンスは日本法に準拠し、日本法に従って解釈されます。
+
+================================================================================
+English
+================================================================================
+
+This license applies to the source code, documentation, build scripts, executables, and installers of
+PlainDrive (the "Software"). All rights not expressly granted in this license are reserved by the
+copyright holder (hinatamaxxx).
+
+1. Permitted Uses
+   (a) Official Distribution (Personal and Business Use Permitted):
+       Individuals, sole proprietors, companies, and organizations that purchase the full version from
+       an authorized store (such as Microsoft Store) may install and use the Software for personal
+       and internal business purposes. One license covers the PCs managed by the purchaser or by one
+       designated user within an organization.
+   (b) Source Code Review and Building It for Your Own Use:
+       Anyone may view and audit the source code in the public repository. You may also build the
+       Software from the source code yourself and use it on the PCs you use, for personal or business
+       purposes alike. However, you may not distribute, publish, share, or sell the executables,
+       installers, packages, or modified versions you build to any third party (Section 2). If you
+       prefer ready-to-use installation with automatic updates, obtain PlainDrive from Microsoft Store.
+
+2. Prohibitions (No Redistribution, Resale, or Unlawful Use)
+   (a) No Redistribution:
+       You may not distribute, publish, transfer, lend, or share executables, installers, update
+       packages, or modified versions, in source or binary form, with any third party, whether for a
+       fee or free of charge. Sharing links to the official repository or official store page is
+       always permitted.
+   (b) No Resale, Commercial Offering, or Bundling:
+       You may not sell, sublicense, rent, or offer the Software or any derivative as a service or
+       hosted service, whether for a fee or free of charge. You may not bundle or embed the Software
+       into another product or service for distribution or sale to third parties.
+   (c) Preservation of Notices:
+       You may not remove or alter any copyright notices or the text of this license.
+   (d) No Unlawful Use:
+       You may not use the Software to store, distribute, or share unlawful content, or for any
+       unlawful purpose that infringes the rights of others.
+
+3. Disclaimer of Warranty and Limitation of Liability
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR ABSENCE OF DEFECTS. TO THE MAXIMUM EXTENT
+   PERMITTED BY APPLICABLE LAW, THE COPYRIGHT HOLDER IS NOT LIABLE FOR ANY DAMAGES OR CLAIMS ARISING
+   FROM THE USE OR INABILITY TO USE THE SOFTWARE (INCLUDING DATA LOSS, DATA CORRUPTION, BUSINESS
+   INTERRUPTION, OR RESTRICTIONS OR ACCOUNT ACTIONS BY EXTERNAL SERVICES SUCH AS GOOGLE DRIVE).
+   HOWEVER, THIS EXCLUSION DOES NOT APPLY TO DAMAGES CAUSED BY THE COPYRIGHT HOLDER'S WILLFUL
+   MISCONDUCT OR GROSS NEGLIGENCE, OR WHERE EXCLUSION OR LIMITATION OF LIABILITY IS NOT PERMITTED
+   UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW. WHERE THE COPYRIGHT HOLDER IS
+   LIABLE FOR SLIGHT NEGLIGENCE UNDER THE CONSUMER CONTRACT ACT OF JAPAN OR OTHER APPLICABLE LAW,
+   THE COPYRIGHT HOLDER'S AGGREGATE LIABILITY SHALL BE CAPPED AT THE AMOUNT ACTUALLY PAID BY YOU
+   FOR THE SOFTWARE LICENSE.
+
+4. Backup Responsibility
+   The Software directly mounts and operates on files and folders in your Google Drive. Creation,
+   editing, moving, renaming, and deletion performed through the Software directly affect your
+   Google Drive data (deletions move items to Google Drive Trash, which remains subject to Google's
+   retention rules). You are solely responsible for maintaining independent backups of all important
+   data on separate media or services.
+
+5. Third-Party Software
+   The Software uses MIT-licensed third-party components (.NET Runtime / WPF / Windows Forms,
+   Vanara, GitHub Octicons, DokanNet, and LTRData.Extensions), which are governed by their
+   respective MIT Licenses (see THIRD-PARTY-NOTICES.txt), not by this license. In the
+   self-contained Microsoft Store MSIX package, certain redistributed Microsoft Windows-specific
+   native runtime binaries (coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+   PresentationNative_cor3.dll, vcruntime140_cor3.dll, wpfgfx_cor3.dll, and
+   D3DCompiler_47_cor3.dll) and embedded runtime third-party components are governed by
+   Microsoft's redistributable licenses (Microsoft .NET Library License / Microsoft Windows SDK
+   License) and the bundled DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT as detailed in
+   THIRD-PARTY-NOTICES.txt. The optional user-installed Dokan Library v2 (dokan2.dll /
+   dokan2.sys, LGPL / MIT) used for Virtual USB Drive mode is separate external open-source
+   software and is never bundled with the Software.
+
+6. Termination and Governing Text
+   Any breach of these terms automatically terminates your rights under this license. If there is any
+   discrepancy between the Japanese original and the English translation, the Japanese text (original)
+   prevails.
+
+7. Governing Law
+   This license is governed by and construed in accordance with the laws of Japan.

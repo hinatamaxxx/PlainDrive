@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja" data-theme-mode="auto">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Google API 設定ガイド（約 9〜10 分・無料） — PlainDrive</title>
+<meta name="description" content="PlainDrive でご自身の Google ドライブへ直接接続するための無料デスクトップ OAuth クライアント JSON 作成手順。Chrome 拡張 Muse による自動作成プロンプトと手動 7 ステップを案内します。">
+<link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html">
+<link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
+<meta name="theme-color" content="#faf9f5" id="meta-theme-color">
+<meta name="color-scheme" content="light dark" id="meta-color-scheme">
+<link rel="icon" href="./assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Google API 設定ガイド — PlainDrive">
+<meta property="og:description" content="PlainDrive 用の無料デスクトップ OAuth クライアント JSON を Google Cloud で作成する手順ガイド（約 9〜10 分・請求先登録不要）。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html">
+<meta property="og:site_name" content="PlainDrive">
+<script>
+(function () {
+  var root = document.documentElement;
+  var stored = null;
+  try { stored = localStorage.getItem('plaindrive-theme-mode'); } catch (e) {}
+  var mode = (stored === 'light' || stored === 'dark') ? stored : 'auto';
+  var theme = mode === 'auto'
+    ? ((window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light')
+    : mode;
+  root.setAttribute('data-theme', theme);
+  root.setAttribute('data-theme-mode', mode);
+  var mc = document.getElementById('meta-color-scheme');
+  if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
+  var mt = document.getElementById('meta-theme-color');
+  if (mt) { mt.setAttribute('content', theme === 'dark' ? '#101727' : '#faf9f5'); }
+})();
+</script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #faf9f5; --bg-subtle: #efefe9; --bg-elevated: #ffffff; --bg-inset: #e8edf2;
+    --seg-selected: #ffffff; --pill-edge: rgba(15, 23, 42, 0.12);
+    --border: #cbd5e1; --border-subtle: #dfe5ec; --border-strong: #94a3b8;
+    --text: #142038; --text-muted: #3b4b63; --text-subtle: #52627a;
+    --accent: #0369a1; --accent-hover: #075985; --accent-soft: rgba(2, 132, 199, 0.08); --accent-border: rgba(3, 105, 161, 0.28);
+    --btn-primary-bg: #0369a1; --btn-primary-bg-hover: #075985; --btn-primary-fg: #ffffff;
+    --warn-bg: #fffbeb; --warn-border: #b45309; --warn-text: #78350f;
+    --radius-sm: 6px; --radius-md: 10px; --radius-lg: 14px;
+    --font-sans: "Segoe UI Variable Text", "Segoe UI", "Hiragino Sans", "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+    --font-mono: "Cascadia Mono", Consolas, ui-monospace, SFMono-Regular, monospace;
+  }
+  :root:has(> head > meta[name="color-scheme"][content="light"]), html[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101727; --bg-subtle: #172136; --bg-elevated: #1b263c; --bg-inset: #24324d;
+      --seg-selected: #334566; --pill-edge: rgba(255,255,255,0.16);
+      --border: #334566; --border-subtle: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.24);
+      --text: #f5f7fb; --text-muted: #c7d4e8; --text-subtle: #a9bad4;
+      --accent: #38bdf8; --accent-hover: #7dd3fc; --accent-soft: rgba(56,189,248,0.12); --accent-border: rgba(56,189,248,0.32);
+      --btn-primary-bg: #38bdf8; --btn-primary-bg-hover: #7dd3fc; --btn-primary-fg: #082f49;
+      --warn-bg: #231b0e; --warn-border: #f59e0b; --warn-text: #fde68a;
+    }
+  }
+  :root:has(> head > meta[name="color-scheme"][content="dark"]), html[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101727; --bg-subtle: #172136; --bg-elevated: #1b263c; --bg-inset: #24324d;
+    --seg-selected: #334566; --pill-edge: rgba(255,255,255,0.16);
+    --border: #334566; --border-subtle: rgba(255,255,255,0.09); --border-strong: rgba(255,255,255,0.24);
+    --text: #f5f7fb; --text-muted: #c7d4e8; --text-subtle: #a9bad4;
+    --accent: #38bdf8; --accent-hover: #7dd3fc; --accent-soft: rgba(56,189,248,0.12); --accent-border: rgba(56,189,248,0.32);
+    --btn-primary-bg: #38bdf8; --btn-primary-bg-hover: #7dd3fc; --btn-primary-fg: #082f49;
+    --warn-bg: #231b0e; --warn-border: #f59e0b; --warn-text: #fde68a;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scrollbar-gutter: stable; scroll-padding-top: 76px; background-color: var(--bg); }
+  body { margin: 0; font-family: var(--font-sans); font-size: 1rem; line-height: 1.75; color: var(--text); background-color: var(--bg); }
+  a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
+  a:hover { color: var(--accent-hover); text-decoration: underline; }
+  button { font: inherit; }
+  :focus-visible { outline: 2.5px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  code { font-family: var(--font-mono); font-size: 0.86em; background-color: var(--bg-inset); border: 1px solid var(--border-subtle); padding: 0.08em 0.36em; border-radius: var(--radius-sm); overflow-wrap: anywhere; }
+  pre { background-color: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-md); padding: 16px; overflow-x: auto; font-family: var(--font-mono); font-size: 0.84rem; line-height: 1.6; white-space: pre-wrap; }
+  .visually-hidden:where(:not(:focus-within, :active)) { position: absolute !important; width: 1px !important; height: 1px !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+  .skip-link { position: fixed; top: -100px; left: 16px; z-index: 200; padding: 10px 16px; border-radius: var(--radius-md); background-color: var(--btn-primary-bg); color: var(--btn-primary-fg); font-size: 0.875rem; font-weight: 650; }
+  .skip-link:focus-visible { top: 12px; text-decoration: none; }
+  .icon { display: inline-block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+  .site-header { position: sticky; top: 0; z-index: 100; background-color: color-mix(in oklab, var(--bg) 88%, transparent); backdrop-filter: saturate(140%) blur(12px); border-bottom: 1px solid var(--border-subtle); }
+  .header-inner { max-width: 980px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.05rem; color: var(--text); }
+  .brand:hover { color: var(--accent); text-decoration: none; }
+  .brand-mark { width: 28px; height: 28px; }
+  .site-nav { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .site-nav a { color: var(--text-muted); font-size: 0.875rem; font-weight: 550; padding: 6px 10px; border-radius: var(--radius-sm); min-height: 36px; display: inline-flex; align-items: center; }
+  .site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--accent); background-color: var(--accent-soft); text-decoration: none; }
+  .theme-seg { display: inline-grid; grid-template-columns: repeat(3, 34px); padding: 3px; background-color: var(--bg-subtle); border: 1px solid var(--border); border-radius: 999px; }
+  .theme-seg button { width: 34px; height: 30px; border: 0; background: transparent; color: var(--text-muted); border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .theme-seg button[aria-pressed="true"] { background-color: var(--seg-selected); color: var(--accent); box-shadow: 0 1px 2px var(--pill-edge); }
+  main { max-width: 880px; margin: 0 auto; padding: 36px 20px 64px; }
+  h1 { margin: 0 0 10px; font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.3; }
+  .lead { margin: 0 0 24px; color: var(--text-muted); }
+  .doc-section { margin-top: 32px; padding-top: 22px; border-top: 1px solid var(--border-subtle); }
+  .doc-section h2 { margin: 0 0 12px; font-size: 1.24rem; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-md); background-color: var(--bg-elevated); }
+  table { width: 100%; border-collapse: collapse; min-width: 580px; font-size: 0.92rem; }
+  th, td { padding: 12px 14px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-subtle); }
+  thead th { background-color: var(--bg-subtle); font-weight: 700; border-bottom: 1px solid var(--border); }
+  tbody th { font-weight: 650; width: 24%; color: var(--text); }
+  tbody td { color: var(--text-muted); }
+  tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0; align-items: center; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; padding: 8px 16px; border-radius: var(--radius-md); border: 1px solid var(--border-strong); background-color: var(--bg-elevated); color: var(--text); font-weight: 650; font-size: 0.9rem; cursor: pointer; text-decoration: none; }
+  .btn:hover { border-color: var(--accent); background-color: var(--bg-subtle); text-decoration: none; }
+  .btn-primary { background-color: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-fg); }
+  .btn-primary:hover { background-color: var(--btn-primary-bg-hover); border-color: var(--btn-primary-bg-hover); color: var(--btn-primary-fg); }
+  .warn { padding: 14px 16px; border-radius: var(--radius-md); background-color: var(--warn-bg); border-left: 4px solid var(--warn-border); color: var(--warn-text); font-size: 0.92rem; margin: 16px 0; }
+  .steps { margin: 0; padding-left: 1.35em; color: var(--text-muted); }
+  .steps li { margin-bottom: 12px; }
+  .site-footer { border-top: 1px solid var(--border); background-color: var(--bg-subtle); padding: 28px 20px 36px; font-size: 0.875rem; color: var(--text-subtle); }
+  .footer-inner { max-width: 980px; margin: 0 auto; }
+  .footer-nav { display: flex; flex-wrap: wrap; gap: 12px 20px; margin-bottom: 12px; }
+  .footer-nav a { color: var(--text-muted); font-weight: 550; }
+  .footer-nav a[aria-current="page"] { color: var(--accent); }
+  @media (forced-colors: active) { :focus-visible { outline: 2px solid Highlight; } .btn, pre { border: 1px solid CanvasText; } }
+</style>
+</head>
+<body>
+<a class="skip-link" href="#main">本文へスキップ</a>
+
+<svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
+    <linearGradient id="cf" x1=".1" y1=".1" x2=".9" y2="1"><stop offset="0" stop-color="#7DD3FC"/><stop offset="1" stop-color="#0EA5E9"/></linearGradient>
+    <linearGradient id="ch" x1="0" y1="0" x2=".9" y2="1"><stop offset="0" stop-color="#E0F2FE"/><stop offset="1" stop-color="#38BDF8"/></linearGradient>
+    <linearGradient id="ub" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#06B6D4"/><stop offset="1" stop-color="#0E7490"/></linearGradient>
+    <clipPath id="cc"><path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z"/></clipPath>
+    <symbol id="brand-icon" viewBox="0 0 48 48">
+      <circle cx="20.6" cy="19.8" r="13" fill="url(#cb)"/>
+      <path d="M8 35.5A7.8 7.8 0 0 1 7.8 19.9A13 13 0 1 1 33.4 18.2A8.4 8.4 0 0 1 33.2 35.5Z" fill="url(#cf)"/>
+      <ellipse cx="11.5" cy="29" rx="10.5" ry="9.2" fill="url(#ch)" clip-path="url(#cc)"/>
+      <circle cx="35.8" cy="33.2" r="10.6" fill="url(#ub)" stroke="#F0F9FF" stroke-width="1.5"/>
+      <path d="M35.8 37.9V27.9M35.8 34.9L31.8 33.4V31.9M35.8 33.4L39.8 32.1V30.9" fill="none" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      <polygon points="35.8,26 33.8,29 37.8,29" fill="#FFFFFF"/>
+      <circle cx="35.8" cy="37.9" r="1.7" fill="#FFFFFF"/>
+      <circle cx="31.8" cy="31.5" r="1.3" fill="#FFFFFF"/>
+      <rect x="38.7" y="29.8" width="2.2" height="2.2" rx=".4" fill="#FFFFFF"/>
+    </symbol>
+    <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.75"/><path d="M8 1.5v1.25M8 13.25v1.25M1.5 8h1.25M13.25 8h1.25M3.4 3.4l.9.9M11.7 11.7l.9.9M3.4 12.6l.9-.9M11.7 4.3l.9-.9"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.5 9.6A5.75 5.75 0 0 1 6.4 2.5a5.75 5.75 0 1 0 7.1 7.1Z"/></symbol>
+    <symbol id="i-auto" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="8.5" rx="1.5"/><path d="M5.5 13.5h5M8 11v2.5"/></symbol>
+  </defs>
+</svg>
+
+<header class="site-header">
+  <div class="header-inner">
+    <a class="brand" href="./index.html">
+      <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
+      <span>PlainDrive</span>
+    </a>
+    <nav class="site-nav" aria-label="サイトナビゲーション">
+      <a href="./index.html">ホーム</a>
+      <a href="./google-api-setup-guide.html" aria-current="page">API 設定ガイド</a>
+      <a href="./support.html">サポート</a>
+      <a href="./contact.html">お問い合わせ</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+    </nav>
+    <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライトテーマ" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+      <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダークテーマ" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+      <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+    </div>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+  <h1>Google API 設定ガイド（約 9〜10 分・無料）</h1>
+  <p class="lead">PlainDrive でご自身の Google ドライブを直接マウントするためのデスクトップ OAuth クライアント（JSON）を Google Cloud で作成します。請求先アカウント（クレジットカード）の登録や審査申請は不要です。</p>
+
+  <section class="doc-section" aria-labelledby="goal-title">
+    <h2 id="goal-title">1. 最終的にそろっているべき状態</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-labelledby="goal-title">
+      <table>
+        <caption class="visually-hidden">Google Cloud OAuth クライアントの目標構成</caption>
+        <thead>
+          <tr>
+            <th scope="col">設定項目</th>
+            <th scope="col">あるべき状態</th>
+            <th scope="col">理由</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">プロジェクト</th>
+            <td>自分専用のプロジェクト（例：<code>PlainDrive</code>）</td>
+            <td>他用途と設定・割り当てを分離するため（$300 無料トライアルは開始しない）</td>
+          </tr>
+          <tr>
+            <th scope="row">API</th>
+            <td><strong>Google Drive API</strong> が有効</td>
+            <td>ドライブの一覧取得・読み書き・変更フィード同期に必須</td>
+          </tr>
+          <tr>
+            <th scope="row">ブランディング</th>
+            <td>アプリ名 <code>PlainDrive</code>、ホームページ <code>https://hinatamaxxx.github.io/PlainDrive/</code>、プライバシーポリシー <code>https://hinatamaxxx.github.io/PlainDrive/privacy.html</code>、承認済みドメイン <code>hinatamaxxx.github.io</code></td>
+            <td>未入力だと「アプリを公開」ボタンが有効にならないため</td>
+          </tr>
+          <tr>
+            <th scope="row">対象（Audience）</th>
+            <td>ユーザーの種類「外部」、公開ステータス「<strong>本番環境</strong>」</td>
+            <td>「テスト中」のままだと 403 エラーになり、ログインも 7 日で失効するため</td>
+          </tr>
+          <tr>
+            <th scope="row">データアクセス（スコープ）</th>
+            <td><code>https://www.googleapis.com/auth/drive</code> のみ</td>
+            <td>アカウント全体のストレージ（マイドライブ）の直接マウントに必要</td>
+          </tr>
+          <tr>
+            <th scope="row">クライアント</th>
+            <td>種類「<strong>デスクトップ アプリ</strong>」（名前 <code>PlainDrive</code>）</td>
+            <td><code>http://127.0.0.1:47821</code>（空きポート自動フォールバック）＋PKCE（S256）で認証を受け取るため</td>
+          </tr>
+          <tr>
+            <th scope="row">課金・審査</th>
+            <td>請求先アカウントを登録しない・審査申請しない</td>
+            <td>無料枠かつ個人・少人数（合計 100 人まで）の範囲で安全に使うため</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="doc-section">
+    <h2>2. おすすめ：Chrome 拡張「Muse」で自動作成（約 9〜10 分）</h2>
+    <p>Google ドライブを使うアカウントで Chrome にログインし、無料 Chrome 拡張の <a href="https://chromewebstore.google.com/detail/muse-from-meta/jnakhhjmpmoohbjgfccbccfoifnmbdjd" target="_blank" rel="noopener noreferrer">Muse</a> に下のプロンプトをそのまま貼り付けて実行します。</p>
+    <div class="actions">
+      <button type="button" class="btn btn-primary" data-copy-target="prompt-ja">自動セットアップ用プロンプトをコピー</button>
+      <span id="copy-status" aria-live="polite" style="font-size:0.875rem;color:var(--accent);font-weight:600;"></span>
+    </div>
+    <pre id="prompt-ja">Google Cloud で、PlainDrive（Google ドライブを外付け仮想 USB ドライブ／標準ドライブとしてマウントする Windows アプリ）用の Google Drive API（デスクトップ用 OAuth クライアント）を最初から最後まで自動でセットアップし、JSON キーをダウンロードしてください。
+
+まずブラウザーで Google Cloud コンソール（https://console.cloud.google.com/）を開いてログイン状態を確認してください。
+- Google にログインしていない場合は、Google Drive API を登録したい Google アカウントでログインするよう私に案内して待機してください。
+- ログイン済みの場合は、現在ログイン中の Google アカウントを画面上で確認し、「現在ログイン中のこの Google アカウントで PlainDrive 用の Google Drive API を登録してよいですか？」と私に確認を取り、私が了承してから作業を開始してください。
+
+PlainDrive の参照情報（Web にアクセスできる場合は最新のセットアップ手順ページ https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html を先に確認して画面名の変更があれば最新手順を優先し、ページを取得できない場合はこの指示文に書かれた以下の手順だけで進めてください）:
+- 公式リポジトリ: https://github.com/hinatamaxxx/PlainDrive
+- AI 向け導入仕様書（AGENTS.md）: https://github.com/hinatamaxxx/PlainDrive/blob/main/AGENTS.md
+- セットアップ手順ページ: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
+- 仕様: PlainDrive は外部ソフトを介さず、Google Drive API と直接通信します。作成するのはデスクトップ アプリ用の OAuth クライアント（対象＝外部・本番環境、審査不要・課金不要、スコープ＝ https://www.googleapis.com/auth/drive のみ）です。今回の作業は Google Cloud 上の OAuth クライアント作成と JSON のダウンロードまでで、PlainDrive 本体のインストールは行いません。
+
+最初から最後まで自動で整える状態:
+1. プロジェクト: 新しいプロジェクトを作成（名前: PlainDrive、ID の案: plaindrive-&lt;好きな英数字&gt;）。既存プロジェクトを使う場合は先に確認してください。親リソースは「組織なし」のままとし、$300 無料トライアルの開始ボタンは絶対に押さないでください。
+2. API: 「API とサービス」→「ライブラリ」で Google Drive API を有効にする。
+3. 「Google Auth Platform」のブランディング: アプリ名に「PlainDrive」を入力し、「ユーザー サポート メール」と「デベロッパーの連絡先情報」には、Google Cloud コンソールのプルダウンや画面に表示されている現在ログイン中の Google アカウントのメールアドレスを選択・入力する。ホームページに https://hinatamaxxx.github.io/PlainDrive/ 、プライバシー ポリシー リンクに https://hinatamaxxx.github.io/PlainDrive/privacy.html 、承認済みドメインに hinatamaxxx.github.io を入れて保存する（未入力だと「アプリを公開」が押せません）。
+4. 対象（Audience）: ユーザーの種類は「外部」。作成後、公開ステータスで「アプリを公開」→「確認」を押して「本番環境」にする（テスト中のままだと 7 日でログインが切れ、未登録ユーザーは 403 エラーになります）。審査申請は行わない。
+5. データ アクセス（スコープ）: https://www.googleapis.com/auth/drive のみを追加して保存する。ほかのスコープは追加しない。
+6. クライアント: 種類「デスクトップ アプリ」、名前「PlainDrive」。「このクライアントを AI 搭載エージェントに使用する」にはチェックを入れない。作成直後のダイアログを閉じる前に「JSON をダウンロード」を押し、Downloads フォルダーに保存する。
+7. 請求先アカウント（支払い方法）は登録しない。割り当ての引き上げも申請しない。
+
+進め方の約束:
+- 上の 1〜7 の画面操作は、あなたが最初から最後まで自動で進めてください。
+- 私に確認や操作を求めるのは、最初の Google アカウント確認、Google アカウントへのログイン（パスワード・2 段階認証）、Google Cloud 初回の利用規約同意、またはブラウザーがダウンロード確認で止まった場合だけにしてください。
+- 「テスト中」のまま作業を終えないでください。審査（検証）申請も送信しないでください。
+- クライアント ID とクライアント シークレットの値はチャットやログに一切書かないでください。
+- 画面の名称や場所が変わっていたら推測せず、Google 公式ドキュメント（https://developers.google.com/workspace/guides/create-credentials）で確認してから進めてください。
+- 完了したら、上の 1〜7 がすべて整っていることと、JSON ファイルのダウンロードが完了したことを一覧で報告してください。</pre>
+  </section>
+
+  <section class="doc-section">
+    <h2>3. 手動で作成する場合の 7 ステップ</h2>
+    <ol class="steps">
+      <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener noreferrer">プロジェクト作成ページ</a> を開き、プロジェクト名 <code>PlainDrive</code> で新規作成します（$300 無料トライアルは開始しません）。</li>
+      <li><a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Google Drive API ライブラリ</a> を開き、<strong>「有効にする」</strong>をクリックします。</li>
+      <li>左メニューの<strong>「Google Auth Platform」→「ブランディング」</strong>で、アプリ名 <code>PlainDrive</code>、ホームページ <code>https://hinatamaxxx.github.io/PlainDrive/</code>、プライバシーポリシー <code>https://hinatamaxxx.github.io/PlainDrive/privacy.html</code>、承認済みドメイン <code>hinatamaxxx.github.io</code> を入力して保存します。</li>
+      <li><strong>「対象（Audience）」</strong>でユーザーの種類を「外部」にし、公開ステータスの<strong>「アプリを公開」→「確認」</strong>を押して<strong>「本番環境」</strong>に切り替えます（審査申請は不要です）。</li>
+      <li><strong>「データ アクセス」</strong>でスコープ <code>https://www.googleapis.com/auth/drive</code> のみを追加して保存します。</li>
+      <li><a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">クライアント画面</a> から「クライアントを作成」を押し、種類<strong>「デスクトップ アプリ」</strong>・名前 <code>PlainDrive</code> で作成します。</li>
+      <li>作成直後のダイアログを閉じる前に<strong>「JSON をダウンロード」</strong>を押し、PlainDrive の「アカウント」画面からその JSON ファイルを選択して登録・ログインします（認証後は <code>plaindrive://auth-complete</code> からアプリへ戻ります）。</li>
+    </ol>
+    <div class="warn">
+      <strong>ログイン時の「このアプリは Google で確認されていません」について：</strong>自分で作成した未審査の個人用 OAuth クライアントを使うため、Google の仕様上この警告が表示されます。左下の<strong>「詳細」→「PlainDrive（安全ではないページ）に移動」</strong>をクリックし、次の画面で Google ドライブのアクセス権限にチェックを入れて「次へ」を押してください。
+    </div>
+  </section>
+
+  <section class="doc-section">
+    <h2>4. 画面表示が変わっていて迷ったとき（AI 質問用テキスト）</h2>
+    <div class="actions">
+      <button type="button" class="btn" data-copy-target="ask-ja">AI質問用の説明文をコピー</button>
+    </div>
+    <pre class="ask" id="ask-ja">PlainDrive（Google ドライブを仮想 USB ドライブ／標準ドライブとしてマウントする Windows 11 アプリ）のために、Google Cloud で OAuth クライアントを作っています。
+リポジトリ: https://github.com/hinatamaxxx/PlainDrive
+AI 向け導入仕様書（AGENTS.md）: https://github.com/hinatamaxxx/PlainDrive/blob/main/AGENTS.md
+手順ページ: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
+仕様: Google Drive API OAuth クライアント／種類＝デスクトップ アプリ／対象＝外部・本番環境（審査不要・課金不要）／スコープ＝ https://www.googleapis.com/auth/drive のみ。
+添付のスクリーンショットが今開いている画面です。次はどこを押せばいいですか？</pre>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="footer-inner">
+    <nav class="footer-nav" aria-label="フッターナビゲーション">
+      <a href="./index.html">ホーム</a>
+      <a href="./google-api-setup-guide.html" aria-current="page">Google API 設定ガイド</a>
+      <a href="./support.html">サポート</a>
+      <a href="./contact.html">お問い合わせ</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+      <a href="./llms.txt">llms.txt</a>
+      <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </nav>
+    <p>© ひなたMAX@hinatamaxxx. All rights reserved.</p>
+  </div>
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var root = document.documentElement;
+  var THEME_KEY = 'plaindrive-theme-mode';
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  function storedMode() {
+    try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
+  }
+  function applyTheme(mode, persist) {
+    var m = (mode === 'light' || mode === 'dark') ? mode : 'auto';
+    if (persist) { try { if (m === 'auto') localStorage.removeItem(THEME_KEY); else localStorage.setItem(THEME_KEY, m); } catch (e) {} }
+    var t = (m === 'auto') ? ((mq && mq.matches) ? 'dark' : 'light') : m;
+    root.setAttribute('data-theme', t);
+    root.setAttribute('data-theme-mode', m);
+    var btns = document.querySelectorAll('[data-set-theme]');
+    for (var i = 0; i < btns.length; i++) btns[i].setAttribute('aria-pressed', String(btns[i].getAttribute('data-set-theme') === m));
+    var mc = document.getElementById('meta-color-scheme');
+    if (mc) mc.setAttribute('content', m === 'auto' ? 'light dark' : m);
+    var mt = document.getElementById('meta-theme-color');
+    if (mt) mt.setAttribute('content', t === 'dark' ? '#101727' : '#faf9f5');
+  }
+  var buttons = document.querySelectorAll('[data-set-theme]');
+  for (var i = 0; i < buttons.length; i++) buttons[i].addEventListener('click', function () { applyTheme(this.getAttribute('data-set-theme'), true); });
+  if (mq && mq.addEventListener) mq.addEventListener('change', function () { if (storedMode() === 'auto') applyTheme('auto', false); });
+  window.addEventListener('storage', function (ev) { if (ev.key === THEME_KEY) applyTheme(storedMode(), false); });
+  applyTheme(storedMode(), false);
+
+  var copyBtns = document.querySelectorAll('[data-copy-target]');
+  var statusEl = document.getElementById('copy-status');
+  for (var j = 0; j < copyBtns.length; j++) {
+    copyBtns[j].addEventListener('click', function () {
+      var id = this.getAttribute('data-copy-target');
+      var el = id ? document.getElementById(id) : null;
+      if (!el || !navigator.clipboard) return;
+      navigator.clipboard.writeText(el.textContent || '').then(function () {
+        if (statusEl) statusEl.textContent = 'クリップボードにコピーしました。';
+      });
+    });
+  }
+})();
+</script>
+</body>
+</html>

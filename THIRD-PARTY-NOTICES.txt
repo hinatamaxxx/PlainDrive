@@ -1,0 +1,142 @@
+Third-Party Software Notices & Acknowledgements for PlainDrive
+================================================================================
+
+PlainDrive itself is commercial software by hinatamaxxx and is not open
+source; its own terms are in LICENSE.txt. The MIT License at the bottom of this
+document applies only to the MIT-licensed third-party libraries bundled or
+linked by PlainDrive.
+
+--------------------------------------------------------------------------------
+1. Third-Party Libraries & Runtime Components Used
+--------------------------------------------------------------------------------
+- .NET Runtime / WPF / Windows Forms & .NET Libraries (bundled in the Microsoft Store package)
+  Copyright (c) .NET Foundation and Contributors
+  https://github.com/dotnet/runtime
+  https://github.com/dotnet/wpf
+  https://github.com/dotnet/winforms
+  https://github.com/dotnet/maintenance-packages
+  (The managed and open-source .NET libraries — covering
+  Microsoft.Bcl.AsyncInterfaces, System.IO.FileSystem.AccessControl, and
+  System.ValueTuple — are licensed under the MIT License; in the self-contained
+  Microsoft Store MSIX package, embedded third-party OSS notices for native and
+  managed components bundled within the .NET Runtime — such as zlib-ng, Brotli,
+  LLVM, and ICU — are included in DOTNET-RUNTIME-THIRD-PARTY-NOTICES.TXT
+  alongside PlainDrive.exe. In addition, the self-contained Windows Desktop
+  runtime bundle redistributes Microsoft Windows-specific native binaries
+  governed by Microsoft's redistributable licenses
+  [https://github.com/dotnet/core/blob/main/license-information-windows.md]:
+  coreclr.dll, Microsoft.DiaSymReader.Native.amd64.dll,
+  PresentationNative_cor3.dll, vcruntime140_cor3.dll, and wpfgfx_cor3.dll are
+  licensed under the Microsoft .NET Library License
+  [https://dotnet.microsoft.com/en-us/dotnet_library_license.htm], and
+  D3DCompiler_47_cor3.dll is licensed under the Microsoft Windows SDK License.)
+
+- Vanara (Vanara.Core, Vanara.PInvoke.CldApi, Vanara.PInvoke.Cryptography, Vanara.PInvoke.Kernel32, Vanara.PInvoke.Ole, Vanara.PInvoke.Rpc, Vanara.PInvoke.Security) (MIT License)
+  Copyright (c) 2017 David Hall
+  https://github.com/dahall/Vanara
+
+- GitHub Primer Octicons (mark-github-16 Invertocat vector icon) (MIT License)
+  Copyright (c) GitHub, Inc.
+  https://github.com/primer/octicons
+  (GitHub and the Invertocat mark are trademarks of GitHub, Inc., used strictly
+  on buttons linking to PlainDrive's GitHub repository and issue tracker.)
+
+- DokanNet (.NET wrapper for Dokan user-mode file system) (MIT License)
+  Copyright (C) 2015 - 2019 Adrien J. <liryna.stark@gmail.com> and Maxime C. <maxime@islog.com>
+  Copyright (c) 2007 Hiroki Asakawa
+  Copyright (C) 2025 Dokan-dev
+  https://github.com/dokan-dev/dokan-dotnet
+  (PlainDrive bundles only the MIT-licensed DokanNet managed wrapper and its
+  MIT-licensed LTRData.Extensions dependencies, and never bundles the Dokan
+  kernel driver or dokan2.dll; the optional user-installed Dokan Library v2
+  [dokan2.dll / dokan2.sys] is separate external open-source software under
+  LGPL / MIT, dynamically loaded strictly from Environment.SystemDirectory
+  [Windows System32] only when separately installed by the user.)
+
+- LTRData.Extensions / LTRData.Extensions.Native (MIT License)
+  Copyright (c) 2011-2025 Olof Lagerkvist, LTR Data
+  https://github.com/LTRData/Library
+
+--------------------------------------------------------------------------------
+2. Public Specifications Implemented Independently in C#
+--------------------------------------------------------------------------------
+PlainDrive implements the following open protocols and Windows platform
+specifications independently in C# without copying external source code:
+
+- Google Drive API v3 (resumable uploads, metadata-only move/copy/rename,
+  change feed synchronization, and trash-only deletion via trashed=true)
+  https://developers.google.com/drive/api/v3/about-sdk
+
+- HTTP Range Requests (RFC 9110) — used with an in-memory 1 MiB sliding
+  prefetch buffer for zero-local-SSD streaming playback and seeking in Virtual
+  USB Drive mode.
+
+- OAuth 2.0 Loopback Flow with PKCE S256 (RFC 7636, RFC 8252) — bound
+  exclusively to 127.0.0.1 with CSPRNG state verification and timeout guards.
+
+- Windows Internet Shortcut (.url) Format — read-only HTTPS-only shortcut
+  rendering for optional Google Docs / Sheets / Slides display.
+
+- Windows DPAPI (crypt32.dll CryptProtectData / CryptUnprotectData) — used for
+  local user-scoped protection of Google OAuth refresh tokens and sync metadata.
+
+--------------------------------------------------------------------------------
+3. Reference Samples, Open-Source Conventions, UI & Icon Design References
+--------------------------------------------------------------------------------
+No source code or graphical assets were copied from the projects below; their
+public specifications, documentation, samples, issue discussions, and design
+guidelines were studied without copying source code:
+
+- rclone (https://github.com/rclone/rclone, MIT License) — public documentation
+  and encoding conventions studied for deterministic, bijective fullwidth
+  mapping of Windows-forbidden filename characters and reserved device names.
+
+- Microsoft Windows-classic-samples (CloudMirror, MIT License) & Microsoft Learn
+  Windows Cloud Files API (cldapi.h) documentation — consulted for placeholder
+  lifecycle, oplock handling, and hydration callbacks.
+  https://github.com/microsoft/Windows-classic-samples/tree/main/Samples/CloudMirror
+
+- ownCloud Desktop Client (https://github.com/owncloud/client) & Nextcloud
+  Desktop Client (https://github.com/nextcloud/desktop) — public documentation
+  and reference Windows Cloud Files (cfapi) behavior studied to harden hydration
+  size checks, undelete flags, placeholder identity verification, and atomic
+  file saves.
+
+- Microsoft WinUI 3 (microsoft-ui-xaml) — consulted for Windows 11 control
+  dimensions, spacing, and dropdown motion design.
+  https://github.com/microsoft/microsoft-ui-xaml
+
+- Chromium (https://chromium.googlesource.com/chromium/src) — TabContainer
+  200 ms quadratic ease-out timing curve referenced for tab strip motion in
+  PlainDrive Explorer.
+
+- yomiyasu (https://github.com/nanaism/yomiyasu) — consulted as a reference for
+  Japanese UI text readability, spacing, and typography balance.
+
+- App Icon Design References & System Typography — PlainDrive's app and
+  explorer icons (sky-blue cloud + cyan USB connector) are original vector
+  geometries generated mathematically in PowerShell/WPF (Generate-AppIcon.ps1),
+  informed by Windows 11 Fluent Iconography 48x48 keyline proportions (zero
+  graphical assets copied). In-app UI glyphs (except the Section 1 GitHub mark)
+  use Segoe Fluent Icons / Segoe MDL2 Assets provided by Windows.
+
+--------------------------------------------------------------------------------
+The MIT License (MIT) — Applies to MIT-Licensed Section 1 Components
+--------------------------------------------------------------------------------
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
