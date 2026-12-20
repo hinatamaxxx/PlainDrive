@@ -392,12 +392,7 @@ public sealed partial class VaultExplorerWindow : Window
     internal IReadOnlyList<ExplorerRow> RowsForTesting => _pane.Rows;
     internal int TabCountForTesting => _tabs.Count;
 
-    /// <summary>For the tests: the tabs, and the one shown.</summary>
-    internal IReadOnlyList<ExplorerPane> PanesForTesting => _tabs;
     internal ExplorerPane PaneForTesting => _pane;
-
-    /// <summary>For the tests: what is in the address bar as it is now, and whether it is being typed in.</summary>
-    internal (string Text, bool Editing) AddressTypedForTesting => (_address.Text, _address.Visibility == Visibility.Visible);
 
     /// <summary>For the tests: the list (its view, columns and items).</summary>
     internal ListView ListForTesting => _list;
@@ -408,21 +403,8 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>For the tests: the folders' pane.</summary>
     internal TreeView TreeForTesting => _tree;
 
-    /// <summary>For the tests: the tabs' headers.</summary>
-    /// <remarks>(a closed tab's header still sliding shut is not one of them: <see cref="ClosingTabsForTesting"/>)</remarks>
-    internal IReadOnlyList<FrameworkElement> TabHeadersForTesting => _tabStrip.Children.OfType<FrameworkElement>().Where(header => !_closingHeaders.Contains(header)).ToList();
-
-    /// <summary>For the tests: the headers of closed tabs still sliding shut in the strip (<see cref="CloseTab"/>).</summary>
-    internal IReadOnlyList<FrameworkElement> ClosingTabsForTesting => _tabStrip.Children.OfType<FrameworkElement>().Where(_closingHeaders.Contains).ToList();
-
     /// <summary>For the tests: the tabs animate even though the window is not on the screen (null: as the window decides).</summary>
     internal bool? AnimateTabsForTesting { get; set; }
-
-    /// <summary>For the tests: shows a tab, as a click on its header does.</summary>
-    internal void SetTabForTesting(int index) => SwitchTo(_tabs[index]);
-
-    /// <summary>For the tests: closes a tab, as its "×" (or Ctrl+W) does.</summary>
-    internal void CloseTabForTesting(int index) => CloseTab(_tabs[index]);
 
     /// <summary>For the tests: what the window does once it is shown (the tabs, the tree, and the folder listed).</summary>
     internal Task LoadForTesting()
@@ -437,21 +419,6 @@ public sealed partial class VaultExplorerWindow : Window
 
     /// <summary>For the tests: goes to a folder as the address bar, the path's buttons or a double click do.</summary>
     internal Task NavigateForTesting(ExplorerLocation location) => NavigateAsync(location);
-
-    /// <summary>For the tests: a typed address, as Enter in the address bar takes it.</summary>
-    internal Task GoToTypedForTesting(string typed) => GoToTypedAsync(typed);
-
-    /// <summary>For the tests: what the address bar shows when it is clicked (the folder's place in Windows).</summary>
-    internal string AddressTextForTesting
-    {
-        get
-        {
-            BeginAddressEdit();
-            var text = _address.Text;
-            EndAddressEdit();
-            return text;
-        }
-    }
 
     /// <summary>For the tests: the folder shown.</summary>
     internal ExplorerLocation LocationForTesting => _pane.Location;
@@ -468,39 +435,11 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>For the tests: "表示 ▾", its view (<see cref="AppSettings.ExplorerViewMode"/>) and its toggles.</summary>
     internal void SetViewForTesting(Func<AppSettings, AppSettings> change) => SaveView(change);
 
-    /// <summary>For the tests: the view shown.</summary>
-    internal string ViewModeForTesting => ViewMode;
-
-    /// <summary>For the tests: the "すべて選択" box of the details' header (null without item check boxes).</summary>
-    internal CheckBox? SelectAllForTesting => _selectAll;
-
-    /// <summary>For the tests: what the paths of the selection are copied as ("パスのコピー").</summary>
-    internal string PathsTextForTesting => PathsText();
-
     /// <summary>
     /// What opens a file in Windows' program for it (its place on this PC). For the tests: replaced, so nothing is
     /// started on the PC that runs them.
     /// </summary>
     internal Action<string> StartFile { get; set; }
-
-    /// <summary>For the tests: a file opened as a double click (or Enter, or "開く") opens it.</summary>
-    internal Task OpenForTesting(ExplorerRow row) => OpenAsync(row);
-
-    /// <summary>For the tests: the menu a right click on the folders' pane opens on a node (null: none, as on a locked vault).</summary>
-    internal ContextMenu? TreeMenuForTesting(ExplorerLocation location) => FindTreeItem(location, expand: false) is { } item ? TreeMenu(item) : null;
-
-    /// <summary>For the tests: the menu a right click on an item of the list opens.</summary>
-    internal ContextMenu ListMenuForTesting(ExplorerRow? row) => ListMenu(row);
-
-    /// <summary>For the tests: what the menu item clicked last started (it ends once its folder is shown).</summary>
-    internal Task MenuActionForTesting => _menuAction;
-
-    /// <summary>For the tests: words typed into the search box, and the search they start (it ends once its results are drawn).</summary>
-    internal Task SearchForTesting(string query)
-    {
-        _search.Text = query;
-        return _searchTask;
-    }
 
     /// <summary>For the tests: how long the last search took from asking the vault to its results drawn (ms).</summary>
     internal double LastSearchMillisecondsForTesting { get; private set; }
@@ -511,37 +450,12 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>For the tests: the search box's own text box (its template's parts).</summary>
     internal TextBox SearchTextBoxForTesting => _search;
 
-    /// <summary>For the tests: ⚙ clicked (it shows CryptDrive's window on "保管庫").</summary>
-    internal void ClickSettingsForTesting() => _settingsButton?.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-
-    /// <summary>For the tests: the commands of the command bar (their words or tooltip) that are in sight, and those in "⋯".</summary>
-    internal (IReadOnlyList<string> Shown, IReadOnlyList<string> InMore, bool MoreShown) CommandBarForTesting =>
-        (_commands.Where(command => command.Element.Visibility == Visibility.Visible).Select(command => command.Name).ToList(),
-         _commands.Where(command => command.Element.Visibility != Visibility.Visible).Select(command => command.Name).ToList(),
-         _moreButton?.Visibility == Visibility.Visible);
-
-    /// <summary>For the tests: the items "⋯" opens now (the commands that did not fit).</summary>
-    internal IReadOnlyList<Control> MoreMenuItemsForTesting => MoreMenuItems();
-
     /// <summary>For the tests: how many times the tabs' headers were made (built again, not only made narrower or wider).</summary>
     internal int TabHeadersMadeForTesting { get; private set; }
 
-    /// <summary>For the tests: the window is laid out as at <paramref name="width"/> DIP (what a drag of its edge does).</summary>
-    internal void FitToWidthForTesting(double width)
-    {
-        _widthForTesting = width;
-        try { FitHeaderToWidth(); }
-        finally { _widthForTesting = null; }
-    }
-
-    private double? _widthForTesting;
 
     /// <summary>The window's width now (the width a test lays it out at, or its own).</summary>
-    private double WindowWidthNow => _widthForTesting ?? (ActualWidth > 0 ? ActualWidth : double.IsNaN(Width) ? DefaultWidth : Width);
-
-    /// <summary>For the tests: what the notice over the list and the status bar say now.</summary>
-    internal (string? Notice, string Status) NoticeForTesting =>
-        (_notice.Visibility == Visibility.Visible ? string.Join(" ", Texts(_notice)) : null, StatusText());
+    private double WindowWidthNow => ActualWidth > 0 ? ActualWidth : double.IsNaN(Width) ? DefaultWidth : Width;
 
     private static IEnumerable<string> Texts(DependencyObject parent)
     {
@@ -550,71 +464,12 @@ public sealed partial class VaultExplorerWindow : Window
             foreach (var inner in Texts(child)) yield return inner;
     }
 
-    /// <summary>For the tests: what was listed of a folder and kept (null: nothing).</summary>
-    internal IReadOnlyList<VaultFsItem>? ListingForTesting(ExplorerLocation location) => _listings.GetValueOrDefault(location);
-
-    /// <summary>For the tests: the notice overlay's scroll host and inner border.</summary>
-    internal ScrollViewer NoticeScrollerForTesting => _noticeScroller;
-    internal Border NoticeBorderForTesting => _notice;
-    internal void RenderAllForTesting() => RenderAll();
-
-    /// <summary>For the tests: whether the list shows "読み込んでいます…" now.</summary>
-    internal bool ShowsLoadingForTesting => _notice.Visibility == Visibility.Visible && _notice.Child is not null && !_notice.IsHitTestVisible && _pane.Loading && _pane.ListedLocation != _pane.Location && _pane.Items.Count == 0;
-
-    /// <summary>
-    /// For the tests: a paste (Ctrl+V) into the folder shown; the move or copy it started, if any. With
-    /// <paramref name="expectedSequence"/>, the clipboard the test wrote: when another program wrote it since, the paste
-    /// throws rather than paste what is there (a real cut of the developer's files, T-1).
-    /// </summary>
-    internal Task<TransferJob?> PasteForTesting(uint? expectedSequence = null) => PasteAsync(expectedSequence);
-
     /// <summary>For the tests: Ctrl+X / Ctrl+C on the rows given.</summary>
     internal void SelectForTesting(IEnumerable<ExplorerRow> rows)
     {
         _list.SelectedItems.Clear();
         foreach (var row in rows) _list.SelectedItems.Add(row);
     }
-
-    /// <summary>For the tests: Ctrl+X (the cut is on the clipboard when it returns).</summary>
-    internal Task CutForTesting()
-    {
-        CutSelection();
-        return Task.CompletedTask;
-    }
-
-    /// <summary>For the tests: Ctrl+C (ends once the items are on the clipboard).</summary>
-    internal Task CopyForTesting() => CopySelectionAsync();
-
-    /// <summary>For the tests: the explorer's own clipboard and drag format.</summary>
-    internal const string ItemsFormatForTesting = ItemsFormat;
-
-    /// <summary>
-    /// For the tests: files (CF_HDROP, from Windows Explorer or the desktop) dropped on the folder <paramref name="where"/>
-    /// with the keys <paramref name="keys"/>, as a drop on the list does: the effect Windows would show, and the move or
-    /// copy of the vault's own items it started (none when the effect is none).
-    /// </summary>
-    internal async Task<(DragDropEffects Effect, TransferJob? Job)> DropFilesForTesting(IReadOnlyList<string> files, ExplorerLocation where, DragDropKeyStates keys)
-    {
-        if (IsDemoVault(where.FsId))
-        {
-            RequestDemoUpgrade();
-            return (DragDropEffects.None, null);
-        }
-        var full = files.Select(path => Path.GetFullPath(path).TrimEnd('\\')).ToList();
-        var unlocked = _fileSystems.ContainsKey(where.FsId) || (VaultOf(where.FsId) is not null && NativeUnlock.HasKeyInMemory(where.FsId));
-        var effect = unlocked ? FileDropEffect(full, where, _settings.Vaults, keys) : DragDropEffects.None;
-        if (effect == DragDropEffects.None) return (effect, null);
-        return (effect, await DropFilesAsync(full, where, effect == DragDropEffects.Move));
-    }
-
-    /// <summary>For the tests: the places a drag of <paramref name="rows"/> would carry for Windows Explorer now (null: none).</summary>
-    internal IReadOnlyList<string>? DragPlacesForTesting(IReadOnlyList<ExplorerRow> rows) => ExplorerPlacesNow(_pane.FsId, rows)?.Places;
-
-    /// <summary>For the tests: Ctrl + the mouse wheel over the list (up: larger icons).</summary>
-    internal void ZoomForTesting(bool larger) => Zoom(larger);
-
-    /// <summary>For the tests: whether a press at a point of the list (in its coordinates) starts the selection rectangle.</summary>
-    internal bool BandStartsAtForTesting(Point point) => StartsBand(VisualTreeHelper.HitTest(_list, point)?.VisualHit);
 
     /// <summary>For the tests: the selection rectangle drawn over a part of the list (in its coordinates), as a drag on its empty space draws it.</summary>
     internal void BandForTesting(Rect rectangle, bool ctrl = false)
@@ -661,23 +516,6 @@ public sealed partial class VaultExplorerWindow : Window
         finally { EndBand(); }
     }
 
-    /// <summary>For the tests: the folders' pane's row height and whether the pane is shown.</summary>
-    internal (bool Shown, double RowHeight) NavigationPaneForTesting => (_tree.Visibility == Visibility.Visible, TreeRowHeight);
-
-    /// <summary>For the tests: a node of the tree, opened by its "›" as the user opens it (done once its folders are listed).</summary>
-    internal Task ExpandInTreeForTesting(ExplorerLocation location)
-    {
-        if (FindTreeItem(location, expand: false) is not { Tag: TreeTag tag } item) return Task.CompletedTask;
-        item.IsExpanded = true;
-        return tag.Loading ?? Task.CompletedTask;
-    }
-
-    /// <summary>For the tests: whether the tree's node of a folder is open (null when it is not in the tree).</summary>
-    internal bool? TreeExpandedForTesting(ExplorerLocation location) => FindTreeItem(location, expand: false)?.IsExpanded;
-
-    /// <summary>For the tests: the folder the tree marks (null when none is).</summary>
-    internal ExplorerLocation? TreeSelectedForTesting => _tree.SelectedItem is TreeViewItem { Tag: TreeTag tag } ? tag.Location : null;
-
     /// <summary>The vault a new tab (or one whose vault went) shows: the first unlocked one, else the first of the list.</summary>
     private string? FirstVaultId() => (_settings.Vaults.FirstOrDefault(NativeUnlock.IsUnlocked) ?? _settings.Vaults.FirstOrDefault())?.Id;
 
@@ -722,9 +560,6 @@ public sealed partial class VaultExplorerWindow : Window
         RenderAll();
         return true;
     }
-
-    /// <summary>For the tests: the layout now (another object once it was built again).</summary>
-    internal object LayoutForTesting => Content;
 
     private UIElement BuildLayout()
     {
@@ -1570,13 +1405,6 @@ public sealed partial class VaultExplorerWindow : Window
             else back.Background = Brushes.Transparent;
     }
 
-    /// <summary>
-    /// Opens a command-bar dropdown menu under <paramref name="anchor"/> using standard WPF Popup placement without
-    /// attaching <see cref="FrameworkElement.ContextMenuProperty"/> (which steals right-click context menu behavior and
-    /// conflicts with PlacementMode.Bottom). Re-clicking the same anchor toggles it closed; only one command menu is open.
-    /// </summary>
-    internal ContextMenu? OpenCommandMenuForTesting => _openCommandMenu;
-
     internal void OpenMenu(Button anchor, ContextMenu menu)
     {
         var sameAnchor = ReferenceEquals(_openCommandAnchor, anchor);
@@ -2078,9 +1906,6 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>For the tests: runs while a drive is being opened (a disconnect may come meanwhile).</summary>
     internal Func<Task>? WhileOpeningForTesting { get; set; }
 
-    /// <summary>For the tests: the drive opened for one transfer (<see cref="TransferFileSystemAsync"/>), closed by the caller; null when disconnected meanwhile.</summary>
-    internal async Task<IVaultFileSystem?> TransferFileSystemForTestingAsync(string fsId) => await TransferFileSystemAsync(fsId);
-
     private bool _closed;
 
     private readonly Dictionary<IVaultFileSystem, (Action<string> Changed, Action SearchRefreshed)> _listening = [];
@@ -2114,30 +1939,7 @@ public sealed partial class VaultExplorerWindow : Window
             }
     }
 
-    /// <summary>The handlers this window has on file systems now (for the tests).</summary>
-    internal int ListeningForTesting { get { lock (_listening) return _listening.Count; } }
-
-    /// <summary>How often a file system called this window's handlers (for the tests: never once the window is closed, Opus 3).</summary>
-    internal int FileSystemCallbacksForTesting => Volatile.Read(ref _fileSystemCallbacks);
     private int _fileSystemCallbacks;
-
-    /// <summary>The file system this window opened for a drive (for the tests).</summary>
-    internal IVaultFileSystem? FileSystemForTesting(string vaultId) => _fileSystems.GetValueOrDefault(vaultId);
-
-    /// <summary>For the tests: injects a test file system (e.g. a gated stub) for a vault.</summary>
-    internal void SetFileSystemForTesting(string vaultId, IVaultFileSystem fileSystem) => _fileSystems[vaultId] = fileSystem;
-
-    /// <summary>For the tests: triggers DeleteSelectionAsync on the current selection.</summary>
-    internal Task DeleteSelectionForTestingAsync() => DeleteSelectionAsync();
-
-    /// <summary>For the tests: triggers RenameAsync on a path in the active pane.</summary>
-    internal Task RenameForTestingAsync(string path, string newName) => RenameAsync(new VaultItemsRequest(_pane.FsId, [path], _pane.Path), newName);
-
-    /// <summary>For the tests: triggers OpenInWindowsExplorerAsync on the active pane.</summary>
-    internal Task OpenInWindowsExplorerForTestingAsync() => OpenInWindowsExplorerAsync();
-
-    /// <summary>For the tests: triggers SaveSelectionAsync on the current selection.</summary>
-    internal Task SaveSelectionForTestingAsync() => SaveSelectionAsync();
 
     /// <summary>For the tests: the modifier keys a key event is handled with (Windows' keyboard state otherwise), so real key events go through <see cref="OnPreviewKeyDown"/>.</summary>
     internal Func<ModifierKeys>? ModifiersForTesting { get; set; }
@@ -2295,19 +2097,6 @@ public sealed partial class VaultExplorerWindow : Window
             }
         }
     }
-
-    /// <summary>For the tests: what was cut and copied here (null when nothing is).</summary>
-    internal (VaultCut? Cut, VaultCopy? Copy) ClipboardForTesting
-    {
-        get => (_cut, _copy);
-        set => (_cut, _copy) = value;
-    }
-
-    /// <summary>For the tests: the vaults this window knows (its tabs and tree are built from them).</summary>
-    internal IReadOnlyList<VaultProfile> VaultsForTesting => _settings.Vaults;
-
-    /// <summary>For the tests: the vault each tab shows.</summary>
-    internal IReadOnlyList<string> TabVaultsForTesting => _tabs.Select(tab => tab.FsId).ToList();
 
     /// <summary>
     /// The vaults were changed in CryptDrive's window (added, removed, renamed, another account's): the vaults opened here
@@ -3165,20 +2954,6 @@ public sealed partial class VaultExplorerWindow : Window
         return null;
     }
 
-    /// <summary>For the tests: the status bar's words as read.</summary>
-    internal string StatusTextForTesting => StatusText();
-
-    /// <summary>For the tests: a notice put in the status bar for a folder (as a replaced folder or a stopped replacing puts it).</summary>
-    internal void ShowAttentionForTesting(ExplorerLocation at, string text) => ShowAttention(at, text);
-
-    /// <summary>The status bar's words as read (its dividing lines read as "　").</summary>
-    private string StatusText() => string.Concat(_status.Inlines.Select(inline => inline switch
-    {
-        System.Windows.Documents.Run run => run.Text,
-        System.Windows.Documents.InlineUIContainer => "　",
-        _ => ""
-    }));
-
     private void UpdateCommands()
     {
         var hasSelection = _list.SelectedItems.Cast<ExplorerRow>().Any(row => !row.IsGhost);
@@ -3529,12 +3304,6 @@ public sealed partial class VaultExplorerWindow : Window
     private readonly Dictionary<ExplorerLocation, bool> _hasFolders = [];
     /// <summary>Two background checks at a time at most, so the folder the user goes to always finds a connection free.</summary>
     private readonly SemaphoreSlim _folderChecks = new(2, 2);
-
-    /// <summary>For the tests: whether the tree knows the folder to have folders in it (null: not known yet).</summary>
-    internal bool? HasFoldersForTesting(ExplorerLocation location) => _hasFolders.TryGetValue(location, out var has) ? has : null;
-
-    /// <summary>For the tests: whether the tree's node of the folder shows its "›" (it has items to open), null when it is not in the tree.</summary>
-    internal bool? TreeChevronForTesting(ExplorerLocation location) => FindTreeItem(location, expand: false) is { } item ? item.HasItems : null;
 
     /// <summary>A folder shown in the tree: hidden ones (".name") only while "隠しファイル" is on, as in Windows Explorer.</summary>
     private bool ShownInTree(string name) => Vault.DriveNameCodec.IsSafeName(name) && (_settings.ExplorerHiddenItems || !ExplorerPane.IsHidden(name));
@@ -4634,9 +4403,6 @@ public sealed partial class VaultExplorerWindow : Window
         ctrl && shift && key == Key.N ||
         !ctrl && !alt && key is Key.F2 or Key.Delete or Key.Back && Keyboard.FocusedElement is not TextBox ||
         key == Key.Enter && _list.IsKeyboardFocusWithin;
-
-    /// <summary>For the tests: what a key does on this window (as it would be pressed).</summary>
-    internal bool KeyIsHeldBackForTesting(Key key, bool ctrl = false, bool alt = false, bool shift = false) => ShowsLockedVault() && IsVaultShortcut(key, ctrl, alt, shift);
 
     // ---------------------------------------------------------------- uploads coming in
 

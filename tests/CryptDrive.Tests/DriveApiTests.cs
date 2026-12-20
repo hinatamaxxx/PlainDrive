@@ -412,6 +412,311 @@ public sealed class DriveApiTests
         });
     }
 
+    [Fact]
+    public async Task Upload_resolves_standard_IANA_mime_type_from_filename_without_setting_metadata_mimeType()
+    {
+        var seenMultipart = new List<(string Name, string? ContentType, string MetadataJson)>();
+        var seenResumable = new List<(string? UploadContentType, string MetadataJson)>();
+
+        var handler = new DelegateHandler(async (request, ct) =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            if (url.Contains("uploadType=multipart", StringComparison.Ordinal))
+            {
+                var parts = ((MultipartContent)request.Content!).ToList();
+                var meta = await parts[0].ReadAsStringAsync(ct);
+                var name = (string)System.Text.Json.Nodes.JsonNode.Parse(meta)!["name"]!;
+                var ctHeader = parts[1].Headers.ContentType?.MediaType;
+                seenMultipart.Add((name, ctHeader, meta));
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"id":"m1","name":"{{name}}","mimeType":"{{ctHeader}}","size":"5","modifiedTime":"2026-10-27T00:00:00.000Z","parents":["root"],"version":"1"}""", Encoding.UTF8, "application/json")
+                };
+            }
+            if (url.Contains("uploadType=resumable", StringComparison.Ordinal) && request.Method == HttpMethod.Post)
+            {
+                var meta = await request.Content!.ReadAsStringAsync(ct);
+                var header = request.Headers.TryGetValues("X-Upload-Content-Type", out var vals) ? vals.First() : null;
+                seenResumable.Add((header, meta));
+                var resp = new HttpResponseMessage(HttpStatusCode.OK);
+                resp.Headers.Location = new Uri("https://alt-upload.example/res-mime-1");
+                return resp;
+            }
+            if (request.RequestUri.Host.Equals("alt-upload.example", StringComparison.OrdinalIgnoreCase))
+            {
+                var range = request.Content!.Headers.ContentRange!;
+                var total = range.Length ?? 0;
+                var end = (range.To ?? -1) + 1;
+                if (end < total)
+                {
+                    var partial = new HttpResponseMessage((HttpStatusCode)308);
+                    partial.Headers.TryAddWithoutValidation("Range", $"bytes=0-{end - 1}");
+                    return partial;
+                }
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"id":"r1","name":"clip.MP4","mimeType":"video/mp4","size":"{{total}}","modifiedTime":"2026-10-27T00:00:00.000Z","parents":["root"],"version":"1"}""", Encoding.UTF8, "application/json")
+                };
+            }
+            throw new InvalidOperationException($"Unexpected: {request.Method} {url}");
+        });
+
+        var api = new DriveApi(_ => Task.FromResult("token"), handler)
+        {
+            RetryDelay = TimeSpan.FromMilliseconds(1),
+            ChunkSize = 256 * 1024
+        };
+
+        await api.UploadAsync("root", "report.PDF", 5, null, s => s.WriteAsync("hello"u8.ToArray()).AsTask(), CancellationToken.None);
+        await api.UploadAsync("root", "photo.jpg", 5, null, s => s.WriteAsync("hello"u8.ToArray()).AsTask(), CancellationToken.None);
+        await api.UploadAsync("root", "vault.c9r", 5, null, s => s.WriteAsync("hello"u8.ToArray()).AsTask(), CancellationToken.None);
+        await api.UploadAsync("root", "README", 5, null, s => s.WriteAsync("hello"u8.ToArray()).AsTask(), CancellationToken.None);
+
+        var big = new byte[DriveApi.SmallUpload + 1024];
+        await api.UploadAsync("root", "clip.MP4", big.Length, null, s => s.WriteAsync(big).AsTask(), CancellationToken.None);
+
+        Assert.Equal("application/pdf", seenMultipart[0].ContentType);
+        Assert.Equal("image/jpeg", seenMultipart[1].ContentType);
+        Assert.Equal("application/octet-stream", seenMultipart[2].ContentType);
+        Assert.Equal("application/octet-stream", seenMultipart[3].ContentType);
+        Assert.All(seenMultipart, m => Assert.DoesNotContain("mimeType", m.MetadataJson, StringComparison.OrdinalIgnoreCase));
+
+        var res = Assert.Single(seenResumable);
+        Assert.Equal("video/mp4", res.UploadContentType);
+        Assert.DoesNotContain("mimeType", res.MetadataJson, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SmallUpload_patch_recheck_does_not_accept_trashed_item_as_committed()
+    {
+        var payload = "hello"u8.ToArray();
+        var md5 = DriveApi.Md5Of(payload);
+        var patchCalls = 0;
+
+        var handler = new DelegateHandler((request, _) =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            if (request.Method == HttpMethod.Patch && url.Contains("uploadType=multipart", StringComparison.Ordinal))
+            {
+                patchCalls++;
+                if (patchCalls == 1)
+                    throw new HttpRequestException("simulated drop before reaching Drive");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound)
+                {
+                    Content = new StringContent("""{"error":{"message":"File not found","errors":[{"reason":"notFound"}]}}""", Encoding.UTF8, "application/json")
+                });
+            }
+            if (request.Method == HttpMethod.Get && url.Contains("/drive/v3/files/f-trashed", StringComparison.Ordinal))
+            {
+                // File on Drive is in trash with the exact same md5/length as payload.
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"id":"f-trashed","name":"a.txt","mimeType":"text/plain","size":"{{payload.Length}}","modifiedTime":"2026-10-27T00:00:00.000Z","parents":["root"],"trashed":true,"md5Checksum":"{{md5}}","version":"2"}""", Encoding.UTF8, "application/json")
+                });
+            }
+            throw new InvalidOperationException($"Unexpected: {request.Method} {url}");
+        });
+
+        var api = new DriveApi(_ => Task.FromResult("token"), handler) { RetryDelay = TimeSpan.FromMilliseconds(1) };
+        var verifyCalledWithTrashed = false;
+
+        await Assert.ThrowsAsync<CryptDrive.Vault.StorageConflictException>(() =>
+            api.UploadAsync(
+                "root",
+                "a.txt",
+                payload.Length,
+                null,
+                s => s.WriteAsync(payload).AsTask(),
+                CancellationToken.None,
+                existingFileId: "f-trashed",
+                verifyBeforeRetry: current =>
+                {
+                    if (current?.Trashed == true)
+                    {
+                        verifyCalledWithTrashed = true;
+                        throw new CryptDrive.Vault.StorageConflictException("a.txt", "trashed");
+                    }
+                }));
+
+        Assert.True(verifyCalledWithTrashed);
+    }
+
+    [Fact]
+    public void Failure_classifies_downloadQuotaExceeded_and_cannotDownloadAbusiveFile()
+    {
+        var quotaEx = DriveApi.Failure(
+            "ダウンロード失敗",
+            HttpStatusCode.Forbidden,
+            """{"error":{"message":"Download quota exceeded","errors":[{"reason":"downloadQuotaExceeded"}]}}""");
+        var limit = Assert.IsType<DriveLimitException>(quotaEx);
+        Assert.Equal("downloadQuotaExceeded", limit.Reason);
+        Assert.Equal(TimeSpan.FromMinutes(30), limit.WaitBeforeRetry);
+
+        var abuseEx = DriveApi.Failure(
+            "ダウンロード失敗",
+            HttpStatusCode.Forbidden,
+            """{"error":{"message":"Identified as malware","errors":[{"reason":"cannotDownloadAbusiveFile"}]}}""");
+        Assert.IsType<DriveApiException>(abuseEx);
+        Assert.IsNotType<DriveLimitException>(abuseEx);
+        Assert.Equal("cannotDownloadAbusiveFile", abuseEx.Reason);
+        Assert.Contains("ブラウザー版 Google ドライブ", abuseEx.Message);
+    }
+
+    [Theory]
+    [InlineData("own1", true, null)]
+    [InlineData("shared1", false, null)]
+    [InlineData("unk1", null, "rev1")]
+    public async Task ReadAsync_never_bypasses_cannotDownloadAbusiveFile_even_when_owned_by_me(string fileId, bool? ownedByMe, string? revisionId)
+    {
+        var seenUrls = new List<string>();
+        var handler = new DelegateHandler((request, _) =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            seenUrls.Add(url);
+            if (url.Contains("alt=media", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden)
+                {
+                    Content = new StringContent("""{"error":{"message":"Abusive file","errors":[{"reason":"cannotDownloadAbusiveFile"}]}}""", Encoding.UTF8, "application/json")
+                });
+            }
+            var ownerJson = ownedByMe is { } own ? $",\"ownedByMe\":{(own ? "true" : "false")}" : "";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""{"id":"{{fileId}}","name":"suspect.zip","mimeType":"application/zip","size":"5","modifiedTime":"2026-10-27T00:00:00.000Z","parents":["root"]{{ownerJson}},"version":"1"}""", Encoding.UTF8, "application/json")
+            });
+        });
+
+        var api = new DriveApi(_ => Task.FromResult("token"), handler) { RetryDelay = TimeSpan.FromMilliseconds(1) };
+        var thrown = await Assert.ThrowsAsync<DriveApiException>(() =>
+            api.ReadAsync(fileId, 0, new byte[5], CancellationToken.None, revisionId: revisionId));
+
+        Assert.Equal(HttpStatusCode.Forbidden, thrown.StatusCode);
+        Assert.Equal("cannotDownloadAbusiveFile", thrown.Reason);
+        Assert.Contains("セキュリティ警告", thrown.Message);
+        Assert.Contains("ブラウザー版 Google ドライブ", thrown.Message);
+        var singleUrl = Assert.Single(seenUrls);
+        Assert.Contains("alt=media", singleUrl, StringComparison.Ordinal);
+        Assert.DoesNotContain("acknowledgeAbuse", singleUrl, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Theory]
+    [InlineData("a.pdf", "application/pdf")]
+    [InlineData("a.JPG", "image/jpeg")]
+    [InlineData("a.jpeg", "image/jpeg")]
+    [InlineData("a.png", "image/png")]
+    [InlineData("a.gif", "image/gif")]
+    [InlineData("a.webp", "image/webp")]
+    [InlineData("a.svg", "image/svg+xml")]
+    [InlineData("a.bmp", "image/bmp")]
+    [InlineData("a.ico", "image/x-icon")]
+    [InlineData("a.heic", "image/heic")]
+    [InlineData("a.avif", "image/avif")]
+    [InlineData("a.mp4", "video/mp4")]
+    [InlineData("a.webm", "video/webm")]
+    [InlineData("a.mov", "video/quicktime")]
+    [InlineData("a.mkv", "video/x-matroska")]
+    [InlineData("a.avi", "video/x-msvideo")]
+    [InlineData("a.mp3", "audio/mpeg")]
+    [InlineData("a.wav", "audio/wav")]
+    [InlineData("a.flac", "audio/flac")]
+    [InlineData("a.ogg", "audio/ogg")]
+    [InlineData("a.m4a", "audio/mp4")]
+    [InlineData("a.txt", "text/plain")]
+    [InlineData("a.log", "text/plain")]
+    [InlineData("a.ini", "text/plain")]
+    [InlineData("a.cfg", "text/plain")]
+    [InlineData("a.md", "text/markdown")]
+    [InlineData("a.csv", "text/csv")]
+    [InlineData("a.tsv", "text/tab-separated-values")]
+    [InlineData("a.json", "application/json")]
+    [InlineData("a.xml", "application/xml")]
+    [InlineData("a.html", "text/html")]
+    [InlineData("a.htm", "text/html")]
+    [InlineData("a.css", "text/css")]
+    [InlineData("a.js", "text/javascript")]
+    [InlineData("a.mjs", "text/javascript")]
+    [InlineData("a.zip", "application/zip")]
+    [InlineData("a.7z", "application/x-7z-compressed")]
+    [InlineData("a.gz", "application/gzip")]
+    [InlineData("a.tar", "application/x-tar")]
+    [InlineData("a.rar", "application/vnd.rar")]
+    [InlineData("a.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    [InlineData("a.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [InlineData("a.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation")]
+    [InlineData("a.doc", "application/msword")]
+    [InlineData("a.xls", "application/vnd.ms-excel")]
+    [InlineData("a.ppt", "application/vnd.ms-powerpoint")]
+    [InlineData("a.rtf", "application/rtf")]
+    [InlineData("a.epub", "application/epub+zip")]
+    [InlineData("a.bin", "application/octet-stream")]
+    [InlineData("a.c9r", "application/octet-stream")]
+    [InlineData("noext", "application/octet-stream")]
+    [InlineData("", "application/octet-stream")]
+    public async Task ContentTypeForName_resolves_standard_extensions_and_falls_back_to_octet_stream(string name, string expected)
+    {
+        string? seenMediaType = null;
+        var handler = new DelegateHandler(async (request, ct) =>
+        {
+            var parts = ((MultipartContent)request.Content!).ToList();
+            seenMediaType = parts[1].Headers.ContentType?.MediaType;
+            _ = await parts[0].ReadAsStringAsync(ct);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent($$"""{"id":"m1","name":"x","mimeType":"{{seenMediaType}}","size":"1","modifiedTime":"2026-10-27T00:00:00.000Z","parents":["root"],"version":"1"}""", Encoding.UTF8, "application/json")
+            };
+        });
+        var api = new DriveApi(_ => Task.FromResult("token"), handler);
+        await api.UploadAsync("root", name, 1, null, s => s.WriteAsync(new byte[] { 1 }).AsTask(), CancellationToken.None);
+        Assert.Equal(expected, seenMediaType);
+    }
+
+    [Fact]
+    public async Task SmallUpload_post_recheck_excludes_preExistingIds_so_old_duplicate_is_not_mistaken_for_new_upload()
+    {
+        var payload = "SAME-BODY"u8.ToArray();
+        var md5 = DriveApi.Md5Of(payload);
+        var postAttempts = 0;
+
+        var handler = new DelegateHandler((request, _) =>
+        {
+            var url = request.RequestUri!.AbsoluteUri;
+            if (request.Method == HttpMethod.Post && url.Contains("uploadType=multipart", StringComparison.Ordinal))
+            {
+                postAttempts++;
+                if (postAttempts == 1)
+                    throw new HttpRequestException("dropped before reaching Drive");
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"id":"new-id-2","name":"dup.txt","mimeType":"text/plain","size":"{{payload.Length}}","modifiedTime":"2026-10-28T00:00:00.000Z","parents":["root"],"trashed":false,"md5Checksum":"{{md5}}","version":"1"}""", Encoding.UTF8, "application/json")
+                });
+            }
+            if (request.Method == HttpMethod.Get && url.Contains("/files?q=", StringComparison.Ordinal))
+            {
+                // Only the pre-existing duplicate exists on Drive.
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent($$"""{"files":[{"id":"old-dup-1","name":"dup.txt","mimeType":"text/plain","size":"{{payload.Length}}","modifiedTime":"2026-10-01T00:00:00.000Z","parents":["root"],"trashed":false,"md5Checksum":"{{md5}}","version":"1"}]}""", Encoding.UTF8, "application/json")
+                });
+            }
+            throw new InvalidOperationException($"Unexpected: {request.Method} {url}");
+        });
+
+        var api = new DriveApi(_ => Task.FromResult("token"), handler) { RetryDelay = TimeSpan.FromMilliseconds(1) };
+        var preExisting = new HashSet<string>(StringComparer.Ordinal) { "old-dup-1" };
+        var created = await api.UploadAsync(
+            "root",
+            "dup.txt",
+            payload.Length,
+            null,
+            s => s.WriteAsync(payload).AsTask(),
+            CancellationToken.None,
+            preExistingIds: preExisting);
+
+        Assert.Equal(2, postAttempts);
+        Assert.Equal("new-id-2", created.Id);
+    }
+
     private sealed class DelegateHandler(Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

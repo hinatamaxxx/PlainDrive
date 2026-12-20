@@ -12,6 +12,7 @@ namespace CryptDrive.Tests;
 /// Real-HWND tests for CryptDrive's standard WPF Fluent <see cref="FittedComboBox"/> +
 /// <see cref="CryptDriveWindow.GuardDropDown"/> (replacing the deleted 901-line Win11ComboBox).
 /// </summary>
+[Collection(LanguageCollection.Name)]
 public sealed class Win11ComboBoxTests
 {
     [Fact]

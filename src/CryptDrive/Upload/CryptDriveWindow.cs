@@ -358,10 +358,6 @@ public sealed partial class CryptDriveWindow : Window
             UpdateActivity();
     }
 
-    public void RequestExit() => ExitRequested?.Invoke();
-
-    public void CancelAll() { foreach (var job in _queue.Jobs) job.Cancel(); }
-
     /// <summary>Cancels every transfer and ends once they have stopped writing (and closed the vaults they opened).</summary>
     public Task CancelAllAsync() => _queue.CancelAllAsync();
 
@@ -420,9 +416,6 @@ public sealed partial class CryptDriveWindow : Window
     /// <summary>For the tests: the page shown now (after a click that goes to another page).</summary>
     internal Page CurrentPageForTesting => _page;
 
-    /// <summary>For the tests: the pages' menu on the left (each item's page in its Tag).</summary>
-    internal StackPanel NavigationForTesting => _navigation;
-
     internal StackPanel BuildPageForTesting(Page page, double width)
     {
         _page = page;
@@ -469,9 +462,6 @@ public sealed partial class CryptDriveWindow : Window
         else if (openPopup == Page.AddVault) Dispatcher.BeginInvoke(OpenAddVaultDialog, DispatcherPriority.Loaded);
         else if (openPopup == Page.CreateVault) Dispatcher.BeginInvoke(() => { NewCreateForm(); OpenCreateVaultDialog(); }, DispatcherPriority.Loaded);
     }
-
-    /// <summary>Opens a vault's settings (its small window, over "保管庫").</summary>
-    private void OpenVault(string vaultId) => Show(Page.Vaults, vaultId);
 
     /// <summary>
     /// The vault's card glides into sight once the page is laid out, and its settings open over it (in their own small
@@ -973,8 +963,6 @@ public sealed partial class CryptDriveWindow : Window
             case Page.About: BuildAbout(); break;
             default: BuildGeneral(_settings); break;
         }
-        // A vault just locked or unlocked: its padlock and state settle in (the card itself stays put).
-        SettleChangedState();
         if (scrollToAccount is not null) Dispatcher.BeginInvoke(() => ScrollToAccountGroup(scrollToAccount), DispatcherPriority.Loaded);
         else if (offset > 0) Dispatcher.BeginInvoke(() => _scroll.ScrollToVerticalOffset(offset), DispatcherPriority.Loaded);
     }
@@ -1096,9 +1084,6 @@ public sealed partial class CryptDriveWindow : Window
         _scrollToAccountKey = targetKey;
         ShowPage(Page.Vaults);
     }
-
-    /// <summary>The right-hand content ScrollViewer (exposed for scroll-to-account verification tests).</summary>
-    internal ScrollViewer ContentScrollViewer => _scroll;
 
     /// <summary>Scrolls the vaults page vertically to the account group <see cref="Border"/> tagged with <paramref name="accountKey"/>.</summary>
     internal bool ScrollToAccountGroup(string accountKey)
@@ -1649,67 +1634,6 @@ public sealed partial class CryptDriveWindow : Window
         return element;
     }
 
-    private bool _locking;
-
-    /// <summary>
-    /// "すべての保管庫をロックする" (at the top of "保管庫", for every account's vaults, and in the notification area's menu):
-    /// blocks if any unlocked vault has active transfers or open files in another app; otherwise locks all unlocked vaults
-    /// immediately in 1 click without a confirmation popup (keeping auto-unlock keys intact).
-    /// </summary>
-    public async Task<bool> ConfirmAndLockAllAsync(Window? owner)
-    {
-        if (_locking) return false;
-        _locking = true;
-        try
-        {
-            if (!StoreLicense.IsLicensed)
-            {
-                PromptLicenseUpgradeDialog(owner, demoReadOnly: true);
-                return false;
-            }
-            var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
-            if (unlocked.Count == 0) return false;
-            if (unlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false)) is { } busy)
-            {
-                Dialogs.Message(owner, Loc.T("転送中のため切断できません"),
-                    Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてから切断してください。", busy.Name));
-                return false;
-            }
-            if (await Task.Run(() => Windows.VaultFilesInUse.FindInAnyVault(unlocked)) is var (blockedVault, open))
-            {
-                Dialogs.Message(owner, Loc.T("ファイルが使用中のため切断できません"), Windows.VaultFilesInUse.LockBlockedMessage(open, blockedVault.Name));
-                return false;
-            }
-            var currentUnlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
-            if (currentUnlocked.FirstOrDefault(vault => IsVaultBusyWithTransfers(vault.Id, includePendingVirtualUsbSaves: false)) is { } busyNow)
-            {
-                Dialogs.Message(owner, Loc.T("転送中のため切断できません"),
-                    Loc.F("「{0}」でファイルの転送を実行中です。すべての転送が完了または中止されてから切断してください。", busyNow.Name));
-                return false;
-            }
-            AnimateLockChange(null, () => NativeUnlock.DisconnectAll(AppSettings.Load().Vaults));
-            return true;
-        }
-        finally
-        {
-            _locking = false;
-        }
-    }
-
-    /// <summary>Fire-and-forget entry point for UI buttons and tray menu items.</summary>
-    public void ConfirmAndLockAll(Window? owner) => _ = ConfirmAndLockAllAsync(owner);
-
-    /// <summary>Whether "すべての保管庫をロックする" is enabled: strictly when at least one vault is unlocked.</summary>
-    public static bool AnyToLock(IEnumerable<VaultProfile> vaults) => vaults.Any(NativeUnlock.IsUnlocked);
-
-    // ---------------------------------------------------------------- locking and unlocking, seen
-
-    /// <summary>How long the padlock and the state's line of a vault just locked or unlocked take to settle in (the card itself does not move).</summary>
-    internal static readonly TimeSpan SettleIn = TimeSpan.FromMilliseconds(120);
-
-    /// <summary>The vaults whose state just changed (null: every vault), and when, for <see cref="SettleChangedState"/>.</summary>
-    private (string? Vault, DateTime Started)? _stateChanged;
-
     /// <summary>The vaults' cards on the page (their Tag is the vault's id), of one vault or of all (<paramref name="vaultId"/> null).</summary>
     private IEnumerable<FrameworkElement> VaultCards(string? vaultId) =>
         LogicalDescendants(_content).OfType<Border>().Where(card => card.Tag is string id && (vaultId is null || id == vaultId));
@@ -1723,47 +1647,6 @@ public sealed partial class CryptDriveWindow : Window
         }
     }
 
-    /// <summary>
-    /// Locks (or otherwise changes) a vault (every vault, for <paramref name="vaultId"/> null): <paramref name="change"/>
-    /// runs and the page is built again at once. The card stays where it is, as large and as bright (it never sinks or
-    /// dims); only its padlock and state's line settle into the new state (<see cref="SettleChangedState"/>).
-    /// </summary>
-    internal void AnimateLockChange(string? vaultId, Action change)
-    {
-        change();
-        AnimateUnlocked(vaultId);
-    }
-
-    /// <summary>A vault was unlocked or locked (<paramref name="vaultId"/>; null: every vault): the page shows its new state.</summary>
-    internal void AnimateUnlocked(string? vaultId)
-    {
-        _stateChanged = SystemParameters.ClientAreaAnimation ? (vaultId, DateTime.UtcNow) : null;
-        Refresh();
-    }
-
-    /// <summary>
-    /// The padlock and the state's line of <see cref="_stateChanged"/>'s cards come in lightly (from faint to full, in
-    /// <see cref="SettleIn"/>), so the change is seen; the card around them stays as it is.
-    /// </summary>
-    private void SettleChangedState()
-    {
-        if (_stateChanged is not { } changed) return;
-        var elapsed = DateTime.UtcNow - changed.Started;
-        if (elapsed >= SettleIn || !SystemParameters.ClientAreaAnimation) { _stateChanged = null; return; }
-        var remaining = new Duration(SettleIn - elapsed);
-        var from = 0.35 + 0.65 * (elapsed / SettleIn);
-        var ease = new System.Windows.Media.Animation.CubicEase { EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut };
-        foreach (var card in VaultCards(changed.Vault))
-            foreach (var state in LogicalDescendants(card).OfType<FrameworkElement>().Where(element => element.Tag is LockMark))
-                state.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(from, 1, remaining) { EasingFunction = ease });
-    }
-
-    /// <summary>The Tag of a vault's state line (its padlock and words), which settles in when the vault is locked or unlocked.</summary>
-    internal sealed class LockMark;
-
-    /// <summary>Why "すべてのドライブを切断" is greyed out (no drive is currently connected).</summary>
-    public static string NothingToLock => Loc.T("現在、接続中のドライブはありません");
-
     private static StackPanel Row(params UIElement[] children)
     {
         var row = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 10, 0, 0) };
@@ -1776,12 +1659,6 @@ public sealed partial class CryptDriveWindow : Window
         var link = new Hyperlink(new Run(text));
         link.Click += (_, _) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
         return new TextBlock(link) { Margin = new Thickness(0, 8, 0, 0) };
-    }
-
-    private static void OpenFolder(string folder)
-    {
-        try { Process.Start(Windows.SystemPrograms.Explorer(folder)); }
-        catch (Exception error) { Console.Error.WriteLine($"Could not open a folder: {AppLog.Describe(error)}"); }
     }
 
     private static string Normalize(string folder)
@@ -2147,9 +2024,6 @@ public sealed partial class CryptDriveWindow : Window
     /// <see cref="ExplorerActivated"/>); null in the app.
     /// </summary>
     internal Action<Explorer.VaultExplorerWindow>? ShowExplorerForTesting { get; set; }
-
-    /// <summary>The host the open explorer windows share (null while none is open), for the tests.</summary>
-    internal Explorer.ExplorerHost? ExplorerHostForTesting => _explorerHost;
 
     /// <summary>The host the explorer windows share (made with the first of them, forgotten when the last one closes).</summary>
     private Explorer.ExplorerHost ExplorerHostForWindows() => _explorerHost ??= new Explorer.ExplorerHost

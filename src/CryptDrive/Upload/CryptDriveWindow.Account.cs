@@ -511,9 +511,6 @@ public sealed partial class CryptDriveWindow
         return frame;
     }
 
-    /// <summary>The words of the way to the in-app Google API setup guide.</summary>
-    internal static string GoogleApiGuideText => Loc.T("接続キー（JSON）の設定ガイドを開く");
-
     // ---------------------------------------------------------------- signing out of one account
 
     /// <summary>The Google accounts with an operation of the window under way (a vault being made or brought in): not signed out meanwhile.</summary>
@@ -526,8 +523,6 @@ public sealed partial class CryptDriveWindow
     private readonly HashSet<string> _removingAccounts = new(StringComparer.Ordinal);
 
     private static string AccountRemovalKey(GoogleAccountIdentity identity) => identity.CursorId;
-
-    private bool IsRemoving(GoogleAccountSession account) => _removingAccounts.Contains(AccountRemovalKey(account.Identity));
 
     /// <summary>
     /// The ordering of a sign-out (post-audit P0-2a), apart from its questions: no request goes out for the account any
@@ -584,17 +579,6 @@ public sealed partial class CryptDriveWindow
         if (_accountsInUse.Contains(session.Key)) return true;
         try { return accountVaults.Any(vault => IsVaultBusyWithTransfers(vault.Id)); }
         catch (InvalidOperationException) { return false; }
-    }
-
-    /// <summary>
-    /// Asynchronous sign-out safety check: combines O(1) in-memory <see cref="AccountBusy"/> with an off-UI-thread
-    /// <see cref="Windows.VaultFilesInUse.FindInAnyVault"/> scan so large sync folders never stall the UI thread.
-    /// </summary>
-    internal async Task<bool> IsAccountBusyAsync(GoogleAccountSession session, IReadOnlyList<VaultProfile> accountVaults)
-    {
-        if (AccountBusy(session, accountVaults)) return true;
-        if (await Task.Run(() => Windows.VaultFilesInUse.FindInAnyVault(accountVaults)) is not null) return true;
-        return AccountBusy(session, accountVaults);
     }
 
     private async Task<(string Title, string Message)?> AccountSignOutBlockAsync(GoogleAccountSession session, IReadOnlyList<VaultProfile> own)

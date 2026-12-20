@@ -49,6 +49,36 @@ public sealed class ConflictCopyLoopTests : IDisposable
 
     private static string Sha256Of(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes));
 
+    // ================================================================= a link is never sent (S3-6)
+
+    /// <summary>S3-6: what a link in the folder leads to is never read nor sent, whether it was a link from the start or put at the path once it was looked at (a handle's own tag decides).</summary>
+    [Theory]
+    [InlineData(false, 0)] [InlineData(false, 1)] [InlineData(true, 0)] [InlineData(true, 1)]
+    public async Task A_link_in_the_folder_is_never_read_nor_sent(bool changedInTheVault, int looksBeforeTheSwap)
+    {
+        const uint symlink = 0xA000000Cu, archive = 0x20u, reparse = 0x400u;
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "link")).FullName;
+        var vault = new MemoryVault();
+        if (changedInTheVault) vault.Add("secret.txt", "the vault's own"u8.ToArray());
+        var activity = new ActivityLog();
+        using var provider = new CloudFilesProvider(folder, vault)
+        {
+            VaultId = "vault-link", BaselineFile = Path.Combine(_root, "link.baseline"), Placeholders = new ScriptedPlaceholders(() => true), Activity = activity
+        };
+        var path = Path.Combine(folder, "secret.txt");
+        File.WriteAllText(path, "what the link leads to, outside the folder");
+        var looks = 0;
+        var before = FileHandles.AttributeTagExForTesting.Value;
+        FileHandles.AttributeTagExForTesting.Value = _ => Interlocked.Increment(ref looks) > looksBeforeTheSwap ? (true, 0, archive | reparse, symlink) : (true, 0, archive, 0u);
+        try { await provider.UploadWhenReadyAsync(path); }
+        finally { FileHandles.AttributeTagExForTesting.Value = before; }
+        Assert.Empty(vault.Puts);
+        if (looksBeforeTheSwap > 0) return; // (put there while it was sent: refused, and left alone from the next look on)
+        Assert.Empty(activity.Snapshot());
+        Assert.False(provider.IsTransferring);
+        if (changedInTheVault) Assert.Equal("the vault's own", vault.Text("secret.txt"));
+    }
+
     // ================================================================= the copy is sent once (stand-ins: always run)
 
     /// <summary>

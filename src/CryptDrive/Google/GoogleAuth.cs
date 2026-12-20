@@ -362,9 +362,6 @@ public sealed class GoogleAuth
         return (email, refresh, client);
     }
 
-    /// <summary>For the tests: writes the sign-in held to the token file, as a sign-in does.</summary>
-    internal void SaveForTesting() => Save();
-
     private void Save()
     {
         string json;

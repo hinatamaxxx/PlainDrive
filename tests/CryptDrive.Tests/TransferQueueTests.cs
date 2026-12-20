@@ -165,6 +165,38 @@ public sealed class TransferQueueTests : IDisposable
         Assert.Equal("hello", await reader.ReadToEndAsync());
     }
 
+    [Fact]
+    public async Task PausingStream_delegates_seek_and_position_while_preserving_pause_and_cancel()
+    {
+        var job = RunningJob();
+        var data = Enumerable.Range(0, 64).Select(i => (byte)i).ToArray();
+        await using var seekable = new TransferQueue.PausingStream(new MemoryStream(data), job, job.Token);
+        Assert.True(seekable.CanSeek);
+        Assert.Equal(10, seekable.Seek(10, SeekOrigin.Begin));
+        Assert.Equal(10, seekable.Position);
+        seekable.Position = 16;
+        Assert.Equal(16, seekable.Position);
+
+        // Pause still blocks reads after seeking.
+        job.Pause();
+        var buffer = new byte[8];
+        var pending = seekable.ReadAsync(buffer).AsTask();
+        await Task.Delay(120);
+        Assert.False(pending.IsCompleted);
+        job.Resume();
+        Assert.Equal(8, await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(data[16..24], buffer);
+
+        // Non-seekable inner stream stays CanSeek == false.
+        await using var nonSeekable = new TransferQueue.PausingStream(new NonSeekableMemoryStream(data), job, job.Token);
+        Assert.False(nonSeekable.CanSeek);
+    }
+
+    private sealed class NonSeekableMemoryStream(byte[] data) : MemoryStream(data)
+    {
+        public override bool CanSeek => false;
+    }
+
     /// <summary>
     /// A move or copy inside a vault (CryptDrive's explorer's paste) is a job of its own: one item after the other, the
     /// item being moved and the items done shown as it goes, paused between two items, never waiting behind an upload,
@@ -483,6 +515,46 @@ public sealed class TransferQueueTests : IDisposable
             Assert.Empty(fs.ParentKeyMismatches);
         }
         finally { dispatcher!.InvokeShutdown(); }
+    }
+
+    /// <summary>S2-7: Windows ends the session while "Replace or skip files" is open: the upload stops at once, though the window's thread is the one that waits for it (never the whole timeout).</summary>
+    [Fact]
+    public async Task The_session_ending_stops_an_upload_that_waits_for_the_conflict_dialog_at_once()
+    {
+        var ready = new TaskCompletionSource<System.Windows.Threading.Dispatcher>();
+        var thread = new Thread(() => { ready.SetResult(System.Windows.Threading.Dispatcher.CurrentDispatcher); System.Windows.Threading.Dispatcher.Run(); }) { IsBackground = true };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        var dispatcher = await ready.Task;
+        try
+        {
+            var file = Path.Combine(_root, "same.txt");
+            Directory.CreateDirectory(_root);
+            await File.WriteAllTextAsync(file, "incoming");
+            var fs = new TrackingNestedFolderFs(existingListings: new Dictionary<string, IReadOnlyList<CryptDrive.Explorer.VaultFsItem>> { [""] = [new("same.txt", "same.txt", false, 1, DateTime.UtcNow)] });
+            var queue = new TransferQueue(dispatcher);
+            var opened = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var dialog = dispatcher.Invoke(() => new System.Windows.Threading.DispatcherFrame());
+            var job = dispatcher.Invoke(() => queue.Upload(fs, [new CryptDrive.Explorer.LocalTransferSource(file, requireReceipt: false)], "", ExistingFilePolicy.Skip, conflictingNames: null, deleteSources: false,
+                resolveConflicts: (_, ct) => dispatcher.InvokeAsync(() =>
+                {
+                    opened.TrySetResult();
+                    System.Windows.Threading.Dispatcher.PushFrame(dialog);
+                    return (ExistingFilePolicy?)null;
+                }, System.Windows.Threading.DispatcherPriority.Normal, ct).Task));
+            await opened.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            var stopped = await dispatcher.InvokeAsync(() =>
+            {
+                queue.StopAllForSessionEnding(TimeSpan.FromSeconds(3));
+                return job.WorkStopped.IsCompleted;
+            });
+            Assert.True(stopped, "the upload still waited for the dialog when the session's time was up");
+            dialog.Continue = false;
+            await job.Finished.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(TransferState.Canceled, job.State);
+            Assert.Equal(0, fs.FilesWritten);
+        }
+        finally { dispatcher.InvokeShutdown(); }
     }
 
     private sealed class TrackingNestedFolderFs(

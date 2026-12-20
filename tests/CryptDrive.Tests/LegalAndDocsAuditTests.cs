@@ -10,7 +10,7 @@ namespace CryptDrive.Tests;
 /// - CIPA / analytics &amp; session-replay ban
 /// - XSS &amp; reverse-tabnabbing checks (noopener noreferrer, no location.search/hash into innerHTML)
 /// - Secret &amp; developer local path leak audit across src/, docs/, LICENSE.txt, THIRD-PARTY-NOTICES.txt, README.md, *.ps1
-/// - Japanese Law 3-Point (Consumer Contract Act Art. 8 cap, Act Against Unjustifiable Premiums 16 MB caveat)
+/// - Japanese Law 3-Point (Consumer Contract Act Art. 8 cap, Act Against Unjustifiable Premiums 16 MiB caveat)
 /// - Zero stale CryptDrive / Cryptomator branding or broken relative links across docs
 /// </summary>
 public sealed class LegalAndDocsAuditTests
@@ -261,9 +261,9 @@ public sealed class LegalAndDocsAuditTests
         Assert.DoesNotContain("AES-SIV", notices);
         Assert.DoesNotContain("RecoveryKey", notices);
 
-        // Act Against Unjustifiable Premiums: 16 MB caveat alongside 0-byte local SSD Virtual USB Drive claim
+        // Act Against Unjustifiable Premiums: 16 MiB caveat alongside 0-byte local SSD Virtual USB Drive claim
         Assert.Contains("0 バイト", indexHtml);
-        Assert.Contains("16 MB", indexHtml);
+        Assert.Contains("16 MiB", indexHtml);
         Assert.Contains("部分上書き", indexHtml);
 
         // Contact page: zero iframe, explicit external Google LLC notice & new-tab button
@@ -508,40 +508,37 @@ public sealed class LegalAndDocsAuditTests
     {
         var indexHtml = File.ReadAllText(Path.Combine(RepoRoot, "docs", "index.html"));
 
-        // Split-screen & mobile <=960px hides decorative .hero-showcase and secondary .nav-sec links
+        // Split-screen & mobile <=960px hides decorative .vault-art while preserving full-width .hero-stage
         Assert.Matches(
-            new Regex(@"@media\s*\(\s*max-width\s*:\s*960px\s*\)\s*\{[^@]*\.hero-showcase\s*\{\s*display\s*:\s*none", RegexOptions.Singleline),
+            new Regex(@"@media\s*\(\s*max-width\s*:\s*960px\s*\)\s*\{[^@]*\.vault-art\s*\{\s*display\s*:\s*none", RegexOptions.Singleline),
             indexHtml);
-        Assert.Matches(
-            new Regex(@"@media\s*\(\s*max-width\s*:\s*960px\s*\)\s*\{[^@]*\.site-nav\s+\.nav-sec\s*\{\s*display\s*:\s*none", RegexOptions.Singleline),
-            indexHtml);
-        Assert.Contains("<figure class=\"hero-showcase\"", indexHtml);
-        Assert.Contains("class=\"nav-sec\"", indexHtml);
+        Assert.Contains("<figure class=\"hero-stage\"", indexHtml);
+        Assert.Contains("class=\"vault-art\"", indexHtml);
 
-        // Short-height 16:9 / 150% DPI viewport rule (<=700px height) compacts Hero & CTA buttons
+        // Short-height 16:9 / 150% DPI viewport rule (<=700px height) compacts Hero copy & Store CTA badge
         Assert.Matches(
-            new Regex(@"@media\s*\(\s*max-height\s*:\s*700px\s*\)\s*\{[^@]*\.hero\s*\{", RegexOptions.Singleline),
+            new Regex(@"@media\s*\(\s*max-height\s*:\s*700px\s*\)\s*\{[^@]*\.store-badge-link\s*>\s*span\s*\{", RegexOptions.Singleline),
             indexHtml);
         Assert.Matches(
-            new Regex(@"@media\s*\(\s*max-height\s*:\s*700px\s*\)\s*\{[^@]*\.hero\s+\.hero-actions\s+\.btn\s*\{", RegexOptions.Singleline),
+            new Regex(@"@media\s*\(\s*min-width\s*:\s*961px\s*\)\s*and\s*\(\s*max-height\s*:\s*700px\s*\)\s*\{[^@]*\.hero-copy\s*\{", RegexOptions.Singleline),
             indexHtml);
 
         // Japanese orphan-phrase protection (.nw) with WCAG 1.4.10 <=440px reflow reset
-        Assert.Matches(new Regex(@"\.nw\s*\{\s*white-space\s*:\s*nowrap\s*\}"), indexHtml);
+        Assert.Matches(new Regex(@"\.nw\s*\{\s*white-space\s*:\s*nowrap\s*;?\s*\}"), indexHtml);
         Assert.Matches(
-            new Regex(@"@media\s*\(\s*max-width\s*:\s*440px\s*\)\s*\{\s*\.nw\s*\{\s*white-space\s*:\s*normal\s*\}\s*\}"),
+            new Regex(@"@media\s*\(\s*max-width\s*:\s*440px\s*\)\s*\{\s*\.nw\s*\{\s*white-space\s*:\s*normal\s*;?\s*\}\s*\}"),
             indexHtml);
         Assert.Contains("<span class=\"nw\">", indexHtml);
 
         // WCAG 1.4.4 fluid heading clamp() combining rem + vw, plus targeted text-wrap balance/pretty
         Assert.Matches(
-            new Regex(@"\.section-title\s*\{[^}]*font-size\s*:\s*clamp\([^)]*rem[^)]*\+[^)]*vw[^)]*\)[^}]*text-wrap\s*:\s*balance"),
+            new Regex(@"\.section-head\s+h2\s*\{[^}]*font-size\s*:\s*clamp\([^)]*rem[^)]*\+[^)]*vw[^)]*\)[^}]*text-wrap\s*:\s*balance", RegexOptions.Singleline),
             indexHtml);
         Assert.Matches(
-            new Regex(@"\.hero\s+h1\s*\{[^}]*font-size\s*:\s*clamp\([^)]*rem[^)]*\+[^)]*vw[^)]*\)[^}]*text-wrap\s*:\s*balance"),
+            new Regex(@"\.hero\s+h1\s*\{[^}]*font-size\s*:\s*clamp\([^)]*rem[^)]*\+[^)]*vw[^)]*\)[^}]*text-wrap\s*:\s*balance", RegexOptions.Singleline),
             indexHtml);
         Assert.Matches(
-            new Regex(@"p\s*,\s*\.card\s+ul\s+li\s*\{\s*text-wrap\s*:\s*pretty\s*\}"),
+            new Regex(@"\.hero-lead\s*\{[^}]*text-wrap\s*:\s*pretty", RegexOptions.Singleline),
             indexHtml);
     }
 
@@ -590,6 +587,44 @@ public sealed class LegalAndDocsAuditTests
         {
             if (Path.GetFileName(ico).Contains(retiredCodename, StringComparison.OrdinalIgnoreCase))
                 violations.Add($"{Rel(ico)}: stale codename icon file");
+        }
+
+        Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));
+    }
+
+    // ---------------------------------------------------------------- 9. Zero False In-Memory / Zero-Disk Demo Claims
+
+    [Fact]
+    public void Zero_false_in_memory_or_zero_disk_write_claims_on_demo_drive()
+    {
+        var targets = new List<string>
+        {
+            Path.Combine(RepoRoot, "README.md"),
+            Path.Combine(RepoRoot, "src", "CryptDrive", "Vault", "InMemoryDemoDriveBackend.cs")
+        };
+        var docsDir = Path.Combine(RepoRoot, "docs");
+        foreach (var ext in new[] { "*.html", "*.md", "*.txt", "*.json" })
+            targets.AddRange(Directory.EnumerateFiles(docsDir, ext, SearchOption.AllDirectories));
+
+        var forbiddenDemoClaims = new[]
+        {
+            "オンメモリ",
+            "メモリ（RAM）上で完結",
+            "メモリ（RAM）上だけ",
+            "SSD 書き込みを一切",
+            "in-memory demo",
+            "in-memory Demo"
+        };
+
+        var violations = new List<string>();
+        foreach (var path in targets.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            var text = File.ReadAllText(path);
+            foreach (var claim in forbiddenDemoClaims)
+            {
+                if (text.Contains(claim, StringComparison.Ordinal))
+                    violations.Add($"{Rel(path)}: contains inaccurate demo storage claim '{claim}' (opening demo files extracts to %TEMP%\\PlainDrive-open)");
+            }
         }
 
         Assert.True(violations.Count == 0, string.Join(Environment.NewLine, violations));

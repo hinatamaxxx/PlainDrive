@@ -265,13 +265,6 @@ public static class StoreLicense
         return true;
     }
 
-    /// <summary>
-    /// License state after a Store read error: preserves an already-verified Store answer, otherwise stays fail-closed
-    /// (<c>IsLicensed == false</c>) so network/Store errors never grant unpaid bypass.
-    /// </summary>
-    internal static LicenseState AfterFailedRead(LicenseState current) =>
-        current.Source == LicenseSource.Store ? current : LicenseState.Unlicensed;
-
     /// <summary>Checks whether a Store add-on license entry represents an active full-license add-on.</summary>
     internal static bool MatchesAddOn(bool isActive, string? inAppOfferToken, string? skuStoreId, string expectedProductId, string expectedStoreId)
     {

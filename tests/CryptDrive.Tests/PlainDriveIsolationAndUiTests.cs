@@ -100,7 +100,6 @@ public sealed class PlainDriveIsolationAndUiTests : IDisposable
         // Paths, folders, credentials
         AssertIsolated("VaultCatalog.DefaultSyncParent", VaultCatalog.DefaultSyncParent, "PlainDrive");
         AssertIsolated("OpenedFiles.Folder", OpenedFiles.Folder, "PlainDrive-open");
-        AssertIsolated("WindowsCredentials.TargetPrefix", WindowsCredentials.TargetPrefix, "PlainDrive/");
         AssertIsolated("AppLog.Folder", AppLog.Folder, "PlainDrive");
 
         // Mutexes & kernel prefixes

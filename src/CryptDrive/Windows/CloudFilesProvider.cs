@@ -24,8 +24,8 @@ public sealed class CloudFilesProvider : IDisposable
     // ---------------------------------------------------------------- Consolidated state dictionaries
 
     // Per-file state (keyed by full local path, OrdinalIgnoreCase)
-    private readonly ConcurrentDictionary<string, byte> _providerWrites = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, CF_PIN_STATE> _pinStates = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Every yes/no fact about one path, in one word per path (<see cref="PathMark"/>).</summary>
+    private readonly PathMarks _marks = new();
     private readonly ConcurrentDictionary<string, byte> _remoteDeletes = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Renames the provider makes itself (following remote case changes): Windows asks about them, vault is left untouched.</summary>
     private readonly ConcurrentDictionary<string, byte> _remoteRenames = new(StringComparer.OrdinalIgnoreCase);
@@ -33,22 +33,73 @@ public sealed class CloudFilesProvider : IDisposable
     private readonly ConcurrentDictionary<string, RenameTicket> _renamedInSync = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Files a save renamed another over (R-3), keyed by full path with TickCount64 expiry (no un-cancellable Task.Delay).</summary>
     private readonly ConcurrentDictionary<string, long> _replacedByRenameTicks = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Folders renamed with vault agreement, to mark IN_SYNC once Windows completes the local rename.</summary>
-    private readonly ConcurrentDictionary<string, byte> _renamedFolders = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Files the three-way rule could not settle now (照合待ち): looked at again on next folder refresh.</summary>
-    private readonly ConcurrentDictionary<string, byte> _pending = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Files changed again while being sent: looked at once more when the send finishes.</summary>
-    private readonly ConcurrentDictionary<string, byte> _changedWhileSending = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Files changed here whose vault copy also changed elsewhere.</summary>
-    private readonly ConcurrentDictionary<string, byte> _changedElsewhere = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Files whose sending/marking failed or was deferred, retried on next scan.</summary>
-    private readonly ConcurrentDictionary<string, byte> _retryUploads = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>Files deleted locally while being sent: the version just sent is deleted from the vault once send completes (R-2).</summary>
-    private readonly ConcurrentDictionary<string, byte> _deletedWhileSending = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The hydration queue's members (its Count is polled by the window, and may be a whole pinned tree: not among <see cref="_marks"/>).</summary>
     private readonly ConcurrentDictionary<string, byte> _hydrating = new(StringComparer.OrdinalIgnoreCase);
-    private readonly ConcurrentDictionary<string, byte> _keptQueued = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Cached remote plain SHA-256 values (from background comparison or Pending remote comparisons) to prevent repeated downloads.</summary>
     private readonly ConcurrentDictionary<string, VaultHash> _vaultHashes = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// What is known of one path. A new fact goes into <see cref="MovesWithFile"/> or <see cref="EndsWithFile"/> when it is
+    /// about the file, and into neither when it belongs to the work that set it (which takes it off itself).
+    /// </summary>
+    [Flags]
+    private enum PathMark
+    {
+        None = 0,
+        /// <summary>The three-way rule could not settle it now (照合待ち): looked at again on next folder refresh.</summary>
+        Pending = 1,
+        /// <summary>Its sending/marking failed or was deferred: tried again with the next scan.</summary>
+        Retry = 2,
+        /// <summary>Changed here, and its vault copy also changed elsewhere.</summary>
+        ChangedElsewhere = 4,
+        /// <summary>Changed again while being sent: looked at once more when the send finishes.</summary>
+        ChangedWhileSending = 8,
+        /// <summary>"Free up space" was seen on it already (its data is let go once).</summary>
+        Unpinned = 16,
+        /// <summary>Deleted locally while being sent: the version just sent is deleted from the vault once the send completes (R-2).</summary>
+        DeletedWhileSending = 32,
+        /// <summary>A folder renamed with vault agreement, to mark IN_SYNC once Windows completes the local rename.</summary>
+        RenamedFolder = 64,
+        /// <summary>Being sent now, by the one <see cref="UploadWhenReadyCoreAsync"/> that put this mark on.</summary>
+        Sending = 128,
+        /// <summary>Waiting for, or in, the background comparison (<see cref="KeptCheckWorkerAsync"/>).</summary>
+        KeptCheck = 256,
+
+        MovesWithFile = Pending | Retry | ChangedElsewhere | ChangedWhileSending | Unpinned,
+        EndsWithFile = MovesWithFile | DeletedWhileSending | RenamedFolder
+    }
+
+    /// <summary>One <see cref="PathMark"/> word per path. Each change is one compare-and-swap, so marks set by other threads meanwhile are never lost.</summary>
+    private sealed class PathMarks
+    {
+        private readonly ConcurrentDictionary<string, PathMark> _words = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>Changes the path's word in one step; returns what it was.</summary>
+        public PathMark Update(string path, Func<PathMark, PathMark> change)
+        {
+            while (true)
+            {
+                var known = _words.TryGetValue(path, out var before);
+                var after = change(before);
+                if (after == before
+                    || (!known ? _words.TryAdd(path, after)
+                        : after == PathMark.None ? _words.TryRemove(new KeyValuePair<string, PathMark>(path, before))
+                        : _words.TryUpdate(path, after, before)))
+                    return before;
+            }
+        }
+
+        public void Set(string path, PathMark marks) => Update(path, word => word | marks);
+
+        /// <summary>Takes the marks off; those that were on.</summary>
+        public PathMark Take(string path, PathMark marks) => Update(path, word => word & ~marks) & marks;
+
+        public bool Has(string path, PathMark marks) => _words.TryGetValue(path, out var word) && (word & marks) != 0;
+
+        public bool Any(PathMark marks) => _words.Any(pair => (pair.Value & marks) != 0);
+
+        public List<string> With(PathMark marks) => _words.Where(pair => (pair.Value & marks) != 0).Select(pair => pair.Key).ToList();
+    }
 
     // Per-directory / per-relative-path / operational tracking dictionaries
     private readonly ConcurrentDictionary<string, byte> _knownDirectories = new(StringComparer.OrdinalIgnoreCase);
@@ -80,10 +131,9 @@ public sealed class CloudFilesProvider : IDisposable
     /// Unified DPAPI-sealed sync state for this folder (common ancestors + pending conflict copies),
     /// kept sealed across restarts (<see cref="SyncState"/>) with 500ms debounced persistence.
     /// </summary>
-    internal SyncState SyncState => LazyInitializer.EnsureInitialized(ref _syncState, ref _syncStateMade, ref _syncStateGate,
-        () => new SyncState(BaselineFile ?? SyncState.FileFor(_root, VaultId), VaultId, SyncStateFlushDelay))!;
+    internal SyncState SyncState => LazyInitializer.EnsureInitialized(ref _syncState, ref _syncStateGate,
+        () => new SyncState(BaselineFile ?? SyncState.FileFor(_root, VaultId), VaultId, SyncStateFlushDelay));
     private SyncState? _syncState;
-    private bool _syncStateMade;
     private object? _syncStateGate;
 
     /// <summary>Debounce delay for routine <see cref="SyncState"/> saves (500 ms in production; tests may override).</summary>
@@ -101,16 +151,40 @@ public sealed class CloudFilesProvider : IDisposable
     /// elsewhere, waiting, or tried again with the next minute's scan (for the tests).
     /// </summary>
     internal bool IsDirty(string localPath) =>
-        _changedWhileSending.ContainsKey(localPath) || _changedElsewhere.ContainsKey(localPath) || _pending.ContainsKey(localPath) || _retryUploads.ContainsKey(localPath);
+        _marks.Has(localPath, PathMark.ChangedWhileSending | PathMark.ChangedElsewhere | PathMark.Pending | PathMark.Retry);
 
     /// <summary>Where <see cref="SyncState"/> is kept (the tests' own file; else under %LOCALAPPDATA%).</summary>
     public string? BaselineFile { get; init; }
 
-    private int _rescanChanges;
+    /// <summary>Work owed once, in one word changed atomically (each bit on its own).</summary>
+    [Flags]
+    private enum Owed
+    {
+        /// <summary>The folders kept here were not walked yet (<see cref="StartupWalk"/>).</summary>
+        StartupWalk = 1,
+        /// <summary>Changes made while the bridge was not connected were not sent yet (the first whole scan sends them).</summary>
+        OfflineChanges = 2,
+        /// <summary>Changes the watcher lost, or a folder that could not be read: the next scan looks for them.</summary>
+        Rescan = 4,
+        /// <summary>Stale offline pins of a newly registered root.</summary>
+        ClearPins = 8,
+        /// <summary>Every shown folder is looked at (registered again after its vault was locked: the folders kept hold only part of their names).</summary>
+        FullLook = 16,
+        /// <summary>The lock's note of the files kept in sync is still there (pruned after each pinned scan).</summary>
+        KeptNote = 32
+    }
+    private int _owed = (int)(Owed.StartupWalk | Owed.OfflineChanges);
+    private bool Owes(Owed work) => (Volatile.Read(ref _owed) & (int)work) != 0;
+    private bool TakeOwed(Owed work) => (Interlocked.And(ref _owed, ~(int)work) & (int)work) != 0;
+    private void Owe(Owed work, bool owed = true)
+    {
+        if (owed) Interlocked.Or(ref _owed, (int)work);
+        else Interlocked.And(ref _owed, ~(int)work);
+    }
+
     private int _disposed;
     private readonly object _stopBridgeLock = new();
     private Task? _stopBridgeTask;
-    private int _startupWalkDone;
     private CF_CONNECTION_KEY _connectionKey;
     private bool _connected;
     private CF_CALLBACK_REGISTRATION[]? _callbacks;
@@ -119,13 +193,6 @@ public sealed class CloudFilesProvider : IDisposable
     private Task? _refreshTask;
     private readonly Channel<string> _hydrationQueue = Channel.CreateUnbounded<string>();
     private readonly SemaphoreSlim _pinScanSignal = new(0);
-    /// <summary>Set after the first scan has sent changes made while the bridge was not connected.</summary>
-    private bool _offlineChangesSent;
-    private bool _clearStalePins;
-    /// <summary>Registered again after its vault was locked: the folders kept hold only part of their names.</summary>
-    private bool _shownAgainAfterLock;
-    /// <summary>Whether the lock's note of the files kept in sync is still there (pruned after each pinned scan).</summary>
-    private bool _keptNoteLeft;
     private Task[] _backgroundTasks = [];
     private const int HydrationWorkers = 2;
     private const int PlaceholderBatchSize = 64;
@@ -167,11 +234,13 @@ public sealed class CloudFilesProvider : IDisposable
     }
 
     /// <summary>Keeps <paramref name="work"/> among <see cref="_inFlight"/> until it ends.</summary>
-    private Task Track(Task work)
+    private Task Track(Task work) => TrackIn(_inFlight, work);
+
+    private static Task TrackIn(ConcurrentDictionary<Task, byte> running, Task work)
     {
         if (work.IsCompleted) return work;
-        _inFlight.TryAdd(work, 0);
-        _ = work.ContinueWith(done => _inFlight.TryRemove(done, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+        running.TryAdd(work, 0);
+        _ = work.ContinueWith(done => running.TryRemove(done, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return work;
     }
 
@@ -204,21 +273,13 @@ public sealed class CloudFilesProvider : IDisposable
     private void ClearFileState(string relativePath)
     {
         var fullPath = relativePath.Length == 0 ? _root : Path.Combine(_root, relativePath.Replace('/', Path.DirectorySeparatorChar));
-        var fullPrefix = fullPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var relPrefix = relativePath.Length == 0 ? "" : relativePath + "/";
-
-        RemovePrefix(_pending, fullPath, fullPrefix);
-        RemovePrefix(_retryUploads, fullPath, fullPrefix);
-        RemovePrefix(_changedElsewhere, fullPath, fullPrefix);
-        RemovePrefix(_changedWhileSending, fullPath, fullPrefix);
-        RemovePrefix(_pinStates, fullPath, fullPrefix);
-        RemovePrefix(_vaultHashes, fullPath, fullPrefix);
-        RemovePrefix(_renamedInSync, fullPath, fullPrefix);
-        RemovePrefix(_renamedFolders, fullPath, fullPrefix);
-        RemovePrefix(_deletedWhileSending, fullPath, fullPrefix);
-        RemovePrefix(_replacedByRenameTicks, fullPath, fullPrefix);
-        RemovePrefix(_fetchContiguousEnd, relativePath, relPrefix);
-        if (_keptAtLock is { } kept) RemovePrefix(kept, relativePath, relPrefix);
+        foreach (var path in _marks.With(PathMark.EndsWithFile))
+            if (IsAtOrBelow(path, fullPath, Path.DirectorySeparatorChar)) _marks.Take(path, PathMark.EndsWithFile);
+        RemoveBelow(_vaultHashes, fullPath, Path.DirectorySeparatorChar);
+        RemoveBelow(_renamedInSync, fullPath, Path.DirectorySeparatorChar);
+        RemoveBelow(_replacedByRenameTicks, fullPath, Path.DirectorySeparatorChar);
+        RemoveBelow(_fetchContiguousEnd, relativePath, '/');
+        if (_keptAtLock is { } kept) RemoveBelow(kept, relativePath, '/');
     }
 
     /// <summary>
@@ -230,57 +291,50 @@ public sealed class CloudFilesProvider : IDisposable
     private void MoveFileState(string oldPath, string newPath)
     {
         if (string.Equals(oldPath, newPath, StringComparison.Ordinal)) return;
-        MovePrefix(_retryUploads, oldPath, newPath);
-        MovePrefix(_changedElsewhere, oldPath, newPath);
-        MovePrefix(_changedWhileSending, oldPath, newPath);
-        MovePrefix(_pending, oldPath, newPath);
-        MovePrefix(_pinStates, oldPath, newPath);
-        MovePrefix(_vaultHashes, oldPath, newPath);
-        if (IsUnderRoot(oldPath) && IsUnderRoot(newPath))
+        // (a file replaced there had its space freed, not this one)
+        if (!string.Equals(oldPath, newPath, StringComparison.OrdinalIgnoreCase)) _marks.Take(newPath, PathMark.Unpinned);
+        foreach (var path in _marks.With(PathMark.MovesWithFile))
+            if (IsAtOrBelow(path, oldPath, Path.DirectorySeparatorChar))
+                _marks.Set(newPath + path[oldPath.Length..], _marks.Take(path, PathMark.MovesWithFile));
+        MoveBelow(_vaultHashes, oldPath, newPath, Path.DirectorySeparatorChar);
+        if (!IsUnderRoot(oldPath)) return;
+        var oldRel = RelativePath(oldPath);
+        if (IsUnderRoot(newPath))
         {
-            var oldRel = RelativePath(oldPath);
             var newRel = RelativePath(newPath);
             SyncState.Move(oldRel, newRel);
-            if (_keptAtLock is { } kept) MoveRelativePrefix(kept, oldRel, newRel);
+            if (_keptAtLock is { } kept) MoveBelow(kept, oldRel, newRel, '/');
         }
-        else if (IsUnderRoot(oldPath))
+        else
         {
-            var oldRel = RelativePath(oldPath);
             SyncState.RemoveCopy(oldRel);
             _keptAtLock?.TryRemove(oldRel, out _);
         }
     }
 
-    private static void RemovePrefix<T>(ConcurrentDictionary<string, T> map, string exact, string prefix)
+    /// <summary>The file stands for the vault's version again: nothing of an earlier look at it is kept.</summary>
+    private void ForgetEarlierLook(string fullPath, string relativePath)
     {
-        map.TryRemove(exact, out _);
-        if (prefix.Length == 0) return;
+        _marks.Take(fullPath, PathMark.Pending);
+        _vaultHashes.TryRemove(fullPath, out _);
+        _keptAtLock?.TryRemove(relativePath, out _);
+    }
+
+    /// <summary>Whether <paramref name="key"/> is <paramref name="path"/> or lies below it (below nothing, when it is empty).</summary>
+    private static bool IsAtOrBelow(string key, string path, char separator) =>
+        key.StartsWith(path, StringComparison.OrdinalIgnoreCase)
+        && (key.Length == path.Length || (path.Length > 0 && key[path.Length] == separator));
+
+    private static void RemoveBelow<T>(ConcurrentDictionary<string, T> map, string path, char separator)
+    {
         foreach (var key in map.Keys)
-            if (key.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) map.TryRemove(key, out _);
+            if (IsAtOrBelow(key, path, separator)) map.TryRemove(key, out _);
     }
 
-    private static void MovePrefix<T>(ConcurrentDictionary<string, T> map, string oldPath, string newPath)
+    private static void MoveBelow<T>(ConcurrentDictionary<string, T> map, string oldPath, string newPath, char separator)
     {
-        if (map.TryRemove(oldPath, out var value)) map[newPath] = value;
-        var oldPrefix = oldPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        var newPrefix = newPath.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        foreach (var key in map.Keys.ToArray())
-        {
-            if (key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase) && map.TryRemove(key, out var child))
-                map[newPrefix + key[oldPrefix.Length..]] = child;
-        }
-    }
-
-    private static void MoveRelativePrefix<T>(ConcurrentDictionary<string, T> map, string oldRel, string newRel)
-    {
-        if (map.TryRemove(oldRel, out var value)) map[newRel] = value;
-        var oldPrefix = oldRel + "/";
-        var newPrefix = newRel + "/";
-        foreach (var key in map.Keys.ToArray())
-        {
-            if (key.StartsWith(oldPrefix, StringComparison.OrdinalIgnoreCase) && map.TryRemove(key, out var child))
-                map[newPrefix + key[oldPrefix.Length..]] = child;
-        }
+        foreach (var key in map.Keys)
+            if (IsAtOrBelow(key, oldPath, separator) && map.TryRemove(key, out var value)) map[newPath + key[oldPath.Length..]] = value;
     }
 
     /// <summary>
@@ -329,8 +383,8 @@ public sealed class CloudFilesProvider : IDisposable
         // or a connection that failed left no mark for the start tried 10 seconds later, which then took the kept folders'
         // pins for stale ones and cleared them, Fable L-2)
         var hiddenWhileLocked = LockedExplorerFolder.HasHiddenMark(_root);
-        _keptNoteLeft = LockedExplorerFolder.HasKeptNote(_root);
-        _clearStalePins = !hiddenWhileLocked && !ShellSyncRootRegistration.IsRegistered(_root);
+        Owe(Owed.KeptNote, LockedExplorerFolder.HasKeptNote(_root));
+        Owe(Owed.ClearPins, !hiddenWhileLocked && !ShellSyncRootRegistration.IsRegistered(_root));
         RegisterSyncRoot();
 
         _callbacks =
@@ -349,7 +403,7 @@ public sealed class CloudFilesProvider : IDisposable
             CF_CONNECT_FLAGS.CF_CONNECT_FLAG_REQUIRE_FULL_FILE_PATH | CF_CONNECT_FLAGS.CF_CONNECT_FLAG_BLOCK_SELF_IMPLICIT_HYDRATION | CF_CONNECT_FLAGS.CF_CONNECT_FLAG_REQUIRE_PROCESS_INFO,
             out _connectionKey).ThrowIfFailed();
         _connected = true;
-        _shownAgainAfterLock = LockedExplorerFolder.TakeHiddenMark(_root, keepKeptNote: true) || hiddenWhileLocked;
+        Owe(Owed.FullLook, LockedExplorerFolder.TakeHiddenMark(_root, keepKeptNote: true) || hiddenWhileLocked);
 
         // 1-pass startup walk (ClearStalePins + ApplyNotContentIndexed + RememberKeptFolders) BEFORE enabling watcher,
         // preventing self-generated attribute-change event storms right after start.
@@ -375,7 +429,7 @@ public sealed class CloudFilesProvider : IDisposable
         // follows looks for those too.
         _watcher.Error += (_, _) =>
         {
-            Interlocked.Exchange(ref _rescanChanges, 1);
+            Owe(Owed.Rescan);
             _pinScanSignal.Release();
         };
         _watcher.EnableRaisingEvents = true;
@@ -396,8 +450,7 @@ public sealed class CloudFilesProvider : IDisposable
     /// </summary>
     private void StartupWalk()
     {
-        var clearPins = _clearStalePins;
-        _clearStalePins = false;
+        var clearPins = TakeOwed(Owed.ClearPins);
         var cleared = 0;
         var rootInfo = new DirectoryInfo(_root);
         if (clearPins && ClearPinIfPinned(rootInfo.FullName, rootInfo.Attributes)) cleared++;
@@ -422,7 +475,7 @@ public sealed class CloudFilesProvider : IDisposable
                 if (entry is DirectoryInfo child) pending.Push(child);
             }
         }
-        Volatile.Write(ref _startupWalkDone, 1);
+        TakeOwed(Owed.StartupWalk);
         if (cleared > 0) Console.WriteLine($"Cleared {cleared} leftover offline pin(s) on newly registered sync root {AppLog.Redacted(_root)}.");
     }
 
@@ -442,15 +495,15 @@ public sealed class CloudFilesProvider : IDisposable
                 PruneExpiredReplacedByRename();
                 await Task.Run(ScanPinnedFiles, _shutdown.Token);
                 // (the lock's note keeps the files not made placeholders again yet; it goes once none is left)
-                if (_keptNoteLeft) _keptNoteLeft = LockedExplorerFolder.PruneKeptInSync(_root, VaultId, _shutdown.Token);
+                if (Owes(Owed.KeptNote)) Owe(Owed.KeptNote, LockedExplorerFolder.PruneKeptInSync(_root, VaultId, _shutdown.Token));
             }
             catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return; }
             catch (Exception error) { Console.Error.WriteLine($"Pinned file scan failed: {AppLog.Describe(error)}"); }
             // Files that could not be sent (no network, the cloud busy) are tried again; after one of Drive's limits,
             // only once it may have passed.
             if (DateTime.UtcNow >= _uploadsPausedUntil)
-                foreach (var path in _retryUploads.Keys.ToArray())
-                    if (_retryUploads.TryRemove(path, out _)) _ = UploadWhenReadyAsync(path);
+                foreach (var path in _marks.With(PathMark.Retry))
+                    if (_marks.Take(path, PathMark.Retry) != 0) _ = UploadWhenReadyAsync(path);
             try { await _pinScanSignal.WaitAsync(TimeSpan.FromMinutes(1), _shutdown.Token); }
             catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return; }
             while (_pinScanSignal.Wait(0)) { }
@@ -486,7 +539,7 @@ public sealed class CloudFilesProvider : IDisposable
         // The first walk after connecting also finds what was written to the sync root while the bridge was
         // not connected (for example while the vault was locked) and sends it to the vault.
         // (and the walk after the watcher lost events: what was made or changed here meanwhile was never queued)
-        var sendOfflineChanges = !_offlineChangesSent | Interlocked.Exchange(ref _rescanChanges, 0) == 1;
+        var sendOfflineChanges = Owes(Owed.OfflineChanges) | TakeOwed(Owed.Rescan);
         var sent = 0;
         var queued = 0;
         // (a branch that could not be listed now: what was made there while not connected is looked for again with the
@@ -536,9 +589,9 @@ public sealed class CloudFilesProvider : IDisposable
         if (queued > 0) Console.WriteLine($"Keeping {queued} pinned file(s) on this device; downloading in the background.");
         if (sendOfflineChanges)
         {
-            _offlineChangesSent = true;
+            TakeOwed(Owed.OfflineChanges);
             if (sent > 0) Console.WriteLine($"Sending {sent} item(s) changed while the vault was not connected.");
-            if (unread > 0) Interlocked.Exchange(ref _rescanChanges, 1);
+            if (unread > 0) Owe(Owed.Rescan);
         }
     }
 
@@ -709,12 +762,21 @@ public sealed class CloudFilesProvider : IDisposable
     /// <summary>When every folder shown was last looked at (null: not yet).</summary>
     private DateTime? _lastFullLookUtc;
 
-    internal DateTime? LastFullLookUtcForTesting => _lastFullLookUtc;
     internal IReadOnlyCollection<string> FailedDirectoriesForTesting => _failedDirectories.Keys.ToArray();
-    internal bool RescanChangesPendingForTesting => Volatile.Read(ref _rescanChanges) != 0;
+    internal bool RescanChangesPendingForTesting => Owes(Owed.Rescan);
+    internal Action? AfterFailedDirectoriesSnapshotForTesting { get; init; }
+    internal delegate HRESULT PlaceholderTransferExecutor(in CF_OPERATION_INFO opInfo, ref CF_OPERATION_PARAMETERS opParams);
+    internal PlaceholderTransferExecutor? ExecutePlaceholderTransferForTesting { get; init; }
+    internal Task FetchPlaceholdersForTestingAsync(CF_CALLBACK_INFO info) => FetchPlaceholdersAsync(info);
+    internal void MarkFailedDirectoryForTesting(string directory) => _failedDirectories[directory] = 0;
+
+    private HRESULT ExecutePlaceholderTransfer(in CF_OPERATION_INFO opInfo, ref CF_OPERATION_PARAMETERS opParams) =>
+        ExecutePlaceholderTransferForTesting is { } fake ? fake(in opInfo, ref opParams) : CfExecute(opInfo, ref opParams);
 
     /// <summary>D8 (R3-73/91): Win32 error 363 (<c>ERROR_CLOUD_FILE_UNSUCCESSFUL</c>, <c>0x8007016B</c>) is deferred to the 45-minute full look instead of retrying every minute.</summary>
     internal static bool IsError363(Exception error) => error.HResult == unchecked((int)0x8007016B);
+
+    internal static bool IsError363(HRESULT hr) => (int)hr == unchecked((int)0x8007016B);
 
     /// <summary>
     /// Ensures populated local directories are recorded in <see cref="_knownDirectories"/> before the first refresh
@@ -723,7 +785,7 @@ public sealed class CloudFilesProvider : IDisposable
     /// </summary>
     private async Task<bool> EnsureKnownFoldersAsync()
     {
-        if (Volatile.Read(ref _startupWalkDone) != 0) return true;
+        if (!Owes(Owed.StartupWalk)) return true;
         try { await Task.Run(StartupWalk, _shutdown.Token); }
         catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return false; }
         catch (Exception error) { Console.Error.WriteLine($"Could not look at the folders kept here: {AppLog.Describe(error)}"); }
@@ -746,11 +808,13 @@ public sealed class CloudFilesProvider : IDisposable
             Console.Error.WriteLine($"Could not ask for changes: {AppLog.Describe(error)}");
             changed = [];
         }
-        var everything = changed is null || _shownAgainAfterLock || _lastFullLookUtc is not { } last || DateTime.UtcNow - last >= FullLookInterval;
-        _shownAgainAfterLock = false;
+        var fullLook = TakeOwed(Owed.FullLook);
+        var everything = changed is null || fullLook || _lastFullLookUtc is not { } last || DateTime.UtcNow - last >= FullLookInterval;
         if (everything) _lastFullLookUtc = DateTime.UtcNow;
         var failedBefore = _failedDirectories.Keys.ToList();
-        _failedDirectories.Clear();
+        AfterFailedDirectoriesSnapshotForTesting?.Invoke();
+        foreach (var dir in failedBefore)
+            _failedDirectories.TryRemove(dir, out _);
         var directories = FoldersToLookAt(everything ? null : changed, _knownDirectories.Keys.ToList(), failedBefore);
         var queue = new LinkedList<string>(directories);
         var prioritizedThisRound = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -889,7 +953,7 @@ public sealed class CloudFilesProvider : IDisposable
     /// <summary>Forces a full directory reconciliation on the next refresh round (e.g. after toggling Google Docs shortcuts).</summary>
     public void ForceFullRefreshSoon()
     {
-        _shownAgainAfterLock = true;
+        Owe(Owed.FullLook);
         RefreshSoon();
     }
 
@@ -1022,19 +1086,19 @@ public sealed class CloudFilesProvider : IDisposable
             // read again here at each look at its folder (Fable N-1, N-4).
             if (IsKeptPlainFile(localPath))
             {
-                _pending[localPath] = 0;
+                _marks.Set(localPath, PathMark.Pending);
                 return;
             }
             if (!SyncState.TryGetKnownBaseline(relativePath, out var ancestor))
             {
-                var waiting = !_pending.TryAdd(localPath, 0);
+                var waiting = IsWaiting(localPath);
                 _failedDirectories[ParentOf(relativePath)] = 0;
                 if (!waiting) Console.Error.WriteLine($"Waiting to sync a file (sync state is unread; keeping local file untouched): {AppLog.Redacted(relativePath)}");
                 return;
             }
             if (ancestor is not { IsBound: true } && entry.PlaintextSize > MaxCompareBytes && HoldsDataOutOfSync(localPath))
             {
-                var waiting = !_pending.TryAdd(localPath, 0);
+                var waiting = IsWaiting(localPath);
                 if (LengthOf(localPath) == entry.PlaintextSize && KnownVaultHash(localPath, entry) is null) QueueKeptCheck(localPath, relativePath, entry, null);
                 if (!waiting) Console.Error.WriteLine($"Waiting to compare a file with the vault's version (too large to compare at once, no ancestor: nothing is sent meanwhile): {AppLog.Redacted(relativePath)}");
                 return;
@@ -1062,7 +1126,7 @@ public sealed class CloudFilesProvider : IDisposable
                         }
                         else if (outcome == MarkOutcome.NotNow)
                         {
-                            _retryUploads[localPath] = 0;
+                            _marks.Set(localPath, PathMark.Retry);
                         }
                     }
                     catch (Exception error) when (error is IOException or Win32Exception or COMException or UnauthorizedAccessException or FormatException)
@@ -1077,7 +1141,7 @@ public sealed class CloudFilesProvider : IDisposable
                     _vaultHashes[localPath] = new VaultHash(entry.ObjectId, entry.Revision, entry.PlaintextSize, cachedSha);
                 }
             }
-            var waitedBefore = _pending.TryRemove(localPath, out _);
+            var waitedBefore = _marks.Take(localPath, PathMark.Pending) != 0;
             switch (action)
             {
                 case SyncAction.TakeVault:
@@ -1089,22 +1153,21 @@ public sealed class CloudFilesProvider : IDisposable
                     }
                     else
                     {
-                        if (local.Kind == LocalKind.Content) _retryUploads[localPath] = 0;
+                        if (local.Kind == LocalKind.Content) _marks.Set(localPath, PathMark.Retry);
                         else
                         {
-                            _pending[localPath] = 0;
+                            _marks.Set(localPath, PathMark.Pending);
                             _failedDirectories[ParentOf(relativePath)] = 0;
                         }
                         Console.Error.WriteLine($"Did not take the vault's version now (kept; looked at again): {AppLog.Redacted(relativePath)}");
                     }
                     break;
                 case SyncAction.KeepBoth:
-                    _changedElsewhere[localPath] = 0;
-                    _retryUploads[localPath] = 0;
+                    _marks.Set(localPath, PathMark.ChangedElsewhere | PathMark.Retry);
                     Console.Error.WriteLine($"Remote change conflicts with local edits: {AppLog.Redacted(relativePath)}");
                     break;
                 case SyncAction.Pending:
-                    _pending[localPath] = 0;
+                    _marks.Set(localPath, PathMark.Pending);
                     if (!waitedBefore) Console.Error.WriteLine($"Waiting to compare a file with the vault's version: {AppLog.Redacted(relativePath)}");
                     break;
             }
@@ -1138,6 +1201,9 @@ public sealed class CloudFilesProvider : IDisposable
             else RecordMadePlaceholders([entry]);
         }
     }
+
+    /// <summary>Marks the file as waiting; whether it was already (logged once).</summary>
+    private bool IsWaiting(string localPath) => (_marks.Update(localPath, word => word | PathMark.Pending) & PathMark.Pending) != 0;
 
     /// <summary>
     /// Whether a name can be shown in a Windows folder (MS/OSS 3.13, Wave 3): delegates to <see cref="NativeVault.IsSafeName"/>
@@ -1507,18 +1573,7 @@ public sealed class CloudFilesProvider : IDisposable
                 var pinGivenBack = !wasPinned;
                 try
                 {
-                    var metadata = new CF_FS_METADATA
-                    {
-                        FileSize = entry.PlaintextSize,
-                        BasicInfo = new FILE_BASIC_INFO
-                        {
-                            FileAttributes = PlaceholderAttributes(entry) | (readOnly ? FileFlagsAndAttributes.FILE_ATTRIBUTE_READONLY : 0),
-                            CreationTime = ToFileTime(entry.ModifiedUtc),
-                            LastWriteTime = ToFileTime(entry.ModifiedUtc),
-                            LastAccessTime = ToFileTime(entry.ModifiedUtc),
-                            ChangeTime = ToFileTime(entry.ModifiedUtc)
-                        }
-                    };
+                    var metadata = MetadataOf(entry, PlaceholderAttributes(entry) | (readOnly ? FileFlagsAndAttributes.FILE_ATTRIBUTE_READONLY : 0));
                     var usn = 0L;
                     var flags = CF_UPDATE_FLAGS.CF_UPDATE_FLAG_MARK_IN_SYNC | CF_UPDATE_FLAGS.CF_UPDATE_FLAG_DEHYDRATE;
                     if (expected.Kind is LocalKind.NoData or LocalKind.InSync) flags |= CF_UPDATE_FLAGS.CF_UPDATE_FLAG_VERIFY_IN_SYNC;
@@ -1648,26 +1703,8 @@ public sealed class CloudFilesProvider : IDisposable
     internal static void CreatePlaceholderIn(string parent, VaultEntry entry, bool onDemandDirectory)
     {
         using var identity = new SafeCoTaskMemString(entry.Path);
-        var create = new CF_PLACEHOLDER_CREATE_INFO
-        {
-            RelativeFileName = Path.GetFileName(entry.Path),
-            FileIdentity = identity,
-            FileIdentityLength = identity.Size,
-            FsMetadata = new CF_FS_METADATA
-            {
-                FileSize = entry.PlaintextSize,
-                BasicInfo = new FILE_BASIC_INFO
-                {
-                    FileAttributes = PlaceholderAttributes(entry),
-                    CreationTime = ToFileTime(entry.ModifiedUtc),
-                    LastWriteTime = ToFileTime(entry.ModifiedUtc),
-                    LastAccessTime = ToFileTime(entry.ModifiedUtc),
-                    ChangeTime = ToFileTime(entry.ModifiedUtc)
-                }
-            },
-            Flags = CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_MARK_IN_SYNC |
-                (entry.IsDirectory && !onDemandDirectory ? CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_DISABLE_ON_DEMAND_POPULATION : 0)
-        };
+        var create = PlaceholderOf(entry, identity, CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_MARK_IN_SYNC |
+                (entry.IsDirectory && !onDemandDirectory ? CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_DISABLE_ON_DEMAND_POPULATION : 0));
         CfCreatePlaceholders(parent, [create], CF_CREATE_FLAGS.CF_CREATE_FLAG_NONE, out _).ThrowIfFailed();
     }
 
@@ -1690,6 +1727,34 @@ public sealed class CloudFilesProvider : IDisposable
             if (!DriveNameCodec.IsCanonicalWindowsName(segment)) return true;
         return false;
     }
+
+    private static CF_FS_METADATA MetadataOf(VaultEntry entry, FileFlagsAndAttributes attributes)
+    {
+        var time = ToFileTime(entry.ModifiedUtc);
+        return new CF_FS_METADATA
+        {
+            FileSize = entry.PlaintextSize,
+            BasicInfo = new FILE_BASIC_INFO { FileAttributes = attributes, CreationTime = time, LastWriteTime = time, LastAccessTime = time, ChangeTime = time }
+        };
+    }
+
+    private static CF_PLACEHOLDER_CREATE_INFO PlaceholderOf(VaultEntry entry, SafeCoTaskMemString identity, CF_PLACEHOLDER_CREATE_FLAGS flags) => new()
+    {
+        RelativeFileName = Path.GetFileName(entry.Path),
+        FileIdentity = identity,
+        FileIdentityLength = identity.Size,
+        FsMetadata = MetadataOf(entry, PlaceholderAttributes(entry)),
+        Flags = flags
+    };
+
+    private static CF_OPERATION_INFO OperationOf(in CF_CALLBACK_INFO info, CF_OPERATION_TYPE type) => new()
+    {
+        StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
+        Type = type,
+        ConnectionKey = info.ConnectionKey,
+        TransferKey = info.TransferKey,
+        RequestKey = info.RequestKey
+    };
 
     private void FetchData(in CF_CALLBACK_INFO info, in CF_CALLBACK_PARAMETERS parameters)
     {
@@ -1731,14 +1796,7 @@ public sealed class CloudFilesProvider : IDisposable
             {
                 if (entries.Count == 0)
                 {
-                    var opInfo = new CF_OPERATION_INFO
-                    {
-                        StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                        Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS,
-                        ConnectionKey = info.ConnectionKey,
-                        TransferKey = info.TransferKey,
-                        RequestKey = info.RequestKey
-                    };
+                    var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS);
                     var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERPLACEHOLDERS
                     {
                         CompletionStatus = NTStatus.STATUS_SUCCESS,
@@ -1747,7 +1805,7 @@ public sealed class CloudFilesProvider : IDisposable
                         PlaceholderTotalCount = 0,
                         Flags = CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_DISABLE_ON_DEMAND_POPULATION
                     });
-                    CfExecute(opInfo, ref opParams).ThrowIfFailed();
+                    ExecutePlaceholderTransfer(opInfo, ref opParams).ThrowIfFailed();
                 }
                 else
                 {
@@ -1766,37 +1824,12 @@ public sealed class CloudFilesProvider : IDisposable
                                 var entry = entries[start + i];
                                 var identity = new SafeCoTaskMemString(entry.Path);
                                 identities.Add(identity);
-                                placeholders[i] = new CF_PLACEHOLDER_CREATE_INFO
-                                {
-                                    RelativeFileName = Path.GetFileName(entry.Path),
-                                    FileIdentity = identity,
-                                    FileIdentityLength = identity.Size,
-                                    FsMetadata = new CF_FS_METADATA
-                                    {
-                                        FileSize = entry.PlaintextSize,
-                                        BasicInfo = new FILE_BASIC_INFO
-                                        {
-                                            FileAttributes = PlaceholderAttributes(entry),
-                                            CreationTime = ToFileTime(entry.ModifiedUtc),
-                                            LastWriteTime = ToFileTime(entry.ModifiedUtc),
-                                            LastAccessTime = ToFileTime(entry.ModifiedUtc),
-                                            ChangeTime = ToFileTime(entry.ModifiedUtc)
-                                        }
-                                    },
-                                    Flags = CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_MARK_IN_SYNC
-                                };
+                                placeholders[i] = PlaceholderOf(entry, identity, CF_PLACEHOLDER_CREATE_FLAGS.CF_PLACEHOLDER_CREATE_FLAG_MARK_IN_SYNC);
                             }
                             using var array = SafeHGlobalHandle.CreateFromList(placeholders);
                             try
                             {
-                                var opInfo = new CF_OPERATION_INFO
-                                {
-                                    StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                                    Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS,
-                                    ConnectionKey = info.ConnectionKey,
-                                    TransferKey = info.TransferKey,
-                                    RequestKey = info.RequestKey
-                                };
+                                var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS);
                                 var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERPLACEHOLDERS
                                 {
                                     CompletionStatus = NTStatus.STATUS_SUCCESS,
@@ -1808,8 +1841,11 @@ public sealed class CloudFilesProvider : IDisposable
                                         ? CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_DISABLE_ON_DEMAND_POPULATION
                                         : CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAGS.CF_OPERATION_TRANSFER_PLACEHOLDERS_FLAG_NONE
                                 });
-                                var transferred = CfExecute(opInfo, ref opParams);
+                                var transferred = ExecutePlaceholderTransfer(opInfo, ref opParams);
                                 var results = array.ToArray<CF_PLACEHOLDER_CREATE_INFO>(count);
+                                if ((transferred.Failed && !IsError363(transferred))
+                                    || results.Any(static result => result.Result.Failed && !IsError363(result.Result)))
+                                    _failedDirectories[directory] = 0;
                                 if (transferred.Succeeded)
                                 {
                                     for (var i = 0; i < count; i++)
@@ -1851,16 +1887,9 @@ public sealed class CloudFilesProvider : IDisposable
         catch (Exception error)
         {
             Console.Error.WriteLine($"Could not list a folder of the vault for Windows: {AppLog.Describe(error)}");
-            var opInfo = new CF_OPERATION_INFO
-            {
-                StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS,
-                ConnectionKey = info.ConnectionKey,
-                TransferKey = info.TransferKey,
-                RequestKey = info.RequestKey
-            };
+            var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_PLACEHOLDERS);
             var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERPLACEHOLDERS { CompletionStatus = new NTStatus(0xC0000001) });
-            CfExecute(opInfo, ref opParams);
+            ExecutePlaceholderTransfer(opInfo, ref opParams);
         }
     }
 
@@ -1873,14 +1902,7 @@ public sealed class CloudFilesProvider : IDisposable
                 var processName = Path.GetFileName(imagePath!) is { Length: > 0 } name ? name : imagePath!;
                 if (_blockedHydrationLog.TryAdd(processName, 0))
                     Console.WriteLine($"Blocked background implicit hydration from {processName}.");
-                var deniedInfo = new CF_OPERATION_INFO
-                {
-                    StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                    Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA,
-                    ConnectionKey = info.ConnectionKey,
-                    TransferKey = info.TransferKey,
-                    RequestKey = info.RequestKey
-                };
+                var deniedInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA);
                 var deniedParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERDATA
                 {
                     CompletionStatus = new NTStatus(CloudHydrationPolicy.StatusCloudFileAccessDenied),
@@ -1900,14 +1922,7 @@ public sealed class CloudFilesProvider : IDisposable
             var offset = startOffset;
             var length = parameters.FetchData.RequiredLength;
             if (offset < 0 || length < 0) throw new InvalidDataException("Invalid hydration range.");
-            var opInfo = new CF_OPERATION_INFO
-            {
-                StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA,
-                ConnectionKey = info.ConnectionKey,
-                TransferKey = info.TransferKey,
-                RequestKey = info.RequestKey
-            };
+            var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA);
             void AbortTransfer(uint ntStatus)
             {
                 var abortParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERDATA
@@ -1966,7 +1981,7 @@ public sealed class CloudFilesProvider : IDisposable
                             Offset = offset,
                             Length = read
                         });
-                        CfExecute(opInfo, ref opParams).ThrowIfFailed();
+                        ExecutePlaceholderTransfer(opInfo, ref opParams).ThrowIfFailed();
                     }
                     inFlightHash?.AppendData(buffer, 0, read);
                     Interlocked.Add(ref _downloadedBytes, read);
@@ -2034,14 +2049,7 @@ public sealed class CloudFilesProvider : IDisposable
                 try { _ = Track(ReconcileSoonAsync(ParentOf(CloudCallbackPath.RelativePath(_root, info.NormalizedPath)), TimeSpan.FromSeconds(3))); }
                 catch (Exception later) when (later is ArgumentException or IOException) { }
             }
-            var opInfo = new CF_OPERATION_INFO
-            {
-                StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-                Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA,
-                ConnectionKey = info.ConnectionKey,
-                TransferKey = info.TransferKey,
-                RequestKey = info.RequestKey
-            };
+            var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_TRANSFER_DATA);
             var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.TRANSFERDATA
             {
                 // A vault's file of another size (or version) than the placeholder stands for: STATUS_CLOUD_FILE_NOT_IN_SYNC,
@@ -2083,14 +2091,7 @@ public sealed class CloudFilesProvider : IDisposable
             Console.Error.WriteLine($"Delete rejected: {AppLog.Describe(error)}");
             status = new NTStatus(0xC0000001);
         }
-        var opInfo = new CF_OPERATION_INFO
-        {
-            StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-            Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_DELETE,
-            ConnectionKey = info.ConnectionKey,
-            TransferKey = info.TransferKey,
-            RequestKey = info.RequestKey
-        };
+        var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_DELETE);
         var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.ACKDELETE { CompletionStatus = status });
         CfExecute(opInfo, ref opParams).ThrowIfFailed();
     }
@@ -2233,7 +2234,7 @@ public sealed class CloudFilesProvider : IDisposable
                     if (status == NTStatus.STATUS_SUCCESS)
                     {
                         MoveFileState(sourceFull, targetFull);
-                        if (isDirectory) _renamedFolders[targetFull] = 0;
+                        if (isDirectory) _marks.Set(targetFull, PathMark.RenamedFolder);
                     }
                 }
             }
@@ -2243,14 +2244,7 @@ public sealed class CloudFilesProvider : IDisposable
             Console.Error.WriteLine($"Rename rejected: {AppLog.Describe(error)}");
             status = new NTStatus(0xC0000001);
         }
-        var opInfo = new CF_OPERATION_INFO
-        {
-            StructSize = (uint)Marshal.SizeOf<CF_OPERATION_INFO>(),
-            Type = CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_RENAME,
-            ConnectionKey = info.ConnectionKey,
-            TransferKey = info.TransferKey,
-            RequestKey = info.RequestKey
-        };
+        var opInfo = OperationOf(info, CF_OPERATION_TYPE.CF_OPERATION_TYPE_ACK_RENAME);
         var opParams = CF_OPERATION_PARAMETERS.Create(new CF_OPERATION_PARAMETERS.ACKRENAME { CompletionStatus = status });
         CfExecute(opInfo, ref opParams).ThrowIfFailed();
     }
@@ -2307,11 +2301,11 @@ public sealed class CloudFilesProvider : IDisposable
         if (TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(args.FullPath))) return;
         if (TryGetPlaceholderInfo(args.FullPath, out var placeholder))
         {
-            var previous = _pinStates.TryGetValue(args.FullPath, out var oldPin) ? oldPin : CF_PIN_STATE.CF_PIN_STATE_UNSPECIFIED;
-            _pinStates[args.FullPath] = placeholder.PinState;
+            var unpinned = placeholder.PinState == CF_PIN_STATE.CF_PIN_STATE_UNPINNED ? PathMark.Unpinned : PathMark.None;
+            var freedBefore = (_marks.Update(args.FullPath, word => word & ~PathMark.Unpinned | unpinned) & PathMark.Unpinned) != 0;
             if (placeholder.PinState == CF_PIN_STATE.CF_PIN_STATE_PINNED && placeholder.InSyncState == CF_IN_SYNC_STATE.CF_IN_SYNC_STATE_IN_SYNC)
                 HydrateIfPinned(args.FullPath);
-            if (previous != CF_PIN_STATE.CF_PIN_STATE_UNPINNED && placeholder.PinState == CF_PIN_STATE.CF_PIN_STATE_UNPINNED && placeholder.InSyncState == CF_IN_SYNC_STATE.CF_IN_SYNC_STATE_IN_SYNC)
+            if (!freedBefore && unpinned != 0 && placeholder.InSyncState == CF_IN_SYNC_STATE.CF_IN_SYNC_STATE_IN_SYNC)
             {
                 try { DehydrateFile(args.FullPath, RelativePath(args.FullPath)); }
                 catch (Exception error) { Console.Error.WriteLine($"Could not release local cache for {AppLog.Redacted(RelativePath(args.FullPath))}: {AppLog.Describe(error)}"); }
@@ -2340,11 +2334,7 @@ public sealed class CloudFilesProvider : IDisposable
         if (TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(fullPath))) return;
         try
         {
-            if (_providerWrites.ContainsKey(fullPath))
-            {
-                _deletedWhileSending[fullPath] = 0;
-                return;
-            }
+            if ((_marks.Update(fullPath, static word => (word & PathMark.Sending) != 0 ? word | PathMark.DeletedWhileSending : word) & PathMark.Sending) != 0) return;
             await Task.Delay(TimeSpan.FromSeconds(1), _shutdown.Token);
             if (File.Exists(fullPath) || Directory.Exists(fullPath) || !IsUnderRoot(fullPath)) return;
             var relative = RelativePath(fullPath);
@@ -2365,12 +2355,10 @@ public sealed class CloudFilesProvider : IDisposable
 
     internal Task AddLocalDirectoryForTestingAsync(string fullPath) => AddLocalDirectoryAsync(fullPath);
 
-    internal Task SyncLocalDirectoryChildrenForTestingAsync(string fullPath) => SyncLocalDirectoryChildrenAsync(fullPath);
-
     /// <summary>
     /// Creates a folder made (or moved) in the sync root in the vault, turns it into a placeholder, and walks any
     /// pre-existing children (P0-3: a same-volume folder move emits only one Created/Renamed event for the top folder;
-    /// D10 / R3-78, 107: sets <see cref="_rescanChanges"/> on failure so unsent children are picked up by the next scan).
+    /// D10 / R3-78, 107: owes <see cref="Owed.Rescan"/> on failure so unsent children are picked up by the next scan).
     /// </summary>
     private async Task AddLocalDirectoryAsync(string fullPath)
     {
@@ -2388,7 +2376,7 @@ public sealed class CloudFilesProvider : IDisposable
         }
         catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
         {
-            Interlocked.Exchange(ref _rescanChanges, 1);
+            Owe(Owed.Rescan);
             throw;
         }
         _knownDirectories[relative] = 0;
@@ -2402,7 +2390,7 @@ public sealed class CloudFilesProvider : IDisposable
         }
         catch (Exception error) when (error is IOException or Win32Exception or COMException or UnauthorizedAccessException)
         {
-            Interlocked.Exchange(ref _rescanChanges, 1);
+            Owe(Owed.Rescan);
             Console.Error.WriteLine($"Could not convert folder to placeholder for {AppLog.Redacted(relative)}: {AppLog.Describe(error)}");
         }
         await SyncLocalDirectoryChildrenAsync(fullPath);
@@ -2414,7 +2402,7 @@ public sealed class CloudFilesProvider : IDisposable
         try { entries = new DirectoryInfo(fullPath).EnumerateFileSystemInfos().ToArray(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            Interlocked.Exchange(ref _rescanChanges, 1);
+            Owe(Owed.Rescan);
             return;
         }
         foreach (var entry in entries)
@@ -2427,7 +2415,7 @@ public sealed class CloudFilesProvider : IDisposable
                 try { await AddLocalDirectoryAsync(entry.FullName); }
                 catch (Exception error) when (!Cancellation.IsRequested(error, _shutdown.Token))
                 {
-                    Interlocked.Exchange(ref _rescanChanges, 1);
+                    Owe(Owed.Rescan);
                     Console.Error.WriteLine($"Could not sync moved subfolder {AppLog.Redacted(RelativePath(entry.FullName))}: {AppLog.Describe(error)}");
                 }
             }
@@ -2435,6 +2423,25 @@ public sealed class CloudFilesProvider : IDisposable
             {
                 await UploadWhenReadyAsync(entry.FullName);
             }
+        }
+    }
+
+    /// <summary>
+    /// Opens a file of the folder to send it: the file itself, never what a link leads to. What it is is read from the very
+    /// handle its bytes are read through (a link put at the path since it was looked at is refused here).
+    /// </summary>
+    private static FileStream OpenToSend(string fullPath)
+    {
+        var handle = FileHandles.Open(fullPath, FileHandles.GenericRead, FileShare.ReadWrite | FileShare.Delete);
+        try
+        {
+            if (FileHandles.IsForeignReparse(FileHandles.AttributeTag(handle).ReparseTag)) throw new IOException("A link in the folder is not sent.");
+            return new FileStream(handle, System.IO.FileAccess.Read, 128 * 1024, isAsync: false);
+        }
+        catch
+        {
+            handle.Dispose();
+            throw;
         }
     }
 
@@ -2452,32 +2459,21 @@ public sealed class CloudFilesProvider : IDisposable
 
     public int ExplorerUploads => _uploads.Count;
 
-    internal Task UploadWhenReadyAsync(string fullPath)
-    {
-        var upload = UploadWhenReadyCoreAsync(fullPath);
-        if (upload.IsCompleted) return upload;
-        _uploads.TryAdd(upload, 0);
-        _ = upload.ContinueWith(done => _uploads.TryRemove(done, out _), CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-        return upload;
-    }
+    internal Task UploadWhenReadyAsync(string fullPath) => TrackIn(_uploads, UploadWhenReadyCoreAsync(fullPath));
 
     private async Task UploadWhenReadyCoreAsync(string fullPath)
     {
         if (TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(fullPath))) return;
-        if (Directory.Exists(fullPath) || !File.Exists(fullPath) || IsInSyncPlaceholder(fullPath)) return;
+        if (Directory.Exists(fullPath) || !File.Exists(fullPath) || IsForeignReparsePoint(fullPath) || IsInSyncPlaceholder(fullPath)) return;
         var relativePath = Path.GetRelativePath(_root, fullPath).Replace('\\', '/');
         if (HasNonCanonicalSegment(relativePath))
         {
             Console.Error.WriteLine($"Skipping upload of non-canonical filename: {AppLog.Redacted(relativePath)}");
             return;
         }
-        if (!_providerWrites.TryAdd(fullPath, 0))
-        {
-            // Being sent right now, and changed again: looked at once more when that send is over. (Dropped here, the
-            // newest change was never sent: the send under way marked the file in sync, and it was emptied later.)
-            _changedWhileSending[fullPath] = 0;
-            return;
-        }
+        // Being sent right now, and changed again: looked at once more when that send is over. (Dropped here, the
+        // newest change was never sent: the send under way marked the file in sync, and it was emptied later.)
+        if ((_marks.Update(fullPath, static word => word | ((word & PathMark.Sending) != 0 ? PathMark.ChangedWhileSending : PathMark.Sending)) & PathMark.Sending) != 0) return;
         try
         {
             await Task.Delay(750, _shutdown.Token);
@@ -2497,7 +2493,7 @@ public sealed class CloudFilesProvider : IDisposable
             // edited, and deleted as it is closed (the owner file), never reaches the vault at all.
             if (IsHeldForWriting(fullPath))
             {
-                _retryUploads[fullPath] = 0;
+                _marks.Set(fullPath, PathMark.Retry);
                 return;
             }
             // (named in the notification area once its bytes begin to go up, NameAsSending: a file only checked here is not, Fable L-3)
@@ -2517,7 +2513,7 @@ public sealed class CloudFilesProvider : IDisposable
                     if (existing is { IsDirectory: false })
                     {
                         if (IsVirtualDocShortcut(existing)) return;
-                        _retryUploads[fullPath] = 0;
+                        _marks.Set(fullPath, PathMark.Retry);
                         return;
                     }
                 }
@@ -2551,7 +2547,7 @@ public sealed class CloudFilesProvider : IDisposable
         // again by itself, when the program is done (its last write is seen) and with the next scan.
         catch (IOException error) when (IsSharingViolation(error))
         {
-            if (File.Exists(fullPath)) _retryUploads[fullPath] = 0;
+            if (File.Exists(fullPath)) _marks.Set(fullPath, PathMark.Retry);
         }
         // (gone while it was handled: a temporary file a save deleted. Nothing to send, and no failure in the history, R-5)
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException && !File.Exists(fullPath)) { }
@@ -2563,7 +2559,7 @@ public sealed class CloudFilesProvider : IDisposable
             Console.Error.WriteLine($"Upload failed for {AppLog.Redacted(RelativePath(fullPath))}: {AppLog.Describe(error)}");
             // (gone meanwhile: nothing to try again, and no line for a file that is not there any more, R-5)
             if (!File.Exists(fullPath)) return;
-            _retryUploads[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.Retry);
             if (Activity is { } activity)
             {
                 // (one line per file: a later failure of the same file replaces it)
@@ -2576,13 +2572,13 @@ public sealed class CloudFilesProvider : IDisposable
         }
         finally
         {
-            _providerWrites.TryRemove(fullPath, out _);
+            var ended = _marks.Take(fullPath, PathMark.Sending | PathMark.ChangedWhileSending | PathMark.DeletedWhileSending);
             // (this file is no longer the one being sent: another one may be by now)
             _sendingNow.TryRemove(relativePath, out _);
             // Changed again while it was sent (or found changed once it was): looked at once more.
-            if (_changedWhileSending.TryRemove(fullPath, out _) && !_shutdown.IsCancellationRequested) _ = UploadWhenReadyAsync(fullPath);
+            if ((ended & PathMark.ChangedWhileSending) != 0 && !_shutdown.IsCancellationRequested) _ = UploadWhenReadyAsync(fullPath);
             // Deleted here while it was being sent: the version just sent leaves the vault too (R-2).
-            if (_deletedWhileSending.TryRemove(fullPath, out _) && !File.Exists(fullPath) && !_shutdown.IsCancellationRequested) _ = Track(LocalDeletedAsync(fullPath));
+            if ((ended & PathMark.DeletedWhileSending) != 0 && !File.Exists(fullPath) && !_shutdown.IsCancellationRequested) _ = Track(LocalDeletedAsync(fullPath));
         }
     }
 
@@ -2663,7 +2659,7 @@ public sealed class CloudFilesProvider : IDisposable
 
         KeptOutcome Retry()
         {
-            _retryUploads[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.Retry);
             return KeptOutcome.Waiting;
         }
 
@@ -2684,16 +2680,12 @@ public sealed class CloudFilesProvider : IDisposable
                     {
                         // Edited here since the lock while the vault stayed unchanged (GPT W-01): record ancestor and upload edit.
                         SyncState.SetBaseline(relativePath, BaselineOf(stored, expectedSha, expectedLength, null), flushNow: true);
-                        _pending.TryRemove(fullPath, out _);
-                        _vaultHashes.TryRemove(fullPath, out _);
-                        _keptAtLock?.TryRemove(relativePath, out _);
+                        ForgetEarlierLook(fullPath, relativePath);
                         Console.WriteLine($"Changed here since the lock, the vault unchanged: sent as an edit: {AppLog.Redacted(relativePath)}");
                     }
                     return KeptOutcome.Changed;
                 }
-                _pending.TryRemove(fullPath, out _);
-                _vaultHashes.TryRemove(fullPath, out _);
-                _keptAtLock?.TryRemove(relativePath, out _);
+                ForgetEarlierLook(fullPath, relativePath);
                 Activity?.RemoveFailures(VaultId, relativePath);
                 Console.WriteLine($"Kept in sync (unchanged since the vault was locked): {AppLog.Redacted(relativePath)}");
                 return KeptOutcome.Settled;
@@ -2722,20 +2714,20 @@ public sealed class CloudFilesProvider : IDisposable
 
     private void QueueKeptCheck(string fullPath, string relativePath, VaultEntry entry, string? sha)
     {
-        _pending[fullPath] = 0;
-        if (Volatile.Read(ref _disposed) != 0 || !_keptQueued.TryAdd(fullPath, 0)) return;
+        _marks.Set(fullPath, PathMark.Pending);
+        if (Volatile.Read(ref _disposed) != 0 || (_marks.Update(fullPath, static word => word | PathMark.KeptCheck) & PathMark.KeptCheck) != 0) return;
         lock (_keptChecks) _keptWorker ??= Task.Run(KeptCheckWorkerAsync);
         Console.Error.WriteLine(sha is not null
             ? $"A file kept since the lock is compared with the vault's version in the background (too large to compare at once, no ancestor): {AppLog.Redacted(relativePath)}"
             : $"A file of this PC's without an ancestor is compared with the vault's version in the background (too large to compare at once; nothing is sent meanwhile): {AppLog.Redacted(relativePath)}");
-        if (!_keptChecks.Writer.TryWrite((fullPath, relativePath, entry, sha))) _keptQueued.TryRemove(fullPath, out _);
+        if (!_keptChecks.Writer.TryWrite((fullPath, relativePath, entry, sha))) _marks.Take(fullPath, PathMark.KeptCheck);
     }
 
     internal async Task<bool> WaitForKeptChecksAsync(TimeSpan timeout)
     {
         var until = DateTime.UtcNow + timeout;
-        while ((!_keptQueued.IsEmpty || Volatile.Read(ref _keptChecking) > 0) && DateTime.UtcNow < until) await Task.Delay(50);
-        return _keptQueued.IsEmpty && Volatile.Read(ref _keptChecking) == 0;
+        while ((_marks.Any(PathMark.KeptCheck) || Volatile.Read(ref _keptChecking) > 0) && DateTime.UtcNow < until) await Task.Delay(50);
+        return !_marks.Any(PathMark.KeptCheck) && Volatile.Read(ref _keptChecking) == 0;
     }
 
     /// <summary>
@@ -2755,22 +2747,22 @@ public sealed class CloudFilesProvider : IDisposable
                 try
                 {
                     var there = await RemotePlainSha256Async(relative, entry, anySize: true);
-                    if (there is null) _retryUploads[fullPath] = 0;
+                    if (there is null) _marks.Set(fullPath, PathMark.Retry);
                     else
                     {
                         _vaultHashes[fullPath] = new VaultHash(entry.ObjectId, entry.Revision, entry.PlaintextSize, there);
                         Console.Error.WriteLine(sha is not null
                             ? $"A file kept since the lock was compared with the vault's version ({(string.Equals(there, sha, StringComparison.OrdinalIgnoreCase) ? "the same bytes: bound to it" : "other bytes: both kept")}): {AppLog.Redacted(relative)}"
                             : $"The vault's version of a file without an ancestor was read in the background (decided now on this PC's bytes): {AppLog.Redacted(relative)}");
-                        _keptQueued.TryRemove(fullPath, out _);
+                        _marks.Take(fullPath, PathMark.KeptCheck);
                         await UploadWhenReadyAsync(fullPath);
                     }
                 }
                 catch (OperationCanceledException) when (_shutdown.IsCancellationRequested) { return; }
-                catch (Exception error) { Console.Error.WriteLine($"The background check of a kept file failed (tried again later): {AppLog.Describe(error)}"); _retryUploads[fullPath] = 0; }
+                catch (Exception error) { Console.Error.WriteLine($"The background check of a kept file failed (tried again later): {AppLog.Describe(error)}"); _marks.Set(fullPath, PathMark.Retry); }
                 finally
                 {
-                    _keptQueued.TryRemove(fullPath, out _);
+                    _marks.Take(fullPath, PathMark.KeptCheck);
                     Interlocked.Decrement(ref _keptChecking);
                 }
             }
@@ -2837,7 +2829,7 @@ public sealed class CloudFilesProvider : IDisposable
             try
             {
                 if (!File.Exists(fullPath)) throw new FileNotFoundException(Loc.T("ドライブにファイルがありません。"), relative);
-                await using var file = new FileStream(fullPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024, true);
+                await using var file = OpenToSend(fullPath);
                 beforeStamp = FileHandles.CaptureStamp(file.SafeFileHandle);
                 await using var input = new CryptDrive.Upload.HashingReadStream(file);
                 NameAsSending(relative);
@@ -2851,26 +2843,26 @@ public sealed class CloudFilesProvider : IDisposable
             }
             if (_vault.Index.Entries.TryGetValue(relative, out var sent))
                 SyncState.SetBaseline(relative, BaselineOf(sent, Convert.ToHexString(sentSha256), sentLength, beforeStamp.FileId?.ToString()), flushNow: true);
-            _changedElsewhere.TryRemove(fullPath, out _);
+            _marks.Take(fullPath, PathMark.ChangedElsewhere);
             try
             {
                 var outcome = TryMarkInSync(fullPath, relative, sentLength, sentSha256, beforeStamp, convertToPlaceholder: false, out _);
                 if (outcome == MarkOutcome.NotNow)
                 {
-                    _retryUploads[fullPath] = 0;
+                    _marks.Set(fullPath, PathMark.Retry);
                     RecordUploaded(relative);
                     return;
                 }
                 if (outcome == MarkOutcome.Changed)
                 {
-                    _changedWhileSending[fullPath] = 0;
+                    _marks.Set(fullPath, PathMark.ChangedWhileSending);
                     return;
                 }
             }
             catch (Exception error) when (error is IOException or Win32Exception or COMException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine($"Sent, but could not be marked in sync: {AppLog.Redacted(relative)}: {AppLog.Describe(error)}");
-                if (File.Exists(fullPath)) _retryUploads[fullPath] = 0;
+                if (File.Exists(fullPath)) _marks.Set(fullPath, PathMark.Retry);
                 RecordUploaded(relative);
                 return;
             }
@@ -2896,14 +2888,14 @@ public sealed class CloudFilesProvider : IDisposable
     /// way, a file whose sending failed and is tried again, or a download (hydration) waiting or in progress. Taking the
     /// vault off this PC (or deleting it) waits until this is false.
     /// </summary>
-    public bool IsTransferring => !_uploads.IsEmpty || !_providerWrites.IsEmpty || !_retryUploads.IsEmpty || Downloads.IsBusy || !_keptQueued.IsEmpty || Volatile.Read(ref _keptChecking) > 0;
+    public bool IsTransferring => !_uploads.IsEmpty || _marks.Any(PathMark.Sending | PathMark.Retry | PathMark.KeptCheck) || Downloads.IsBusy || Volatile.Read(ref _keptChecking) > 0;
 
     /// <summary>
     /// Whether this folder is actively moving bytes right now (live uploads or hydrations), excluding deferred retry queues
     /// and background kept-file checks that can remain non-empty while a document is open in an editor or the PC is offline.
     /// Used by OS sleep and shutdown guards.
     /// </summary>
-    public bool IsActivelyMovingData => !_uploads.IsEmpty || !_providerWrites.IsEmpty || Downloads.IsBusy;
+    public bool IsActivelyMovingData => !_uploads.IsEmpty || _marks.Any(PathMark.Sending) || Downloads.IsBusy;
 
     /// <summary>
     /// Whether any locally materialized file under <paramref name="root"/> is currently held open for writing by another
@@ -3392,16 +3384,16 @@ public sealed class CloudFilesProvider : IDisposable
             SyncState.RemoveCopy(relativePath);
             return false;
         }
-        _changedElsewhere.TryRemove(fullPath, out _);
+        _marks.Take(fullPath, PathMark.ChangedElsewhere);
         if (await CopyAlreadyKeptAsync(fullPath, relativePath) is var (sentBefore, keptBefore))
         {
-            if (!GiveWayToTheVault(fullPath, relativePath, current, sentBefore, keptBefore)) _retryUploads[fullPath] = 0;
+            if (!GiveWayToTheVault(fullPath, relativePath, current, sentBefore, keptBefore)) _marks.Set(fullPath, PathMark.Retry);
             return true;
         }
         if (!SyncState.TryGetKnownBaseline(relativePath, out var ancestor))
         {
             Console.Error.WriteLine($"Waiting to settle a local change (sync state is unread; keeping local file untouched): {AppLog.Redacted(relativePath)}");
-            _retryUploads[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.Retry);
             return true;
         }
         bool changedElsewhere;
@@ -3431,7 +3423,7 @@ public sealed class CloudFilesProvider : IDisposable
         byte[] copied;
         long copiedLength;
         LocalFileStamp beforeStamp;
-        await using (var fs = new FileStream(fullPath, FileMode.Open, System.IO.FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 128 * 1024, true))
+        await using (var fs = OpenToSend(fullPath))
         {
             beforeStamp = FileHandles.CaptureStamp(fs.SafeFileHandle);
             await using var input = new CryptDrive.Upload.HashingReadStream(fs);
@@ -3447,7 +3439,7 @@ public sealed class CloudFilesProvider : IDisposable
         Console.Error.WriteLine($"Changed here and elsewhere, this PC's version kept as {AppLog.Redacted(copy)}: {AppLog.Redacted(relativePath)}");
         // Pass beforeStamp directly into GiveWayToTheVault -> HoldsEvidence (O(1) USN fast path; 0 extra hash passes!).
         var evidence = new LocalEvidence(LocalKind.Content, copiedHex, beforeStamp.FileId?.ToString(), beforeStamp);
-        if (!GiveWayToTheVault(fullPath, relativePath, current, evidence, kept)) _retryUploads[fullPath] = 0;
+        if (!GiveWayToTheVault(fullPath, relativePath, current, evidence, kept)) _marks.Set(fullPath, PathMark.Retry);
         return true;
     }
 
@@ -3489,8 +3481,7 @@ public sealed class CloudFilesProvider : IDisposable
                 }
                 return Retry();
             }
-            _pending.TryRemove(fullPath, out _);
-            _keptAtLock?.TryRemove(relativePath, out _);
+            ForgetEarlierLook(fullPath, relativePath);
             Activity?.RemoveFailures(VaultId, relativePath);
             Console.WriteLine($"The same bytes as the vault's version (no ancestor): marked in sync, its data kept here, nothing sent: {AppLog.Redacted(relativePath)}");
             return Unbound.Same;
@@ -3503,7 +3494,7 @@ public sealed class CloudFilesProvider : IDisposable
 
         Unbound Retry()
         {
-            _retryUploads[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.Retry);
             return Unbound.Waiting;
         }
     }
@@ -3525,13 +3516,12 @@ public sealed class CloudFilesProvider : IDisposable
                 if (outcome == MarkOutcome.NotNow)
                 {
                     if (!string.Equals(SharedReadSha256(fullPath), shared, StringComparison.OrdinalIgnoreCase)) return false;
-                    _retryUploads[fullPath] = 0;
+                    _marks.Set(fullPath, PathMark.Retry);
                     return true;
                 }
                 if (outcome == MarkOutcome.Changed) return false;
                 SyncState.SetBaseline(relativePath, ancestor with { LocalFileId = localFileId?.ToString() });
-                _pending.TryRemove(fullPath, out _);
-                _keptAtLock?.TryRemove(relativePath, out _);
+                ForgetEarlierLook(fullPath, relativePath);
                 Activity?.RemoveFailures(VaultId, relativePath);
                 Console.WriteLine($"In the vault already (these bytes were sent before; marked in sync, nothing sent again): {AppLog.Redacted(relativePath)}");
                 return true;
@@ -3539,7 +3529,7 @@ public sealed class CloudFilesProvider : IDisposable
             catch (Exception error) when (error is IOException or Win32Exception or COMException or UnauthorizedAccessException)
             {
                 Console.Error.WriteLine($"In the vault already, but could not be marked in sync: {AppLog.Redacted(relativePath)}: {AppLog.Describe(error)}");
-                _retryUploads[fullPath] = 0;
+                _marks.Set(fullPath, PathMark.Retry);
                 return true;
             }
         }
@@ -3547,7 +3537,7 @@ public sealed class CloudFilesProvider : IDisposable
         if (here.Kind == LocalKind.Unknown)
         {
             if (!string.Equals(SharedReadSha256(fullPath), shared, StringComparison.OrdinalIgnoreCase)) return false;
-            _retryUploads[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.Retry);
             return true;
         }
         if (here.Kind != LocalKind.Content || !string.Equals(here.Sha256, shared, StringComparison.OrdinalIgnoreCase)) return false;
@@ -3557,8 +3547,7 @@ public sealed class CloudFilesProvider : IDisposable
             Console.Error.WriteLine($"Unchanged here, changed in the vault: the vault's version taken, nothing sent: {AppLog.Redacted(relativePath)}");
             return true;
         }
-        _changedElsewhere[fullPath] = 0;
-        _retryUploads[fullPath] = 0;
+        _marks.Set(fullPath, PathMark.ChangedElsewhere | PathMark.Retry);
         Console.Error.WriteLine($"Unchanged here, changed in the vault: the vault's version could not be taken yet (nothing sent; tried again): {AppLog.Redacted(relativePath)}");
         return true;
     }
@@ -3611,7 +3600,7 @@ public sealed class CloudFilesProvider : IDisposable
     {
         if (!Placeholders.TakeVault(fullPath, current, sent))
         {
-            _changedElsewhere[fullPath] = 0;
+            _marks.Set(fullPath, PathMark.ChangedElsewhere);
             Console.Error.WriteLine($"This PC's version is in the vault as a copy; the file could not take the vault's version yet (tried again): {AppLog.Redacted(relativePath)}");
             return false;
         }
@@ -3636,10 +3625,8 @@ public sealed class CloudFilesProvider : IDisposable
     private void TookTheVaults(string fullPath, string relativePath, VaultEntry current)
     {
         SyncState.RemoveCopy(relativePath);
-        _changedElsewhere.TryRemove(fullPath, out _);
-        _pending.TryRemove(fullPath, out _);
-        _vaultHashes.TryRemove(fullPath, out _);
-        _keptAtLock?.TryRemove(relativePath, out _);
+        _marks.Take(fullPath, PathMark.ChangedElsewhere);
+        ForgetEarlierLook(fullPath, relativePath);
         _vault.Index.Entries[relativePath] = current;
         SyncState.SetBaseline(relativePath, BaselineOf(current, null, current.PlaintextSize, Placeholders.FileId(fullPath)), flushNow: true);
         Activity?.RemoveFailures(VaultId, relativePath);
@@ -3761,12 +3748,12 @@ public sealed class CloudFilesProvider : IDisposable
             if (IsLocalOnly(args.FullPath)) return;
             if (IsIgnoredLocalFile(args.FullPath))
             {
-                _retryUploads.TryRemove(args.FullPath, out _);
+                _marks.Take(args.FullPath, PathMark.Retry);
                 return;
             }
             if (!IsLocalOnly(args.OldFullPath) && (Directory.Exists(args.FullPath) || !TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(args.OldFullPath))))
                 MoveFileState(args.OldFullPath, args.FullPath);
-            if (_renamedFolders.TryRemove(args.FullPath, out _) && Directory.Exists(args.FullPath))
+            if (_marks.Take(args.FullPath, PathMark.RenamedFolder) != 0 && Directory.Exists(args.FullPath))
             {
                 MarkFolderInSync(args.FullPath);
                 return;

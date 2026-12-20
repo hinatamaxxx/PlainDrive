@@ -190,7 +190,6 @@ internal sealed class TransferStatusWindow : Window
     /// <summary>The window's parts, for the layout tests: the frame, the title strip, the tiles' list, the footer and its button.</summary>
     internal Border FrameBorder => _frame;
     internal Grid ClientArea => _body;
-    internal Grid CaptionStrip => _caption;
     internal ScrollViewer TileList => _scroll;
     internal Border Footer => _footer;
     internal Button DetailsToggle => _toggle;
@@ -875,7 +874,6 @@ internal sealed class TransferSection
     public Border Root { get; }
     internal Button PauseButton { get; }
     internal Button CancelButton { get; }
-    internal CheckBox? OpenWhenDoneCheckBox => _openWhenDone;
     internal SpeedGraph Graph { get; } = new();
     internal SlimBar Bar { get; } = new();
     internal SpeedHistory History { get; } = new();

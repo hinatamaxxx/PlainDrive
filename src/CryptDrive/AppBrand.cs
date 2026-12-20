@@ -22,7 +22,6 @@ internal static class AppBrand
     public const string CloudFolderName = Name;
     public const string TempOpenFolderName = Name + "-open";
     public const string ClipboardItemsFormat = Name + ".DriveItems";
-    public const string CredentialPrefix = Name + "/";
     public const string NormalKernelPrefix = @"Local\" + Name + ".";
     public const string SandboxKernelPrefix = @"Local\" + Name + ".Sandbox.";
     public const string SettingsMutexPrefix = @"Local\" + Name + ".Settings.";
@@ -36,7 +35,7 @@ internal static class AppBrand
     public const int OAuthLoopbackPort = 47821;
 
     public const string StoreProductId = "9NVXQS885BFS";
-    public const string FullLicenseAddOnStoreId = "";
+    public const string FullLicenseAddOnStoreId = "9NZNNJ04829M";
     public const string StoreWebFallbackUrl = "https://apps.microsoft.com/";
 
     public const string SandboxDirEnvVar = "PLAINDRIVE_SANDBOX_DIR";

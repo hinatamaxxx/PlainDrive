@@ -116,10 +116,6 @@ internal static class DemoVault
         }
     }
 
-    public static void ClearDownloads() => ResetDownloads();
-
-    public static void ForgetCache() => ResetDownloads();
-
     public static Task EnsureInitializedAndUnlockedAsync(CancellationToken cancellationToken = default)
     {
         NativeUnlock.Connect(Profile);

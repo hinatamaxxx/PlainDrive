@@ -12,6 +12,7 @@ namespace CryptDrive.Tests;
 /// What the live desktop check on small and common screens found: the size the windows open with on a small work
 /// area, the bar at the top of "保管庫" in a narrow window, and the rows of CryptDrive's explorer.
 /// </summary>
+[Collection(LanguageCollection.Name)]
 public sealed class WindowSizingTests
 {
     /// <summary>

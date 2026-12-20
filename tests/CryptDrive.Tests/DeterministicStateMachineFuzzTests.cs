@@ -1333,38 +1333,48 @@ public sealed partial class DeterministicStateMachineFuzzTests(ITestOutputHelper
     public async Task A1_Disconnect_FinalFlush_NotifiesAndZeroesLeftoverPendingSaves_And_SeparatesSleepState()
     {
         EnsureRoot();
-        using var drive = new FuzzMemoryDrive();
-        drive.AddFile(FuzzMemoryDrive.RootId, "draft.txt", "v0"u8.ToArray());
-        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FuzzMemoryDrive.RootId, changesFolderOverride: Path.Combine(_root, "disc"));
-        using var provider = new DokanUsbDriveProvider(backend, DemoVault.VaultId, "PlainDriveDisc");
-        var ops = provider.OperationsForTestingInternal;
+        DemoVault.EnsureInitializedAndUnlocked();
+        ActivityLog.Shared.Purge(DemoVault.VaultId);
+        try
+        {
+            using var drive = new FuzzMemoryDrive();
+            drive.AddFile(FuzzMemoryDrive.RootId, "draft.txt", "v0"u8.ToArray());
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FuzzMemoryDrive.RootId, changesFolderOverride: Path.Combine(_root, "disc"));
+            using var provider = new DokanUsbDriveProvider(backend, DemoVault.VaultId, "PlainDriveDisc");
+            var ops = provider.OperationsForTestingInternal;
 
-        var notifications = new List<(string Title, string Message)>();
-        DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = (t, m) => notifications.Add((t, m));
+            var notifications = new List<(string Title, string Message)>();
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = (t, m) => notifications.Add((t, m));
 
-        drive.WriteFault = DriveFaultMode.TransientHttpDrop;
-        var secret = Encoding.UTF8.GetBytes("top-secret-unsent-edit-payload");
-        Assert.Equal(DokanResult.Success, WriteAndCloseFile(ops, "draft.txt", secret, FileMode.OpenOrCreate));
+            drive.WriteFault = DriveFaultMode.TransientHttpDrop;
+            var secret = Encoding.UTF8.GetBytes("top-secret-unsent-edit-payload");
+            Assert.Equal(DokanResult.Success, WriteAndCloseFile(ops, "draft.txt", secret, FileMode.OpenOrCreate));
 
-        Assert.Equal(1, ops.PendingSaveCount);
-        Assert.True(provider.IsTransferring);
-        Assert.False(provider.IsActivelyMovingData); // Idle pending save does NOT block PC sleep or disconnect!
-        Assert.Null(ops.FindFileInUse('Z', null));   // Closed pending save does NOT appear as open file in use!
-        Assert.Empty(notifications);                 // Transient offline save does not spam notification before unmount.
+            Assert.Equal(1, ops.PendingSaveCount);
+            Assert.True(provider.IsTransferring);
+            Assert.False(provider.IsActivelyMovingData); // Idle pending save does NOT block PC sleep or disconnect!
+            Assert.Null(ops.FindFileInUse('Z', null));   // Closed pending save does NOT appear as open file in use!
+            Assert.Empty(notifications);                 // Transient offline save does not spam notification before unmount.
 
-        var bufs = ops.SnapshotPendingSaveBuffersForTesting();
-        Assert.Single(bufs);
-        Assert.False(IsAllZero(bufs[0]));
+            var bufs = ops.SnapshotPendingSaveBuffersForTesting();
+            Assert.Single(bufs);
+            Assert.False(IsAllZero(bufs[0]));
 
-        // StopAsync attempts final flush (still offline), then DrainAndDisposeAsync MUST notify and zero RAM.
-        await provider.StopAsync();
+            // StopAsync attempts final flush (still offline), then DrainAndDisposeAsync MUST notify and zero RAM.
+            await provider.StopAsync();
 
-        Assert.Equal(0, ops.PendingSaveCount);
-        Assert.Single(notifications);
-        Assert.Equal("PlainDriveDisc", notifications[0].Title);
-        Assert.Equal(Loc.T("Google ドライブへのアップロードに失敗しました"), notifications[0].Message);
-        Assert.True(IsAllZero(bufs[0]));
-        Assert.Contains(ActivityLog.Shared.Snapshot(), r => r.VaultId == DemoVault.VaultId && r.Kind == ActivityKind.Failed && r.Path == "draft.txt");
+            Assert.Equal(0, ops.PendingSaveCount);
+            Assert.Single(notifications);
+            Assert.Equal("PlainDriveDisc", notifications[0].Title);
+            Assert.Equal(Loc.T("Google ドライブへのアップロードに失敗しました"), notifications[0].Message);
+            Assert.True(IsAllZero(bufs[0]));
+            Assert.Contains(ActivityLog.Shared.Snapshot(), r => r.VaultId == DemoVault.VaultId && r.Kind == ActivityKind.Failed && r.Path == "draft.txt");
+        }
+        finally
+        {
+            ActivityLog.Shared.Purge(DemoVault.VaultId);
+            NativeUnlock.ResetForTesting();
+        }
     }
 
     [Fact]

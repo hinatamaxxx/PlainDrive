@@ -15,14 +15,8 @@ internal static class SystemPrograms
     /// <summary>Windows Explorer: %WINDIR%\explorer.exe.</summary>
     public static string ExplorerPath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe");
 
-    /// <summary>The Control Panel: %WINDIR%\System32\control.exe.</summary>
-    public static string ControlPanelPath => Path.Combine(Environment.SystemDirectory, "control.exe");
-
     /// <summary>How Windows Explorer is started with <paramref name="arguments"/> (each one argument, quoted as needed).</summary>
     public static ProcessStartInfo Explorer(params string[] arguments) => With(ExplorerPath, arguments);
-
-    /// <summary>How the Control Panel is started with <paramref name="arguments"/>.</summary>
-    public static ProcessStartInfo ControlPanel(params string[] arguments) => With(ControlPanelPath, arguments);
 
     private static ProcessStartInfo With(string program, string[] arguments)
     {

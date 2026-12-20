@@ -122,21 +122,6 @@ public static class NativeUnlock
         return true;
     }
 
-    /// <summary>1-click disconnect: notifies <see cref="Locking"/>, marks disconnected, persists <c>Disconnected = true</c>, and notifies bridges.</summary>
-    public static void Disconnect(VaultProfile vault)
-    {
-        ArgumentNullException.ThrowIfNull(vault);
-        Locking?.Invoke(vault.Id);
-        lock (Gate)
-        {
-            Locked.Add(vault.Id);
-            ExplicitlyConnected.Remove(vault.Id);
-            MoveEpoch(vault.Id);
-        }
-        PersistDisconnectedFlag(vault.Id, disconnected: true);
-        Changed?.Invoke(vault.Id);
-    }
-
     /// <summary>Alias for <see cref="Disconnect(VaultProfile)"/>.</summary>
     public static void Lock(VaultProfile vault, bool persistDisconnected = true)
     {
@@ -151,39 +136,6 @@ public static class NativeUnlock
         if (persistDisconnected)
             PersistDisconnectedFlag(vault.Id, disconnected: true);
         Changed?.Invoke(vault.Id);
-    }
-
-    /// <summary>Disconnects all drives in 1 click.</summary>
-    public static void DisconnectAll(IEnumerable<VaultProfile> vaults) => LockAll(vaults, persistDisconnected: true);
-
-    /// <summary>Alias for <see cref="DisconnectAll(IEnumerable{VaultProfile})"/>.</summary>
-    public static void LockAll(IEnumerable<VaultProfile> vaults, bool persistDisconnected = true)
-    {
-        var listed = vaults.DistinctBy(v => v.Id, StringComparer.Ordinal).ToList();
-        var ids = listed.Select(v => v.Id).ToList();
-        foreach (var id in ids) Locking?.Invoke(id);
-
-        lock (Gate)
-        {
-            foreach (var id in ids)
-            {
-                Locked.Add(id);
-                ExplicitlyConnected.Remove(id);
-                MoveEpoch(id);
-            }
-        }
-
-        if (persistDisconnected && ids.Count > 0)
-            PersistDisconnectedFlags(ids, disconnected: true);
-
-        foreach (var id in ids) Changed?.Invoke(id);
-    }
-
-    /// <summary>Disconnects a subset of drives.</summary>
-    public static void LockMany(IEnumerable<VaultProfile> vaults, bool persistDisconnected = true)
-    {
-        foreach (var vault in vaults.DistinctBy(v => v.Id, StringComparer.Ordinal).ToList())
-            Lock(vault, persistDisconnected);
     }
 
     /// <summary>Removes a drive from memory state when it is deleted or removed from this PC.</summary>
@@ -283,18 +235,6 @@ public static class NativeUnlock
 
     /// <summary>No-op kept for startup hook compatibility (no encrypted metadata to warm up).</summary>
     public static Task WarmUpAsync(IEnumerable<VaultProfile> vaults) => Task.CompletedTask;
-
-    /// <summary>For tests: clears session-only connection flags for a single drive.</summary>
-    internal static void ForgetSessionForTesting(VaultProfile vault)
-    {
-        lock (Gate)
-        {
-            Locked.Remove(vault.Id);
-            ExplicitlyConnected.Remove(vault.Id);
-            AccountHeld.Remove(vault.Id);
-            LicenseHeld.Remove(vault.Id);
-        }
-    }
 
     /// <summary>For tests: clears all in-memory connection state.</summary>
     internal static void ResetForTesting()

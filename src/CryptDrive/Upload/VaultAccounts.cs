@@ -130,46 +130,6 @@ public static class VaultAccounts
 
     // ---------------------------------------------------------------- the storage's account
 
-    /// <summary>
-    /// The account a registered vault's storage is opened with (post-audit P0-1b: the saved profile's binding is the
-    /// authority, never a process-wide pin of its location), and whether the change feed's cursor kept for its folder
-    /// alone (by earlier versions) may be taken over: only when the vault recorded this very account's verified subject
-    /// (Fable E-8). Throws when the account is not signed in (<see cref="GoogleSignInRequiredException"/> naming it) or
-    /// not known (<see cref="VaultAccountUnresolvedException"/>): another account's sign-in is never used.
-    /// </summary>
-    internal static (GoogleAccountSession Session, bool TrustRootOnlyCursor) ForProfile(VaultProfile vault, IReadOnlyList<GoogleAccountSession>? sessions = null) =>
-        Resolve(vault, sessions ?? GoogleAccounts.Current.Sessions) switch
-        {
-            VaultAccount.Bound bound => (bound.Session, Recorded(vault) is { } recorded && recorded.SameSubject(bound.Session.Identity)),
-            VaultAccount.Waiting waiting => throw new GoogleSignInRequiredException(waiting.Session.Key, waiting.Session.Email),
-            VaultAccount.SignedOut signedOut => throw new GoogleSignInRequiredException(null, signedOut.Identity.Email),
-            _ => throw new VaultAccountUnresolvedException()
-        };
-
-    /// <summary>
-    /// The account a location's storage is opened with (<see cref="Vault.VaultStorage.Open(string)"/>): the saved profile
-    /// of that physical root (<see cref="ForProfile"/>); two profiles of one root are unresolved (post-audit P0-1b). A
-    /// location of no vault on the list: only the only account of this PC, as every earlier version did; an operation
-    /// that made or found a folder in one account's Drive opens it with that account explicitly
-    /// (<see cref="Vault.VaultStorage.Open(string, GoogleAccountSession)"/>).
-    /// </summary>
-    public static (GoogleAccountSession Session, bool TrustRootOnlyCursor) ForLocation(string location)
-    {
-        var sessions = GoogleAccounts.Current.Sessions;
-        var vaults = KnownVaults(location);
-        // P1-5a: fail closed when settings.json could not be read (vaults is null) so an unbound folder ID never
-        // receives the sole active session's OAuth token.
-        if (vaults is null || vaults.Count > 1) throw new VaultAccountUnresolvedException();
-        if (vaults.Count == 0)
-        {
-            var active = sessions.Where(session => session.State != GoogleAccountState.Removed).ToList();
-            if (!GoogleAccounts.Current.AnyUnread && active.Count == 1 && active[0].IsActive) return (active[0], false);
-            if (!GoogleAccounts.Current.AnyUnread && active.Count == 0) throw new GoogleSignInRequiredException();
-            throw new VaultAccountUnresolvedException();
-        }
-        return ForProfile(vaults[0], sessions);
-    }
-
     /// <summary>The vaults last read from the settings, by physical root (kept by every read and change of the settings).</summary>
     private static volatile IReadOnlyDictionary<string, VaultProfile[]>? _known;
 
@@ -266,13 +226,5 @@ public static class VaultAccounts
     {
         var item = await session.Api.GetIncludingTrashAsync(folderId, token).ConfigureAwait(false);
         return item is { IsFolder: true } ? (true, item.OwnedByMe) : (false, null);
-    }
-
-    /// <summary>For the tests: what the looks found is forgotten.</summary>
-    internal static void ForgetProbesForTesting()
-    {
-        Probed.Clear();
-        Invisible.Clear();
-        LastProbe.Clear();
     }
 }

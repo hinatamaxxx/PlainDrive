@@ -3410,6 +3410,271 @@ public sealed partial class PlainDriveCoreTests
         Assert.Contains(bAfterMove, f => f.FileName == "other.txt");
     }
 
+    [Fact]
+    public async Task Astra_S4_4_PutVersionAsync_blocks_upload_when_cached_parent_folder_was_moved_and_replaced()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_s44");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        await backend.ListChildrenAsync("");
+        await backend.ListChildrenAsync("Work");
+
+        // Remote client moves Work (F1) into Archive and creates a new Work (F2) under root before the change feed arrives.
+        folderF1.Parent = archive.Id;
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+
+        using var content = new MemoryStream("PRIVATE"u8.ToArray());
+        await Assert.ThrowsAsync<DirectoryReplacedException>(() =>
+            backend.PutVersionAsync("Work/new.txt", content, expected: null));
+
+        Assert.Equal(0, drive.MultipartUploads);
+        Assert.Equal(0, drive.ResumableStarts);
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && n.Name == "new.txt" && !n.Trashed);
+    }
+
+    [Fact]
+    public async Task Astra_S4_4_Dokan_write_into_moved_and_replaced_folder_rescues_to_root_conflict_copy_without_writing_to_F1_or_F2()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_s44_dokan");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "S44DokanGuard", cts.Token);
+
+        // Cache root and Work (F1) through Dokan before the remote move+replace happens.
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+
+        var payload = "PRIVATE"u8.ToArray();
+        var writeInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\new.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            writeInfo));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\new.txt", payload, out var written, 0, writeInfo));
+        Assert.Equal(payload.Length, written);
+        ops.Cleanup("\\Work\\new.txt", writeInfo);
+        ops.CloseFile("\\Work\\new.txt", writeInfo);
+
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        // Must never write into either the moved F1 or the replacement folder F2.
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && !n.Trashed);
+
+        // Must rescue the full payload as a conflict copy directly under My Drive root.
+        var rescued = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("new (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+    [Fact]
+    public async Task Astra_S4_4_Dokan_transient_error_after_DirectoryReplacedException_still_rescues_to_root()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_s44_retry");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "S44DokanRetry", cts.Token);
+
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+
+        // Let the first root refresh detect F1 -> F2 (throwing DirectoryReplacedException), then fail subsequent
+        // listings during Cleanup's immediate flush so the pending item survives to a later FlushPendingSavesAsync.
+        var listCalls = 0;
+        drive.BeforeRequest = req =>
+        {
+            if (req.Method == HttpMethod.Get
+                && req.RequestUri!.AbsolutePath == "/drive/v3/files"
+                && Interlocked.Increment(ref listCalls) >= 2)
+            {
+                throw new HttpRequestException("transient outage during conflict-copy listing");
+            }
+            return Task.CompletedTask;
+        };
+
+        var payload = "PRIVATE-AFTER-TRANSIENT"u8.ToArray();
+        var writeInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\new.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            writeInfo));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\new.txt", payload, out var written, 0, writeInfo));
+        Assert.Equal(payload.Length, written);
+        ops.Cleanup("\\Work\\new.txt", writeInfo);
+        ops.CloseFile("\\Work\\new.txt", writeInfo);
+
+        Assert.True(ops.HasPendingSaves);
+        Assert.DoesNotContain(drive.Nodes.Values, n => !n.IsFolder && !n.Trashed);
+
+        drive.BeforeRequest = null;
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && !n.Trashed);
+        var rescued = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("new (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+    [Fact]
+    public async Task Astra_S4_7_ReplaceAsync_with_duplicate_sibling_does_not_trash_staged_source_when_response_lost_and_target_trashed()
+    {
+        var drive = new FakePassthroughDrive();
+        var t1 = new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 2, 2, 0, 0, 0, DateTimeKind.Utc);
+        var t3 = new DateTime(2026, 2, 3, 0, 0, 0, DateTimeKind.Utc);
+
+        var folder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "Docs", createdUtc: t1, id: "docs_s47");
+        var primary = drive.AddFile(folder.Id, "Report.docx", "OLD-PRIMARY"u8.ToArray(), createdUtc: t1, id: "prim_s47");
+        var duplicate = drive.AddFile(folder.Id, "Report.docx", "OTHER-DUP"u8.ToArray(), createdUtc: t2, id: "dup_s47");
+        var staged = drive.AddFile(folder.Id, "Report.docx.tmp", "NEW-CONTENT"u8.ToArray(), createdUtc: t3, id: "tmp_s47");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        var before = await backend.ListChildrenAsync("Docs");
+        var primaryEntry = Assert.Single(before, e => e.ObjectId == primary.Id);
+        Assert.Equal("Docs/Report.docx", primaryEntry.Path);
+
+        drive.AfterRequest = (req, _) =>
+        {
+            if (req.Method == HttpMethod.Patch
+                && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+            {
+                drive.AfterRequest = null;
+                primary.Trashed = true;
+                throw new IOException("Response lost after commit");
+            }
+            return Task.CompletedTask;
+        };
+
+        Assert.False(await backend.ReplaceAsync("Docs/Report.docx.tmp", "Docs/Report.docx", primaryEntry.Revision!));
+        Assert.False(staged.Trashed);
+        Assert.DoesNotContain(staged.Id, drive.TrashedIds);
+        Assert.Equal("NEW-CONTENT"u8.ToArray(), staged.Content);
+        Assert.Equal("OTHER-DUP"u8.ToArray(), duplicate.Content);
+    }
+
+    [Fact]
+    public async Task PausingStream_from_LocalTransferSource_uses_seekable_fast_path_with_exact_upload_length()
+    {
+        var tempDir = Path.Combine(Path.GetTempPath(), "plaindrive-seek-test-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            var localFile = Path.Combine(tempDir, "movie.mp4");
+            var payload = RandomNumberGenerator.GetBytes(DriveApi.SmallUpload + 64 * 1024);
+            await File.WriteAllBytesAsync(localFile, payload);
+
+            var drive = new FakePassthroughDrive();
+            long? seenUploadContentLength = null;
+            string? seenUploadContentType = null;
+            drive.BeforeRequest = req =>
+            {
+                if (req.RequestUri!.Query.Contains("uploadType=resumable", StringComparison.Ordinal)
+                    && req.Method == HttpMethod.Post)
+                {
+                    seenUploadContentLength = req.Headers.TryGetValues("X-Upload-Content-Length", out var lenVals)
+                        ? long.Parse(lenVals.First())
+                        : null;
+                    seenUploadContentType = req.Headers.TryGetValues("X-Upload-Content-Type", out var ctVals)
+                        ? ctVals.First()
+                        : null;
+                }
+                return Task.CompletedTask;
+            };
+
+            var job = new CryptDrive.Upload.TransferJob("upload", "", (_, _) => Task.CompletedTask)
+            {
+                State = CryptDrive.Upload.TransferState.Running
+            };
+            var source = new CryptDrive.Upload.TransferQueue.PausableSource(new LocalTransferSource(localFile), job, job.Token);
+            await using var stream = await source.OpenReadAsync(CancellationToken.None);
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+            await backend.PutFileAsync("movie.mp4", stream, CancellationToken.None);
+
+            Assert.Equal(payload.Length, seenUploadContentLength);
+            Assert.Equal("video/mp4", seenUploadContentType);
+            var uploaded = Assert.Single(drive.Nodes.Values, n => !n.IsFolder && n.Name == "movie.mp4");
+            Assert.Equal(payload, uploaded.Content);
+        }
+        finally
+        {
+            try { Directory.Delete(tempDir, recursive: true); } catch { }
+        }
+    }
+
+    [Fact]
+    public async Task SmallUpload_same_plaintext_overwrite_retries_after_pre_commit_drop_instead_of_accepting_stale_revision()
+    {
+        var drive = new FakePassthroughDrive();
+        var oldTime = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var newTime = new DateTime(2026, 6, 1, 12, 0, 0, DateTimeKind.Utc);
+        var sameBytes = "IDENTICAL-PLAINTEXT"u8.ToArray();
+        var existing = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "note.txt", sameBytes, createdUtc: oldTime, id: "same-pt-1");
+        var initialVersion = existing.Version;
+        var initialRev = existing.HeadRevision;
+
+        var patchAttempts = 0;
+        drive.BeforeRequest = req =>
+        {
+            if (req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+            {
+                patchAttempts++;
+                if (patchAttempts == 1)
+                    throw new HttpRequestException("simulated drop before reaching Drive");
+            }
+            return Task.CompletedTask;
+        };
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var ms = new MemoryStream(sameBytes);
+        var entry = await backend.PutEntryInternalAsync("note.txt", ms, expected: null, createOnly: false, modifiedUtc: newTime, CancellationToken.None);
+
+        Assert.Equal(2, patchAttempts);
+        Assert.NotEqual(initialVersion, existing.Version);
+        Assert.NotEqual(initialRev, existing.HeadRevision);
+        Assert.Equal(newTime, existing.Modified);
+        Assert.Equal(new DateTimeOffset(newTime), entry.ModifiedUtc);
+    }
+
     private sealed class PartialThenCancelStream(byte[] data, int partialBytes, CancellationTokenSource cts) : Stream
     {
         private int _calls;

@@ -701,7 +701,7 @@ public sealed class TransferQueue
 
             if (conflicts.Count > 0 && resolveConflicts is not null)
             {
-                if (await resolveConflicts(conflicts, token) is not { } chosen)
+                if (await resolveConflicts(conflicts, token).WaitAsync(token) is not { } chosen)
                 {
                     job.Cancel();
                     throw new OperationCanceledException(token);
@@ -1671,10 +1671,10 @@ public sealed class TransferQueue
     internal sealed class PausingStream(Stream inner, TransferJob job, CancellationToken token) : Stream
     {
         public override bool CanRead => true;
-        public override bool CanSeek => false;
+        public override bool CanSeek => inner.CanSeek;
         public override bool CanWrite => false;
         public override long Length => inner.Length;
-        public override long Position { get => inner.Position; set => throw new NotSupportedException(); }
+        public override long Position { get => inner.Position; set => inner.Position = value; }
         public override void Flush() { }
 
         public override int Read(byte[] buffer, int offset, int count)
@@ -1695,7 +1695,7 @@ public sealed class TransferQueue
         }
 
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => inner.Seek(offset, origin);
         public override void SetLength(long value) => throw new NotSupportedException();
         public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 

@@ -84,12 +84,6 @@ public static class StartupRegistration
         link.Save();
     }
 
-    /// <summary>After an update: points an existing shortcut at the updated CryptDrive.exe (an absent one stays absent).</summary>
-    public static void Renew()
-    {
-        if (!MsixPackage.IsStorePackage && File.Exists(LinkPath)) Set(true);
-    }
-
     /// <summary>Removes the shortcut and any Windows StartupApproved registry trace (when CryptDrive is uninstalled).</summary>
     public static void Remove()
     {

@@ -82,9 +82,6 @@ public static class GoogleDriveVaults
     /// <summary>The path of the default parent of new vaults, "/My Drive/CryptDrive".</summary>
     public static string DefaultParentPath => $"/My Drive/{VaultCatalog.CloudFolderName}";
 
-    /// <summary>Moves a vault's folder into "/My Drive/CryptDrive" (a move inside Drive: nothing is sent again), with the vault's own account.</summary>
-    public static Task<string> MoveIntoCloudFolderAsync(VaultProfile vault, CancellationToken token) => ForVault(vault).MoveIntoCloudFolderAsync(vault, token);
-
     /// <summary>
     /// Renames the vault's own folder in Google Drive (one request: only the folder's name changes, not a byte of what is
     /// in it, and its id stays, so the vault keeps working); its new path in Drive. With the vault's own account.
@@ -115,7 +112,6 @@ internal interface IDriveVaults
     Task<DriveFolder> MyDriveAsync(CancellationToken token);
     Task<IReadOnlyList<DriveFolder>> FoldersAsync(DriveFolder parent, CancellationToken token);
     Task<DriveFolder> CreateFolderAsync(DriveFolder parent, string name, CancellationToken token);
-    Task<string> MoveIntoCloudFolderAsync(VaultProfile vault, CancellationToken token);
     Task<string> RenameVaultFolderAsync(VaultProfile vault, string newName, CancellationToken token);
     Task TrashVaultFolderAsync(VaultProfile vault, CancellationToken token);
     Task<(long? Limit, long Usage)> QuotaAsync(CancellationToken token);
@@ -196,17 +192,6 @@ internal sealed class DirectDriveVaults(GoogleAccountSession account) : IDriveVa
             throw new IOException(Loc.F("Google ドライブの「{0}」に「{1}」がすでにあります。", parent.Path, name));
         var folder = await Api.CreateFolderAsync(parent.Id, name, token);
         return new DriveFolder(folder.Id, parent.PathOf(name), account.Key);
-    }
-
-    public async Task<string> MoveIntoCloudFolderAsync(VaultProfile vault, CancellationToken token)
-    {
-        var id = VaultStorage.GoogleDriveFolderId(vault.EncryptedFolder);
-        var folder = await Api.GetAsync(id, token) ?? throw new IOException(Loc.T("Google ドライブに指定されたフォルダーがありません。"));
-        var target = await CloudFolderAsync(token);
-        if ((await Api.ListAsync(target.Id, token, folder.Name)).Any(item => item.Id != folder.Id))
-            throw new IOException(Loc.F("「{0}」フォルダーに「{1}」がすでにあります。", VaultCatalog.CloudFolderName, folder.Name));
-        await Api.UpdateAsync(folder.Id, null, folder.ParentId, target.Id, token);
-        return $"/My Drive/{VaultCatalog.CloudFolderName}/{folder.Name}";
     }
 
     public async Task<string> RenameVaultFolderAsync(VaultProfile vault, string newName, CancellationToken token)

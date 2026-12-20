@@ -250,6 +250,7 @@ public sealed class StoreScreenshots : IDisposable
             DriveSpace.SetForTesting(null);
             DriveBackendFactory.ClearForTesting();
             DemoVault.LockAndCleanUpOnLicense();
+            NativeUnlock.ResetForTesting();
         }
     }
 

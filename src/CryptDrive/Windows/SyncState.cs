@@ -87,12 +87,6 @@ internal sealed class SyncState : IDisposable
     /// <summary>Whether the on-disk record was read (or absent), or could not be read (<see cref="RecordRead.Unread"/>).</summary>
     public RecordRead State { get; private set; }
 
-    /// <summary>Number of bounded overlay entries waiting for transient lock recovery (always 0 on permanent corruption).</summary>
-    internal int PendingCount
-    {
-        get { lock (_gate) return _pendingBaselines.Count + _pendingCopies.Count + _pendingOps.Count; }
-    }
-
     public SyncState(string path, string vaultId = "", TimeSpan? flushDelay = null)
     {
         File = path;
@@ -196,17 +190,6 @@ internal sealed class SyncState : IDisposable
                 changed = true;
             }
             if (changed) MarkDirtyLocked(flushNow);
-        }
-    }
-
-    public void RemoveBaseline(string relativePath, bool flushNow = false)
-    {
-        lock (_gate)
-        {
-            if (!_baselines.Remove(relativePath) && State == RecordRead.Read) return;
-            if (State == RecordRead.Unread && !_permanentlyCorrupt)
-                _pendingBaselines[relativePath] = null;
-            MarkDirtyLocked(flushNow);
         }
     }
 

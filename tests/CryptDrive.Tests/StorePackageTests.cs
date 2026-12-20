@@ -49,6 +49,7 @@ public sealed class StorePackageTests
         Assert.DoesNotContain("9PDQ866BBNL0", MsixPackage.StoreProtocolLink);
         Assert.DoesNotContain("9PDQ866BBNL0", MsixPackage.StoreUrl);
         Assert.Equal("9NVXQS885BFS", MsixPackage.StoreProductId);
+        Assert.Equal("9NZNNJ04829M", MsixPackage.FullLicenseAddOnStoreId);
         Assert.Equal("ms-windows-store://pdp/?productid=9NVXQS885BFS", MsixPackage.StoreProtocolLink);
         Assert.Equal("https://apps.microsoft.com/detail/9NVXQS885BFS", MsixPackage.StoreUrl);
         Assert.Equal("FullLicense", MsixPackage.FullLicenseAddOnProductId);
@@ -880,6 +881,7 @@ public sealed class StorePackageTests
             if (unlockedVault is not null) NativeUnlock.Forget(unlockedVault);
             if (lockedVault is not null) NativeUnlock.Forget(lockedVault);
             DemoVault.LockAndCleanUpOnLicense();
+            NativeUnlock.ResetForTesting();
             try { Directory.Delete(root, recursive: true); }
             catch (IOException) { }
         }
@@ -1048,6 +1050,7 @@ public sealed class StorePackageTests
         {
             if (unlockedVault is not null) NativeUnlock.Forget(unlockedVault);
             DemoVault.LockAndCleanUpOnLicense();
+            NativeUnlock.ResetForTesting();
             try { Directory.Delete(root, recursive: true); }
             catch (IOException) { }
         }

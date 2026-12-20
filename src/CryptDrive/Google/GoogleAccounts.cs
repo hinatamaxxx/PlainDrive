@@ -632,9 +632,6 @@ public sealed class GoogleAccountSession
     /// </summary>
     internal string? LegacyEmail { get { lock (_gate) return _legacyEmail; } }
 
-    /// <summary>For the tests: the access token held now (null when none).</summary>
-    internal string? AccessTokenForTesting { get { lock (_gate) return _accessToken; } }
-
     public override string ToString() => $"{Email} ({State})";
 
     /// <summary>The refresh token a sign-in that got none may go on with: this account's own, of the same client, not refused.</summary>

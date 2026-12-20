@@ -199,14 +199,6 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         return Admit(() => Count(Http).SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token));
     }
 
-    /// <summary>An operation without a result, under one admission.</summary>
-    private async Task InOperationVoidAsync(Func<CancellationToken, Task> work, CancellationToken caller) =>
-        await InOperationAsync(async ct =>
-        {
-            await work(ct).ConfigureAwait(false);
-            return true;
-        }, caller).ConfigureAwait(false);
-
     private static DriveItem ToItem(JsonNode file) => new(
         (string)file["id"]!, (string?)file["name"] ?? "", (string?)file["mimeType"] == FolderType,
         long.TryParse((string?)file["size"], out var size) ? size : 0,
@@ -333,6 +325,8 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         "uploadLimitExceeded" => new DriveLimitException(Loc.T("Google ドライブの1日のアップロード上限（750GB）に達しました。24時間ほど待つと再びアップロードできます。送信済みのファイルはそのまま残ります。"), TimeSpan.FromHours(1), status, "uploadLimitExceeded"),
         "storageQuotaExceeded" => new DriveLimitException(Loc.T("Google ドライブの容量がいっぱいです。Google ドライブで空きを作るか容量を増やしてから、もう一度アップロードしてください。"), TimeSpan.FromMinutes(10), status, "storageQuotaExceeded"),
         "dailyLimitExceeded" => new DriveLimitException(Loc.T("Google Cloud プロジェクトの1日の利用上限に達しました。明日になると再び使えます。"), TimeSpan.FromHours(1), status, "dailyLimitExceeded"),
+        "downloadQuotaExceeded" => new DriveLimitException(Loc.T("Google ドライブのダウンロード上限（短時間の転送制限）に達しました。しばらく時間を置いてからもう一度お試しください。"), TimeSpan.FromMinutes(30), status, "downloadQuotaExceeded"),
+        "cannotDownloadAbusiveFile" => new DriveApiException(Loc.T("Google ドライブのセキュリティ警告によりダウンロードが制限されました。必要な場合はブラウザー版 Google ドライブで警告内容を確認のうえ取得してください。"), status, "cannotDownloadAbusiveFile"),
         var reason => new DriveApiException(Loc.F("{0}（{1}）：{2}", what, (int)status, Message(body)), status, reason)
     };
 
@@ -680,6 +674,58 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
         catch (System.Text.Json.JsonException) { return null; }
     }
 
+    /// <summary>Resolves a standard IANA MIME type from a filename extension for plain-file uploads (never triggers Google Docs conversion).</summary>
+    private static string ContentTypeForName(string name)
+    {
+        if (string.IsNullOrEmpty(name)) return "application/octet-stream";
+        return Path.GetExtension(name).ToLowerInvariant() switch
+        {
+            ".pdf" => "application/pdf",
+            ".jpg" or ".jpeg" => "image/jpeg",
+            ".png" => "image/png",
+            ".gif" => "image/gif",
+            ".webp" => "image/webp",
+            ".svg" => "image/svg+xml",
+            ".bmp" => "image/bmp",
+            ".ico" => "image/x-icon",
+            ".heic" => "image/heic",
+            ".avif" => "image/avif",
+            ".mp4" => "video/mp4",
+            ".webm" => "video/webm",
+            ".mov" => "video/quicktime",
+            ".mkv" => "video/x-matroska",
+            ".avi" => "video/x-msvideo",
+            ".mp3" => "audio/mpeg",
+            ".wav" => "audio/wav",
+            ".flac" => "audio/flac",
+            ".ogg" => "audio/ogg",
+            ".m4a" => "audio/mp4",
+            ".txt" or ".log" or ".ini" or ".cfg" => "text/plain",
+            ".md" => "text/markdown",
+            ".csv" => "text/csv",
+            ".tsv" => "text/tab-separated-values",
+            ".json" => "application/json",
+            ".xml" => "application/xml",
+            ".html" or ".htm" => "text/html",
+            ".css" => "text/css",
+            ".js" or ".mjs" => "text/javascript",
+            ".zip" => "application/zip",
+            ".7z" => "application/x-7z-compressed",
+            ".gz" => "application/gzip",
+            ".tar" => "application/x-tar",
+            ".rar" => "application/vnd.rar",
+            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".doc" => "application/msword",
+            ".xls" => "application/vnd.ms-excel",
+            ".ppt" => "application/vnd.ms-powerpoint",
+            ".rtf" => "application/rtf",
+            ".epub" => "application/epub+zip",
+            _ => "application/octet-stream"
+        };
+    }
+
     /// <summary>
     /// Uploads <paramref name="length"/> bytes that <paramref name="write"/> produces: as a new file in
     /// <paramref name="parentId"/> (<c>POST</c>) when <paramref name="existingFileId"/> is null, or as a new revision
@@ -689,8 +735,9 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// </summary>
     public Task<DriveItem> UploadAsync(string parentId, string name, long length, DateTime? modifiedUtc,
         Func<Stream, Task> write, CancellationToken token, string? existingFileId = null,
-        Action<DriveItem?>? verifyBeforeRetry = null, Func<Task>? beforeFinalChunk = null) =>
-        InOperationAsync(ct => UploadCoreAsync(parentId, name, length, modifiedUtc, write, ct, existingFileId, verifyBeforeRetry, beforeFinalChunk), token);
+        Action<DriveItem?>? verifyBeforeRetry = null, Func<Task>? beforeFinalChunk = null,
+        DriveItem? priorItem = null, IReadOnlySet<string>? preExistingIds = null) =>
+        InOperationAsync(ct => UploadCoreAsync(parentId, name, length, modifiedUtc, write, ct, existingFileId, verifyBeforeRetry, beforeFinalChunk, priorItem, preExistingIds), token);
 
     private static JsonObject UploadMetadata(string parentId, string name, DateTime? modifiedUtc, string? existingFileId)
     {
@@ -702,10 +749,12 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     }
 
     private async Task<DriveItem> UploadCoreAsync(string parentId, string name, long length, DateTime? modifiedUtc,
-        Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk)
+        Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk,
+        DriveItem? priorItem, IReadOnlySet<string>? preExistingIds)
     {
         var metadata = UploadMetadata(parentId, name, modifiedUtc, existingFileId);
-        if (length >= 0 && length <= SmallUpload) return await UploadSmallAsync(parentId, name, metadata, length, write, token, existingFileId, verifyBeforeRetry, beforeFinalChunk).ConfigureAwait(false);
+        if (length >= 0 && length <= SmallUpload) return await UploadSmallAsync(parentId, name, metadata, length, write, token, existingFileId, verifyBeforeRetry, beforeFinalChunk, priorItem, preExistingIds).ConfigureAwait(false);
+        var contentType = ContentTypeForName(name);
         var method = existingFileId is null ? HttpMethod.Post : HttpMethod.Patch;
         var start = existingFileId is null
             ? $"{UploadBase}/files?uploadType=resumable&fields={ItemFields}&supportsAllDrives=true"
@@ -717,7 +766,7 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                    {
                        Content = new StringContent(metadata.ToJsonString(), Encoding.UTF8, "application/json")
                    };
-                   request.Headers.Add("X-Upload-Content-Type", "application/octet-stream");
+                   request.Headers.Add("X-Upload-Content-Type", contentType);
                    if (length >= 0) request.Headers.Add("X-Upload-Content-Length", length.ToString());
                    return request;
                }, token).ConfigureAwait(false))
@@ -765,13 +814,14 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// <summary>Files up to this size go up in one request (with their metadata), the rest in resumable chunks.</summary>
     public const int SmallUpload = 5 * 1024 * 1024;
 
-    private async Task<DriveItem> UploadSmallAsync(string parentId, string name, JsonObject metadata, long length, Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk)
+    private async Task<DriveItem> UploadSmallAsync(string parentId, string name, JsonObject metadata, long length, Func<Stream, Task> write, CancellationToken token, string? existingFileId, Action<DriveItem?>? verifyBeforeRetry, Func<Task>? beforeFinalChunk, DriveItem? priorItem, IReadOnlySet<string>? preExistingIds)
     {
         using var content = new MemoryStream((int)length);
         await write(content).ConfigureAwait(false);
         if (content.Length != length) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", content.Length, length));
         if (beforeFinalChunk is not null) await beforeFinalChunk().ConfigureAwait(false);
         var bytes = content.ToArray();
+        var contentType = ContentTypeForName(name);
         var method = existingFileId is null ? HttpMethod.Post : HttpMethod.Patch;
         var url = existingFileId is null
             ? $"{UploadBase}/files?uploadType=multipart&fields={ItemFields}&supportsAllDrives=true"
@@ -782,12 +832,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             var body = new MultipartContent("related")
             {
                 new StringContent(metadataJson, Encoding.UTF8, "application/json"),
-                new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue("application/octet-stream") } }
+                new ByteArrayContent(bytes) { Headers = { ContentType = new MediaTypeHeaderValue(contentType) } }
             };
             return new HttpRequestMessage(method, url) { Content = body };
         }
-        // Cryptomator Format 8 uses a fresh random 256-bit content key and 96-bit header nonce per write, so the ciphertext
-        // MD5 uniquely identifies this upload on lost responses without custom appProperties.
         var md5 = Md5Of(bytes);
         static bool MatchesUploaded(DriveItem item, string expectedMd5, long expectedLength) =>
             !item.IsFolder && item.Size == expectedLength && item.Md5Checksum is not null &&
@@ -796,12 +844,27 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             ? async look =>
             {
                 var current = await GetIncludingTrashAsync(existingFileId, look).ConfigureAwait(false);
-                if (current is not null && MatchesUploaded(current, md5, bytes.Length)) return current;
+                if (current is not null && !current.Trashed && MatchesUploaded(current, md5, bytes.Length))
+                {
+                    var unchangedPlaintext = priorItem is not null
+                        && priorItem.Md5Checksum is not null
+                        && string.Equals(priorItem.Md5Checksum, md5, StringComparison.OrdinalIgnoreCase);
+                    if (!unchangedPlaintext
+                        || current.Version != priorItem!.Version
+                        || !string.Equals(current.HeadRevisionId, priorItem.HeadRevisionId, StringComparison.Ordinal)
+                        || current.ModifiedUtc != priorItem.ModifiedUtc)
+                    {
+                        return current;
+                    }
+                }
                 // Attempt 0 did not land: verify existing file was not modified/trashed elsewhere during backoff before retrying PATCH (P1-7a).
                 verifyBeforeRetry?.Invoke(current);
                 return null;
             }
-            : async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false)).Where(item => !item.Trashed && MatchesUploaded(item, md5, bytes.Length))),
+            : async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false))
+                .Where(item => !item.Trashed
+                    && (preExistingIds is null || !preExistingIds.Contains(item.Id))
+                    && MatchesUploaded(item, md5, bytes.Length))),
             token,
             beforeRetry: existingFileId is not null && verifyBeforeRetry is not null
                 ? async ct => verifyBeforeRetry(await GetIncludingTrashAsync(existingFileId, ct).ConfigureAwait(false))

@@ -4,7 +4,7 @@ using CryptDrive.Explorer;
 namespace CryptDrive.Vault;
 
 /// <summary>
-/// Pure in-memory read-only demonstration drive (zero network calls, zero local disk cache, zero crypto).
+/// Built-in read-only demonstration drive (zero Google login/network calls for browsing; opening files in external apps extracts to %TEMP%\PlainDrive-open).
 /// Allows instant exploration of PlainDrive's Explorer UI, <c>✓</c>/<c>☁</c> state transitions, forbidden-character
 /// round-tripping, duplicate filename disambiguation, hidden files, and optional Google Docs <c>.url</c> shortcuts
 /// before connecting a Google account.
@@ -345,7 +345,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 【制作・開発】ひなたMAX@hinatamaxxx
                 【マウント方式】仮想 USB ドライブ（Dokan・SSD 消費 0 バイト）＆
                               Windows 11 標準 Cloud Files API
-                【動作形態】設定・ログイン・通信不要のオンメモリ体験サンプル
+                【動作形態】設定・ログイン・外部通信不要のアプリ内蔵体験サンプル
                 ======================================================================
 
                 ■ 令和の時代に『README.txt』を開いてくれましたか！？
@@ -400,8 +400,11 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 ■ 騙されたと思って「✓」「☁」と「.url ショートカット」で遊んでみてください！
                 ----------------------------------------------------------------------
 
-                このデモドライブは設定もログインも通信も不要の完全オンメモリ体験版
-                ですが、使い勝手は本番さながらに作り込んであります！
+                このデモドライブは設定も Google ログインもインターネット接続も不要の
+                アプリ内蔵サンプルですが、使い勝手は本番さながらに作り込んであります！
+                （※起動時の Microsoft Store ライセンス確認や、サンプル内の `.url` を
+                  ブラウザーで開く場合を除く。メモ帳等で開いた際の一時展開ファイルは
+                  ウィンドウ終了時・ライセンス有効化時・次回起動時に自動整理します）
 
                   1. 「✓」と「☁」の状態遷移で遊んでみる
                      ・最初から「✓」が付いているファイル（この README.txt など）
@@ -428,7 +431,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                   README.txt
                     … いま開いている私のひとり語り案内文（初期: ✓）
                   デモドライブへようこそ！.txt
-                    … Google API キー自作のドタバタ秘話＆無料 AI 配膳ロボット作戦（初期: ✓）
+                    … Google OAuth 接続キー（JSON）自作のドタバタ秘話＆無料 AI 配膳ロボット作戦（初期: ✓）
                   サンプル書類\
                     … 禁止文字の全角変換・同名重複ファイルの自動区別・.url 例（✓ と ☁ 混在）
                   PlainDriveよもやま話\
@@ -449,7 +452,8 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 購入前にはご自身の無料 OAuth 接続キー（JSON）の簡易確認を行え、
                 Google ログインは購入後に行います。製品版を有効にすると、複数の Google
                 アカウントのストレージ（マイドライブ全体）を同時にマウントできるようになり、
-                このデモ用の一時ファイルも自動で綺麗に片付きます。
+                このデモ用の一時展開ファイルもウィンドウ終了時・ライセンス有効化時・
+                次回起動時に自動整理（削除を実行）されます。
 
                 ----------------------------------------------------------------------
                 ■ 開発の歩み（抜粋）
@@ -480,7 +484,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
 
                 PlainDrive の閲覧専用デモドライブへようこそ！！
 
-                初回起動から、OAuth 接続キーの登録も Google ログインも通信もなしで、
+                初回起動から、OAuth 接続キーの登録も Google ログインもインターネット接続もなしで、
                 そのまま PlainDrive エクスプローラーの操作感を試せるようにしてあります。
 
                 『サンプル書類\』で Windows 禁止文字の全角変換や同名重複ファイルの
@@ -552,7 +556,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                    こっちで磨き上げた専用プロンプトを 1 発渡して、
                    Google Cloud を AI に自動操作してもらえばいいのでは！？」
 
-                さっそく無料版の Muse を使ってテストで Google API キーを取得させてみた
+                さっそく無料版の Muse を使ってテストで Google OAuth 接続キー（JSON）を取得させてみた
                 ところ、ちゃんと `client_secret_*.json` をダウンロードできたんです！
                 ちなみに「何分かかったか」は、自分で計るのすら面倒だったので録画した
                 動画ファイルのパスを AI に渡して調べさせました（笑）。ズボラを極めて
@@ -594,7 +598,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                    上限に引っかかり、他のユーザーまで巻き添えで制限がかかって使い物に
                    ならなくなる課題がありました。
 
-                そこでユーザーが各自で無料の Google API キーを登録する方式にすれば、
+                そこでユーザーが各自で無料の Google OAuth 接続キー（JSON）を登録する方式にすれば、
                 API の割り当て枠が「自分ひとり専用」になるため、他人の利用に巻き込まれる
                 アプリ全体の転送・API 上限をまるっと回避でき、月額なしの買い切りモデルを
                 健全に維持できるわけです。
@@ -672,8 +676,9 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 ツリーの両方へ即座に表示します。
 
                 しかも両方とも、最初はちゃんと「☁（クラウド上のみ）」のアイコンが
-                付いていて、あなたがダブルクリックした瞬間に「☁ → ✓」へパッと
-                切り替わります！ イースターエッグにまで手抜きゼロの仕様です（笑）。
+                付いていて、隠しメモは開くと「☁ → ✓」に、隠しフォルダーは中の
+                3 ファイルをすべて開くと「☁ → ✓」に切り替わります！
+                イースターエッグにまで手抜きゼロの仕様です（笑）。
 
                 ----------------------------------------------------------------------
                 ■ さあ、隣の「.いにしえの隠し部屋」を覗いてみてください！
@@ -1008,42 +1013,47 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                     上で 1 MiB のスライディング先読みバッファを回して直接ストリーミング！
                     数 GB の動画の途中へシークしても、C ドライブには 1 バイトもキャッシュ
                     ファイルを作りません。
-                  ・16 MB 以下のファイル編集：
+                  ・16 MiB（約 16.8 MB）以下のファイル編集：
                     メモ帳や Excel・画像ファイル等の日常編集は RAM 上で直接読み書きして、
-                    閉じたタイミングで Google ドライブへそのまま保存します。
-                  ・16 MB を超える大容量ファイルの新規アップロード：
+                    アプリの上書き保存（FlushFileBuffers）やファイルを閉じたタイミングで
+                    Google ドライブへそのまま保存します。
+                  ・16 MiB を超える大容量ファイルの新規アップロード：
                     エクスプローラーから Z:\ へドラッグ＆ドロップすると、ローカルに
                     一時コピーを作らずパイプ経由でそのままストリーミング送信します！
+                    （先頭からのファイル全体の一括上書きもサイズを問わず対応しています）
 
                 ※ ただし誠実に例外も書いておきます！
                   「SSD 消費 0 バイト」は仮想 USB ドライブ上のファイル本体キャッシュの
                   話であり、以下の場合はローカル領域を使用します：
                     (1) アプリ自身の設定・診断ログ等の小さな管理データ
-                    (2) PlainDrive エクスプローラーから一時閲覧するときの展開ファイル
-                    (3) 「PC へ保存」でローカルへ書き出したファイル
+                    (2) 内蔵デモドライブやオフライン閲覧時の一時展開ファイル（%TEMP%\PlainDrive-open）
+                    (3) 「PCへ保存…」でローカルへ書き出したファイル
                   また、ローカル一時ファイルを作らないストリーミング方式の性質上、
-                  「16 MB を超える既存ファイルの部分上書き・追記」や「動画編集ソフト
+                  「16 MiB を超える既存ファイルの部分上書き・追記」や「動画編集ソフト
                   からの直接書き出し（書き込み位置の巻き戻し）」には非対応です。
                   そういう重い書き出しだけは一度ローカル PC へ保存してから Z:\ へ
                   コピーしてあげてくださいね！
 
                 ----------------------------------------------------------------------
-                ■ 2. 標準モード（Windows 11 Cloud Files API・追加ドライバー不要）
+                ■ 2. 標準モード（Windows 11 Cloud Files API・Dokan 未導入時の既定）
                 ----------------------------------------------------------------------
 
                 「会社の PC でドライバーは入れられない」「オフラインでも持ち歩きたい
                 書類がある」というときは、Windows 11 標準の Cloud Files API（`cldapi.dll`）
-                を使う標準モードが活躍します！
+                を使う標準モードが活躍します！（Dokan 未導入時の既定。Dokan 導入済み
+                環境では仮想 USB モードが初期選択になります）
 
                   ・追加ドライバーも管理者権限も一切不要で、すぐ使える。
                   ・エクスプローラー左ペインに自然に表示され、「☁（クラウドのみ）」と
                     「✓（この PC に保存済み）」が一目で分かる。
-                  ・容量を空けたいときは右クリック「空き領域を増やす」で即座にクラウド
-                    専用プレースホルダーへ戻せる！
+                  ・開いたファイル（接続中の PlainDrive エクスプローラーから開いたもの
+                    を含む）や新規保存ファイル、常時保持ファイルが `%USERPROFILE%\PlainDrive`
+                    配下にローカル保存され、容量を空けたいときは同期済みかつ未使用の
+                    ファイルを右クリック「空き領域を増やす」でクラウド専用へ戻せる！
 
-                ドライブ（登録項目）ごとに「大容量メディア置き場は仮想 USB（Z:）、
-                オフライン作業用フォルダーは標準モード」と自由に使い分けられるのが
-                PlainDrive のいちばんの強みです。
+                1 Google アカウント＝マイドライブ全体の登録単位で、「大容量メディア用の
+                アカウント A は仮想 USB（Z:）、オフライン作業用のアカウント B は標準モード」
+                と自由に使い分けられるのが PlainDrive のいちばんの強みです。
 
                 ======================================================================
                                                               ひなたMAX@hinatamaxxx より
@@ -1081,8 +1091,10 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 そこで PlainDrive は、クラウドマウント界の老舗 OSS である `rclone` の
                 定石設計に準拠し、禁止文字を対応する全角記号（`：` `／` `？` など）へ
                 「決定論的かつ完全に可逆（1 対 1）」に変換しています。
-                元から全角文字を含んでいた名前ともエスケープで厳密に区別するため、
-                Windows 側と Google ドライブ側の往復で名前が壊れることはありません。
+                元から全角記号を含んでいた名前や Windows 予約デバイス名（`CON`・`NUL` 等）は
+                エスケープ接頭辞 `‛`（U+201B）で区別し、末尾スペースは `␠`、末尾ピリオドは
+                `．` に変換（表示名は Unicode NFC 正規化）するため、Windows 側と
+                Google ドライブ側の往復で名前が壊れることはありません。
 
                 ----------------------------------------------------------------------
                 ■ 罠 2：同じフォルダーに「同じ名前のファイル」が複数存在する世界
@@ -1102,21 +1114,22 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 という、背筋が凍るような事故が起きます。
 
                 PlainDrive では、同一フォルダー内に同名ファイルが見つかった場合、
-                作成日時が一番古いファイルを正本（`進行表.csv`）とし、2 件目以降には
-                不変のファイル ID 先頭 8 文字を添えた `進行表 (~7f3a9c12).csv` として
-                自動で分離表示します。内部の読み書きもすべてファイル ID に紐づけるため、
-                別ファイルを取り違える心配がありません！
+                作成日時（`CreatedTime`）が一番古いファイル（同時刻時は `fileId` の
+                辞書順）を正本（`進行表.csv`）とし、2 件目以降には不変のファイル ID
+                先頭 8 文字を添えた `進行表 (~7f3a9c12).csv`（接頭辞衝突時は拡張／
+                連番付与）として自動で分離表示します。正本側が削除・移動・改名されると、
+                残った重複ファイルが次回の一覧更新で元の名前に戻ります。内部の読み書きも
+                すべてファイル ID に紐づけるため、別ファイルを取り違える心配がありません！
 
                 ----------------------------------------------------------------------
                 ■ おまけの安全設計：永久削除（files.delete）は一切しない！
                 ----------------------------------------------------------------------
 
                 もうひとつ徹底しているのが削除の安全境界です。
-                PlainDrive からファイルを削除しても、復元不能な完全削除 API
-                （`files.delete`）はコード上から一切呼び出さず、必ず Google ドライブの
-                「ごみ箱へ移動（`trashed=true`）」のみを行います。
-                万が一うっかり消してしまっても、30 日以内なら Google ドライブの
-                ごみ箱から落ち着いて復元できますよ！
+                PlainDrive からファイルを削除しても、永久削除 API（`files.delete`）は
+                使用せず Google ドライブのごみ箱移動（`trashed=true`）のみを行います
+                （通常 30 日間、ごみ箱から完全削除されておらず復元権限がある場合に
+                Google ドライブ側から復元可能）！
 
                 『サンプル書類\』に実際の見本を置いてあるので、ぜひ見比べてみてくださいね。
 
@@ -1178,11 +1191,11 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                 上限に引っかかり、他のユーザーまで巻き添えで制限がかかってしまいます。
 
                 そこで PlainDrive は、中継サーバーを持たず、ユーザー各自で無料の
-                Google API キーを登録して直接通信する設計にしました。
+                Google OAuth 接続キー（JSON）を登録して直接通信する設計にしました。
 
                   ・データの保存先：あなたご自身の Google ドライブ
                   ・ファイル処理の実行：100% あなたの Windows PC の中だけ
-                  ・Google との通信：あなたご自身の無料 Google API キーで直接通信
+                  ・Google との通信：あなたご自身の無料 Google OAuth 接続キー（JSON）で直接通信
                   ・開発者の中継サーバー・毎年の審査維持費：どちらもゼロ（0 円！）
 
                 この構造には大きなメリットがあります。
@@ -1198,7 +1211,7 @@ public sealed class InMemoryDemoDriveBackend : IVaultBackend, IVaultFileSystem
                   4. 開発者側に「ユーザーが増えるほど赤字になる継続コスト」が発生しない
                      ため、買い切りモデルを健全かつ長期的に続けられます。
 
-                セットアップ時にご自身の Google API キーを作るひと手間をお願いしている
+                セットアップ時にご自身の Google OAuth 接続キー（JSON）を作るひと手間をお願いしている
                 のは、こうしたコスト面・上限面の現実的な壁を乗り越え、買い切りモデルを
                 無理なく維持するためなんです。ご理解いただけたら嬉しいです！
 

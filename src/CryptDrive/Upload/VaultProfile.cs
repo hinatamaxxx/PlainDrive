@@ -287,22 +287,6 @@ public static class VaultCatalog
     }
 
     /// <summary>
-    /// Removes what a vault's former Explorer folder (renamed: it has a new one) holds of the vault only: the files that
-    /// are cloud-only placeholders (their data is in the vault, none of it here, none pinned to stay on this device),
-    /// one by one (<see cref="LocalCleanup"/>), then the folders left empty. Anything else (a file with local data, a
-    /// pinned one, a link, what cannot be read, or a file put there a moment ago) stays, with its folders. True when the
-    /// folder is gone.
-    /// </summary>
-    public static bool RemoveCloudOnlyLeftover(string folder)
-    {
-        if (!Directory.Exists(folder)) return false;
-        LocalCleanup.Remove(CloudOnlyFiles(folder, []), LocalCleanup.FoldersOf(folder));
-        if (Directory.Exists(folder)) return false;
-        Console.WriteLine("Removed a former Explorer folder (nothing in it was kept on this PC).");
-        return true;
-    }
-
-    /// <summary>
     /// The cloud-only placeholders under <paramref name="folder"/> (files whose data is not on this PC, not pinned), each as
     /// it is now, for <see cref="LocalCleanup.Remove"/>. Links and <paramref name="localOnly"/> folders are not looked into.
     /// </summary>

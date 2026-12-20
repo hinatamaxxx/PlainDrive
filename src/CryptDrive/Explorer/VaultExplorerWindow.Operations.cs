@@ -1390,20 +1390,6 @@ public sealed partial class VaultExplorerWindow
     }
 
     /// <summary>
-    /// Explorer-identical conflict scan for uploading local items into a vault folder: delegates directly to
-    /// <see cref="TransferQueue.ScanUploadConflictsAsync"/> so there is a single production conflict scanner.
-    /// </summary>
-    internal static Task<List<string>> FindLocalUploadConflictsAsync(
-        IVaultFileSystem fileSystem, IReadOnlyList<string> localPaths, string destination,
-        IReadOnlyCollection<string> localOnly, CancellationToken token = default) =>
-        TransferQueue.ScanUploadConflictsAsync(
-            fileSystem,
-            localPaths.Select(path => (ITransferSource)new LocalTransferSource(path, requireReceipt: false)).ToList(),
-            destination,
-            localOnly,
-            token: token);
-
-    /// <summary>
     /// Explorer-identical conflict scan for moving/copying vault items into a destination folder: matching folders
     /// merge automatically unless leaf files or file&lt;-&gt;folder types collide.
     /// </summary>

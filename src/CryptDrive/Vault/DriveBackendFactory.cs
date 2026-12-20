@@ -222,9 +222,6 @@ public static class DriveBackendFactory
             catch (ObjectDisposedException) { }
         }
     }
-
-    /// <summary>For tests: registers an externally constructed <see cref="PassthroughDriveBackend"/> for <see cref="InvalidateAllActiveListings"/> tracking.</summary>
-    internal static void TrackForTesting(PassthroughDriveBackend backend) => TrackIfPassthrough(backend);
 }
 
 /// <summary>
@@ -244,7 +241,6 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
         Directory.CreateDirectory(_root);
     }
 
-    public string RootFolder => _root;
     public VaultIndex Index { get; } = new();
 
     private string FullPath(string normalizedPath) =>

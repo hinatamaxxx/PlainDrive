@@ -298,9 +298,6 @@ public sealed partial class CryptDriveWindow
     /// <summary>Google Drive and an account's address, as one line: "Googleドライブ · someone@example.com" (no brackets).</summary>
     internal static string GoogleDriveWithEmail(string? email) => Loc.F("Google ドライブ · {0}", email ?? "");
 
-    /// <summary>Whether the vault's own Google account is not signed in (another may be): its vault cannot be used now.</summary>
-    internal static bool IsOtherAccounts(VaultProfile vault) => VaultAccounts.Resolve(vault) is VaultAccount.SignedOut or VaultAccount.Waiting or VaultAccount.Unresolved;
-
     /// <summary>What a group's header says of its drives, folded or not: how many, and how many are connected.</summary>
     internal static string AccountGroupSummary(IReadOnlyCollection<VaultProfile> vaults)
     {
@@ -916,12 +913,6 @@ public sealed partial class CryptDriveWindow
     /// <summary>For the tests: the vault whose settings window is open (null when none is).</summary>
     internal string? OpenVaultSettingsIdForTesting => _vaultSettingsId;
 
-    /// <summary>For the tests: asks for a vault's settings as "設定" and CryptDrive's explorer's ⚙ do (with one open, it turns to that vault).</summary>
-    internal void OpenVaultSettingsForTesting(string vaultId) => OpenVaultSettings(vaultId);
-
-    /// <summary>What the drive's display name is.</summary>
-    internal static string VaultFolderNameLabel => Loc.T("ドライブ名");
-
     /// <summary>Under <see cref="VaultFolderNameLabel"/>: local display name note.</summary>
     internal static string VaultFolderNameNote => Loc.T("このPC上での表示名を変更します（Google ドライブ上の「マイドライブ」自体は変更されません）。");
 
@@ -1267,50 +1258,6 @@ public sealed partial class CryptDriveWindow
         return formatted.WidthIncludingTrailingWhitespace > text.ActualWidth + 0.5;
     }
 
-    /// <summary>The red of what cannot be undone (Windows 11's critical colour), as the words of the light look.</summary>
-    internal static readonly Color DangerColor = Color.FromRgb(0xC4, 0x2B, 0x1C);
-
-    /// <summary>The red of a deleting button's words: Windows 11's critical red when light, a softer one that reads on dark.</summary>
-    internal static Color DangerTextColor(bool dark) => dark ? Color.FromRgb(0xF8, 0x71, 0x71) : DangerColor;
-
-    /// <summary>
-    /// A button that deletes for good, as Windows 11 Settings draws one: the theme's usual button (its background and
-    /// outline, nothing that makes it look like the main button), with only its words in a quiet red
-    /// (<see cref="DangerTextColor"/>); under the pointer and while pressed, a faint red wash and a reddish outline.
-    /// Greyed out, it takes the disabled look of any other button.
-    /// </summary>
-    internal static void PaintDanger(Button button)
-    {
-        var red = DangerTextColor(ModernChrome.IsDark());
-        SolidColorBrush Brush(byte alpha)
-        {
-            var brush = new SolidColorBrush(Color.FromArgb(alpha, red.R, red.G, red.B));
-            brush.Freeze();
-            return brush;
-        }
-        button.ClearValue(Control.BackgroundProperty);
-        button.ClearValue(Control.BorderBrushProperty);
-        button.Foreground = Brush(0xFF);
-        // (the Fluent theme's button takes these for the pointer over it and for pressing it)
-        button.Resources["ButtonForegroundPointerOver"] = Brush(0xFF);
-        button.Resources["ButtonBackgroundPointerOver"] = Brush(0x22);
-        button.Resources["ButtonBorderBrushPointerOver"] = Brush(0x66);
-        button.Resources["ButtonForegroundPressed"] = Brush(0xD0);
-        button.Resources["ButtonBackgroundPressed"] = Brush(0x33);
-        button.Resources["ButtonBorderBrushPressed"] = Brush(0x80);
-    }
-
-    /// <summary>
-    /// What deleting a vault does, said in the dialog that asks: in Google Drive the vault's folder goes to Drive's
-    /// trash (30 days, then Google Drive deletes it), and on this PC everything of it goes, its folder too.
-    /// </summary>
-    internal static string DeleteVaultExplanation(VaultProfile vault) => string.Join('\n',
-        Loc.T("・Google ドライブ上：対象フォルダーを Google ドライブの「ごみ箱」に移動します。30日以内であれば復元でき、30日後に Google ドライブの仕様により自動削除されます。"),
-        vault.SyncFolder.Length > 0
-            ? Loc.F("・このPC上：一覧・エクスプローラー表示、およびこのPCの同期フォルダー（オフラインデータを含む）をすべて削除します。\n　同期フォルダー：{0}", ShownFolder(vault.SyncFolder))
-            : Loc.T("・このPC上：一覧の設定を削除します。"),
-        Loc.T("※ファイルの転送や Google ドライブへのアップロードが完了するまで、削除できません。"));
-
     /// <summary>The button of a vault's setting: a normal, easy-to-press size (the rows keep a little room between them).</summary>
     private Button InlineButton(string text, Action click)
     {
@@ -1541,7 +1488,7 @@ public sealed partial class CryptDriveWindow
             : usbLetter is { } usbOnly ? ("#16A34A", Loc.F("接続中（仮想 USB ドライブ：{0}:\\）", usbOnly))
             : inUse ? ("#16A34A", Loc.F("接続中（エクスプローラー統合：「{0}」）", vault.Name))
             : ((string?)null, Loc.T("接続中　Google ドライブに接続しています…"));
-        var status = new Grid { Margin = new Thickness(0, 4, 0, 0), Tag = new LockMark() };
+        var status = new Grid { Margin = new Thickness(0, 4, 0, 0) };
         status.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         status.ColumnDefinitions.Add(new ColumnDefinition());
         var active = dot == "#16A34A";
@@ -1959,12 +1906,6 @@ public sealed partial class CryptDriveWindow
         return deletion;
     }
 
-    /// <summary>The words typed to confirm deleting a vault for good (as GitHub asks for a repository's name).</summary>
-    internal const string DeletePhrase = "delete my data";
-
-    /// <summary>The question of the last step of deleting a vault: what it really does (Google Drive's trash) in its heading.</summary>
-    internal static string DeleteVaultQuestion(string vaultName) => Loc.F("「{0}」を削除しますか？\n（Google ドライブのごみ箱へ移動）", vaultName);
-
     /// <summary>
     /// Shared two-row neutral summary card used by both single-vault removal (<see cref="RemoveSummary"/>) and
     /// Google account removal (<see cref="AccountRemoveSummary"/>): Row 1 states that Google Drive files stay intact
@@ -2135,7 +2076,7 @@ public sealed partial class CryptDriveWindow
 
         body.Children.Add(new TextBlock
         {
-            Text = Loc.T("/マイドライブ（オフライン・メモリ内サンプル表示）"),
+            Text = Loc.T("/マイドライブ（設定・ログイン不要のアプリ内蔵サンプル）"),
             FontSize = 12,
             Opacity = 0.7,
             Margin = new Thickness(0, 2, 0, 0),
@@ -3881,54 +3822,6 @@ public sealed partial class CryptDriveWindow
         return null;
     }
 
-    /// <summary>Opens a Fluent modal zoom dialog displaying an API setup screenshot at full clarity, fitted to the screen.</summary>
-    internal static void ShowApiGuideZoomDialog(Window? owner, string title, string caption, System.Windows.Media.Imaging.BitmapImage image)
-    {
-        var window = Dialogs.Create(owner, title, 1100);
-        window.SizeToContent = SizeToContent.Manual;
-        window.ResizeMode = ResizeMode.CanResize;
-        window.MinWidth = 640;
-        window.MinHeight = 460;
-        var desiredWidth = Math.Clamp(image.PixelWidth + 64, 860, 1480);
-        var desiredHeight = Math.Clamp(image.PixelHeight + 170, 620, 1040);
-        FitToScreen(window, desiredWidth, desiredHeight);
-
-        var close = Dialogs.Action(Loc.T("閉じる"), accent: true);
-        close.IsDefault = true;
-        close.IsCancel = true;
-        close.Click += (_, _) => window.Close();
-        System.Windows.Automation.AutomationProperties.SetAutomationId(close, "ApiGuideZoomCloseButton");
-
-        var header = new StackPanel { Margin = new Thickness(24, 8, 24, 8) };
-        header.Children.Add(new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-        if (!string.IsNullOrWhiteSpace(caption))
-            header.Children.Add(new TextBlock { Text = caption, TextWrapping = TextWrapping.Wrap, Opacity = 0.85, Margin = new Thickness(0, 4, 0, 0) });
-
-        var zoomImage = new Image { Source = image, Stretch = Stretch.Uniform };
-        RenderOptions.SetBitmapScalingMode(zoomImage, BitmapScalingMode.HighQuality);
-        System.Windows.Automation.AutomationProperties.SetAutomationId(zoomImage, "ApiGuideZoomImage");
-        var frame = new Border
-        {
-            Child = zoomImage,
-            Margin = new Thickness(24, 4, 24, 12),
-            Padding = new Thickness(4),
-            BorderThickness = new Thickness(1),
-            CornerRadius = new CornerRadius(6)
-        };
-        frame.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
-
-        var root = new DockPanel { LastChildFill = true };
-        var footer = Dialogs.Footer(close);
-        DockPanel.SetDock(footer, Dock.Bottom);
-        root.Children.Add(footer);
-        DockPanel.SetDock(header, Dock.Top);
-        root.Children.Add(header);
-        root.Children.Add(frame);
-
-        window.Content = Dialogs.Frame(window, root);
-        Dialogs.Show(window);
-    }
-
     /// <summary>The JSON file picker is open (it is modal, but the tray's flyout can still be clicked while it is).</summary>
     private bool _pickingJson;
     /// <summary>An OAuth client connectivity probe is in flight (blocks concurrent clicks and wizard close).</summary>
@@ -5124,7 +5017,6 @@ public sealed partial class CryptDriveWindow
 
     /// <summary>Width of the modal popup window for "ドライブを追加".</summary>
     internal const double AddVaultDialogWidth = 640;
-    internal const double CreateVaultDialogWidth = 640;
 
     private Window? _addVaultWindow;
     private Action? _refillAddVault;
@@ -5635,28 +5527,5 @@ public sealed partial class CryptDriveWindow
         var saved = AppSettings.Update(current => AddNewProfile(current, vault), required: true);
         _settings = saved;
         return saved;
-    }
-
-    private bool ShowVaultsAfter(Func<AppSettings>? save)
-    {
-        if (save is not null)
-        {
-            try { save(); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"Could not save settings.json: {Windows.AppLog.Describe(error)}");
-                Dialogs.Message(DialogOwner, Loc.T("設定できませんでした"), error.Message);
-                return false;
-            }
-        }
-        var from = _page;
-        _back.Clear();
-        _forward.Clear();
-        _page = Page.Vaults;
-        _toTop = true;
-        _scroll.ScrollToTop();
-        ApplySettings();
-        Enter(from, Page.Vaults);
-        return true;
     }
 }

@@ -169,12 +169,6 @@ public static class VaultFilesInUse
         return null;
     }
 
-    /// <summary>Windows Explorer-style lock refusal message naming the open file and locking app (when known).</summary>
-    public static string LockBlockedMessage(FileInUseInfo open, string vaultName) =>
-        open.AppName is { Length: > 0 } app
-            ? Loc.F("「{0}」が「{1}」によって開かれているため、「{2}」を切断できません。\n\nファイルを閉じてから、もう一度実行してください。", open.FileName, app, vaultName)
-            : Loc.F("「{0}」が別のプログラムによって開かれているため、「{1}」を切断できません。\n\nファイルを閉じてから、もう一度実行してください。", open.FileName, vaultName);
-
     /// <summary>Windows Explorer-style refusal message for delete, rename, move, overwrite, sign-out, remove, or quit.</summary>
     public static string OperationBlockedMessage(FileInUseInfo open) =>
         open.AppName is { Length: > 0 } app

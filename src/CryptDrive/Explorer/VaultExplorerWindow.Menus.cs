@@ -297,10 +297,6 @@ public sealed partial class VaultExplorerWindow
         return new MenuItem { Header = row, Template = CommandRowTemplate, StaysOpenOnClick = true, Focusable = false, Tag = "CommandRow" };
     }
 
-    /// <summary>For the tests: the tiles of a menu's command row (its words, whether each can be used), in order.</summary>
-    internal static IReadOnlyList<Button> CommandTilesForTesting(ContextMenu menu) =>
-        menu.Items.OfType<System.Windows.Controls.MenuItem>().FirstOrDefault(item => item.Tag as string == "CommandRow")?.Header is StackPanel row ? row.Children.OfType<Button>().ToList() : [];
-
     // ---------------------------------------------------------------- the list's menu
 
     private void OnListContextMenu(object sender, ContextMenuEventArgs e)

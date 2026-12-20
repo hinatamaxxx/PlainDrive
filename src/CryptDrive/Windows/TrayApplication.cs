@@ -1385,6 +1385,9 @@ public sealed class TrayApplication : IDisposable
             _window.AllowClose = true;
             _window.CloseSetupWizardForExit();
             _window.Close();
+            // (a copy a program still had open when its explorer window closed)
+            try { Explorer.OpenedFiles.CleanUp(); }
+            catch { }
             _app.Shutdown();
         }
     }
@@ -1436,6 +1439,9 @@ public sealed class TrayApplication : IDisposable
         _shutdownGuard.Release();
         _window.ReleaseTransferProtections();
         _clickWait.Stop();
+        // First (Windows may end the process before the rest is done): no decrypted copy opened from the explorer stays.
+        try { Explorer.OpenedFiles.CleanUp(); }
+        catch { }
         Bridge[] bridges;
         lock (_bridges) bridges = _bridges.Values.ToArray();
         // Cancel transfers and wait for their background work/vault disposal without blocking on the UI dispatcher.
@@ -1470,8 +1476,6 @@ public sealed class TrayApplication : IDisposable
             var hiding = Task.Run(() => { foreach (var vault in leaving) LockedExplorerFolder.HideWhileLocked(vault.SyncFolder, vault.Name, vault.Id); });
             if (!hiding.Wait(TimeSpan.FromSeconds(8))) Console.Error.WriteLine("Taking the locked vaults out of Explorer did not finish before Windows ended the session.");
         }
-        try { Explorer.OpenedFiles.CleanUp(); }
-        catch { }
         Console.WriteLine($"The session ends: {stopped.Count} of {bridges.Length} bridge(s) stopped, {leaving.Count} vault(s) taken out of Explorer.");
     }
 

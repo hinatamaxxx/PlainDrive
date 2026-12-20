@@ -17,6 +17,7 @@ namespace CryptDrive.Tests;
 /// button, the on/off switch that waits for its change to be saved, the drop-down list that the mouse wheel does not
 /// switch, and the progress ring. Nothing is shown on screen and no setting is read or written.
 /// </summary>
+[Collection(LanguageCollection.Name)]
 public sealed class UiInteractionTests
 {
     /// <summary>Runs <paramref name="test"/> on a new STA thread (WPF's controls need one), rethrowing what it threw.</summary>

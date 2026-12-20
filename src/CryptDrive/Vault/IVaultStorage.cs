@@ -229,9 +229,6 @@ public interface IVaultStorage : IDisposable
     async Task<bool> FileExistsAsync(string path, CancellationToken cancellationToken = default) =>
         await FindAsync(path, cancellationToken) is { IsDirectory: false };
 
-    async Task<bool> DirectoryExistsAsync(string path, CancellationToken cancellationToken = default) =>
-        await FindAsync(path, cancellationToken) is { IsDirectory: true };
-
     Task<IReadOnlyList<StorageEntry>> ListAsync(string directory, CancellationToken cancellationToken = default) => Task.FromResult(List(directory));
 
     /// <summary>A whole (small) file as the store has it now: never an older copy of it (the vault's key file, its configuration).</summary>
@@ -298,18 +295,6 @@ public interface IVaultStorage : IDisposable
     /// the same time share one warming. A store that answers at once (a folder on this PC) has nothing to do.
     /// </summary>
     Task WarmTreeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
-
-    /// <summary>
-    /// The entries of many folders at once (empty for a folder that does not exist): a cloud answers the folders it has
-    /// listed from memory and lists the others together (Google Drive: <see cref="Google.DriveApi.ListParentsAsync"/>).
-    /// </summary>
-    async Task<IReadOnlyDictionary<string, IReadOnlyList<StorageEntry>>> ListManyAsync(IReadOnlyList<string> directories, CancellationToken cancellationToken = default)
-    {
-        var listed = new System.Collections.Concurrent.ConcurrentDictionary<string, IReadOnlyList<StorageEntry>>(StringComparer.Ordinal);
-        await Parallel.ForEachAsync(directories.Distinct(StringComparer.Ordinal), new ParallelOptions { MaxDegreeOfParallelism = 16, CancellationToken = cancellationToken },
-            async (directory, token) => listed[directory] = await ListAsync(directory, token));
-        return listed;
-    }
 }
 
 /// <summary>

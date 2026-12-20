@@ -1379,50 +1379,33 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             _changeLock.Release();
         }
 
-        PathWriteGateLease? pathGate = null;
-        try
+        using (var pathGate = await AcquirePathWriteGateAsync(candidateParentId, leafName, cancellationToken).ConfigureAwait(false))
         {
             string parentFolderId;
             string canonicalParentPath;
             ResolvedDriveChild? existingChild = null;
 
-            while (true)
+            await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                pathGate = await AcquirePathWriteGateAsync(candidateParentId, leafName, cancellationToken).ConfigureAwait(false);
-
-                await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
-                try
+                (parentFolderId, canonicalParentPath) = await ResolveOrEnsureParentAsync(parentPath, candidateParentId, cancellationToken).ConfigureAwait(false);
+                var snapshot = await GetDirectorySnapshotAsync(parentFolderId, canonicalParentPath, forceRefresh: false, cancellationToken).ConfigureAwait(false);
+                snapshot.ByWindowsName.TryGetValue(leafName, out existingChild);
+                if (existingChild is not null)
                 {
-                    (parentFolderId, canonicalParentPath) = await ResolveOrEnsureParentAsync(parentPath, expectedParentFolderId, cancellationToken).ConfigureAwait(false);
-                    if (!string.Equals(parentFolderId, candidateParentId, StringComparison.Ordinal))
+                    if (existingChild.Item.IsFolder)
                     {
-                        candidateParentId = parentFolderId;
+                        if (createOnly)
+                            throw new StorageConflictException(normalized, "already exists");
+                        throw new IOException(Loc.F("「{0}」はフォルダーのため上書きできません。", leafName));
                     }
-                    else
-                    {
-                        var snapshot = await GetDirectorySnapshotAsync(parentFolderId, canonicalParentPath, forceRefresh: false, cancellationToken).ConfigureAwait(false);
-                        snapshot.ByWindowsName.TryGetValue(leafName, out existingChild);
-                        if (existingChild is not null)
-                        {
-                            if (existingChild.Item.IsFolder)
-                            {
-                                if (createOnly)
-                                    throw new StorageConflictException(normalized, "already exists");
-                                throw new IOException(Loc.F("「{0}」はフォルダーのため上書きできません。", leafName));
-                            }
-                            if (existingChild.IsGoogleDocShortcut)
-                                throw new UnauthorizedAccessException(Loc.T("Google ドキュメント等のショートカットは読み取り専用です。"));
-                        }
-                        break;
-                    }
+                    if (existingChild.IsGoogleDocShortcut)
+                        throw new UnauthorizedAccessException(Loc.T("Google ドキュメント等のショートカットは読み取り専用です。"));
                 }
-                finally
-                {
-                    _changeLock.Release();
-                }
-
-                pathGate.Value.Dispose();
-                pathGate = null;
+            }
+            finally
+            {
+                _changeLock.Release();
             }
 
             DriveItem uploaded;
@@ -1433,6 +1416,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 string? existingFileId = null;
                 string driveName = "";
                 string? expectedRevision = null;
+                DriveItem? priorItem = null;
+                IReadOnlySet<string>? preExistingIds = null;
 
                 if (createOnly)
                 {
@@ -1445,6 +1430,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     }
                     EnsureCanonicalWindowsName(leafName);
                     driveName = DriveNameCodec.ToDriveName(leafName);
+                    preExistingIds = liveSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
                 }
                 else if (expected is not null)
                 {
@@ -1475,6 +1461,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     existingFileId = live.Id;
                     driveName = live.Name;
                     expectedRevision = expected.Revision;
+                    priorItem = live;
                 }
                 else
                 {
@@ -1486,6 +1473,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         {
                             existingFileId = liveExisting.Id;
                             driveName = liveExisting.Name;
+                            priorItem = liveExisting;
                         }
                         else
                         {
@@ -1509,11 +1497,13 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                             existingFileId = liveChild.Item.Id;
                             driveName = liveChild.Item.Name;
                             canonicalLeaf = liveChild.WindowsName;
+                            priorItem = liveChild.Item;
                         }
                         else
                         {
                             EnsureCanonicalWindowsName(leafName);
                             driveName = DriveNameCodec.ToDriveName(leafName);
+                            preExistingIds = liveSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
                         }
                     }
                 }
@@ -1562,7 +1552,9 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                             cancellationToken,
                             existingFileId,
                             verifyBeforeRetry,
-                            beforeFinalChunk).ConfigureAwait(false);
+                            beforeFinalChunk,
+                            priorItem,
+                            preExistingIds).ConfigureAwait(false);
                     }
                     else
                     {
@@ -1594,7 +1586,9 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                                 cancellationToken,
                                 existingFileId,
                                 verifyBeforeRetry,
-                                beforeFinalChunk).ConfigureAwait(false);
+                                beforeFinalChunk,
+                                priorItem,
+                                preExistingIds).ConfigureAwait(false);
                         }
                         else
                         {
@@ -1612,7 +1606,9 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                                 cancellationToken,
                                 existingFileId,
                                 verifyBeforeRetry,
-                                beforeFinalChunk).ConfigureAwait(false);
+                                beforeFinalChunk,
+                                priorItem,
+                                preExistingIds).ConfigureAwait(false);
                         }
                     }
                 }
@@ -1747,10 +1743,6 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             {
                 _changeLock.Release();
             }
-        }
-        finally
-        {
-            pathGate?.Dispose();
         }
     }
 
@@ -2516,12 +2508,15 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         cancellationToken,
                         existingFileId: liveDst.Id,
                         verifyBeforeRetry,
-                        beforeFinalChunk).ConfigureAwait(false);
+                        beforeFinalChunk,
+                        priorItem: liveDst).ConfigureAwait(false);
                 }
                 catch (StorageConflictException)
                 {
                     return false;
                 }
+
+                if (updated.Trashed) return false;
 
                 await _api.TrashAsync(liveSrc.Id, cancellationToken).ConfigureAwait(false);
             }
