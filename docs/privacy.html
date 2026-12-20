@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>プライバシーポリシー — PlainDrive</title>
 <meta name="description" content="PlainDrive プライバシーポリシー。開発者サーバーゼロ・テレメトリゼロ、Google Drive API との直接 HTTPS 通信、Windows DPAPI トークン保護、匿名化診断ログ（AppLog.Redacted）、MSIX アンインストール後の扱い、消費者契約法第8条準拠の免責・賠償上限、外部リンク送信先を明記しています。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/privacy.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
@@ -30,6 +43,53 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  function detectBrowserLang() {
+    var list = navigator.languages;
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++) {
+        var matched = normLang(list[i]);
+        if (matched) { return matched; }
+      }
+    }
+    return normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    lang = detectBrowserLang();
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <style>
@@ -160,6 +220,22 @@
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
   }
+
+  [data-pane] { display: none; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: block; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
 
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -336,7 +412,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
@@ -364,33 +440,46 @@
 
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="./index.html">
+    <a class="brand" href="./index.html" data-nav-page="index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="./index.html#how-it-works">仕組み</a>
-      <a href="./index.html#pricing">価格</a>
-      <a href="./index.html#faq">よくある質問</a>
-      <a href="./guides/index.html">活用ガイド</a>
-      <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="./support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
+      <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
   <h1>プライバシーポリシー</h1>
   <p class="lead">PlainDrive（開発者：<strong>ひなたMAX@hinatamaxxx</strong>）が扱うデータ、通信先、PC 内に保存する情報、Microsoft Store 版のアンインストール後の扱い、外部リンク送信先、および免責事項を記載しています。</p>
 
@@ -454,7 +543,7 @@
     <ul class="policy-list">
       <li><strong>Microsoft Store（Microsoft Corporation）：</strong>アプリのダウンロード、買い切りライセンス決済、注文履歴・返金サポート。</li>
       <li><strong>GitHub（GitHub, Inc.）：</strong>公開ソースコード閲覧、GitHub Issues への不具合報告、Security Advisories への脆弱性報告。</li>
-      <li><strong>Google フォーム（Google LLC）：</strong><a href="./contact.html">お問い合わせページ</a>のボタンから別タブで開いた場合の要望・不具合報告送信（送信内容は開発者 ひなたMAX@hinatamaxxx のアカウントへ届き、サポートおよび製品改善目的にのみ使用します）。</li>
+      <li><strong>Google フォーム（Google LLC）：</strong><a href="./contact.html" data-nav-page="contact.html">お問い合わせページ</a>のボタンから別タブで開いた場合の要望・不具合報告送信（送信内容は開発者 ひなたMAX@hinatamaxxx のアカウントへ届き、サポートおよび製品改善目的にのみ使用します）。</li>
     </ul>
   </section>
 
@@ -465,29 +554,927 @@
       <li><strong>バックアップの責任：</strong>本ソフトウェアを通じた操作は Google ドライブ上の実データへ直接反映されます。重要なデータは利用者自身の責任で必ず別の媒体等にも独立したバックアップを保管してください（詳細は <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a> 第 3 条・第 4 条をご確認ください）。</li>
     </ul>
   </section>
+  </div>
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+    <h1>Privacy Policy</h1>
+    <p class="lead">This policy explains what data PlainDrive (developer: <strong>hinatamaxxx</strong>) handles, which endpoints it connects to, what information is stored locally on your PC, what happens after uninstalling the Microsoft Store edition, external link destinations, and disclaimers.</p>
+
+    <div class="summary-box">
+      <h2>Summary</h2>
+      <ul>
+        <li><strong>Zero developer servers &amp; zero telemetry:</strong> PlainDrive never sends or collects your files, OAuth tokens, personal information, usage statistics, keystrokes, or session replays on any developer server.</li>
+        <li><strong>Direct HTTPS communication:</strong> Google Drive file operations and authentication communicate directly over HTTPS between your PC and official Google endpoints (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Separately, the app communicates with Microsoft Store (license verification, plus automatic startup and manual app update checks/downloads) and static GitHub Pages (sign-in completion page, setup guide reachability check, and setup prompt retrieval).</li>
+        <li><strong>Local-first protection:</strong> OAuth refresh tokens and sync state (<code>SyncState</code>) are encrypted with Windows DPAPI (change-feed cursors and lock markers are stored locally in plaintext). Local diagnostic logs anonymize Drive item names and paths via <code>AppLog.Redacted</code>, and copying from the in-app Support screen additionally masks email addresses, tokens, Windows SIDs, and user profile paths via <code>SanitizeDiagnosticLine</code>.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Network Endpoints and Handled Data</h2>
+      <ul class="policy-list">
+        <li><strong>Direct HTTPS with Google Drive API:</strong> Reading and writing mounted drives, listing items, change-feed sync, and OAuth authentication occur directly over HTTPS between PlainDrive on your PC and official Google APIs (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) with zero developer relay servers. The OAuth loopback <code>redirect_uri</code> binds exclusively to local <code>http://127.0.0.1:47821</code> (falling back automatically to an available loopback port if busy) and is protected with CSPRNG <code>state</code> verification and PKCE (<code>S256</code>).</li>
+        <li><strong>OAuth scopes and Limited Use compliance:</strong> Google sign-in requests <code>openid</code>, <code>email</code>, and <code>https://www.googleapis.com/auth/drive</code> to read, write, and sync your Google account's My Drive storage. Because PlainDrive mounts Google Drive directly without encryption, files are transferred in their native Google Drive format. PlainDrive's use and transfer to any other app of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, including the Limited Use requirements.</li>
+        <li><strong>Free Demo Drive (built-in sample requiring no setup or sign-in):</strong> "Try Demo Drive without setup" in the first-run wizard uses a read-only sample built directly into the app that works without Google sign-in or an internet connection (note that a Microsoft Store license check may run on startup, opening a Google Docs <code>.url</code> shortcut inside the sample opens Google's web page in your default browser, and opening sample files in external apps such as Notepad temporarily extracts them to <code>%TEMP%\PlainDrive-open</code> and attempts automatic cleanup when the Explorer window closes, when a license is activated, or on the next app launch).</li>
+        <li><strong>Microsoft Store one-time license verification and app updates:</strong> Purchasing, verifying ownership of the perpetual add-on (<code>FullLicense</code>), and checking/downloading app updates (automatically at launch or manually) use only Microsoft Store and Windows' standard <code>Windows.Services.Store</code> API. Payment information is processed by Microsoft Store and is never sent to the developer.</li>
+        <li><strong>Static page checks and prompt retrieval (GitHub Pages):</strong> After Google sign-in completes, the local loopback callback (<code>http://127.0.0.1:47821</code>, etc.) redirects to <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (falling back to local HTML if unreachable). PlainDrive may also send a <code>HEAD</code> request to <code>google-api-setup-guide.html</code> and a <code>GET</code> request to <code>ai-prompts.json</code> on GitHub Pages. On the sign-in completion page, display language and email are passed solely in the URL <code>#</code> fragment (never transmitted to the server, processed only in the browser, and immediately stripped from the address bar), and the custom URI scheme <code>plaindrive://auth-complete</code> returns focus to the app. Opening guide, support, or contact pages from the app appends <code>?lang=&lt;lang&gt;</code> (and flag <code>&amp;diag=1</code> without log text after copying diagnostics). Standard GitHub, Inc. HTTP logs (such as IP address) apply to GitHub Pages requests, with zero developer analytics, cookies, ad trackers, or external font loading.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Data Stored Locally on Your PC and How It Is Protected</h2>
+      <p>Note: In the Microsoft Store (MSIX) edition, Windows filesystem virtualization redirects <code>%APPDATA%\PlainDrive</code> to <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> and <code>%LOCALAPPDATA%\PlainDrive</code> to <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Google OAuth tokens and client JSON:</strong> Per-account OAuth tokens are encrypted with Windows DPAPI and stored in <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;key&gt;.bin</code>, while your registered client JSON (<code>%APPDATA%\PlainDrive\google-client.json</code>) is saved locally as plaintext JSON. These are sent over direct HTTPS only to official Google authentication endpoints (<code>oauth2.googleapis.com</code>) for sign-in, token refresh, and pre-purchase key verification—never to the developer or any other third-party server. Note that "Sign out…" and "Remove account…" inside the app delete only the locally saved tokens on this PC; to revoke Google-side access itself, remove the app under Google Account settings → "Third-party apps &amp; services".</li>
+        <li><strong>App settings and sync state:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> stores registered drive names, Google Drive folder ID/path, email address, account <code>sub</code> ID, and display preferences. Sync state (<code>SyncState</code> / <code>sync</code>) is encrypted with Windows DPAPI in <code>%LOCALAPPDATA%\PlainDrive</code>, whereas change-feed cursors (<code>changes\&lt;hash&gt;.txt</code>: account identifier and page token) and locked-folder markers (<code>explorer-locked\*.txt</code>: folder path) are stored locally as plaintext.</li>
+        <li><strong>Diagnostic log anonymization and safe sharing (<code>AppLog.Redacted</code> &amp; <code>SanitizeDiagnosticLine</code>):</strong> Local diagnostic log files (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) replace Drive item names and paths passed to <code>AppLog.Redacted</code> with <code>[item xxxxxxxx]</code> (with target exceptions summarized via <code>AppLog.Describe</code>). In addition, email addresses, OAuth tokens, Windows SIDs, and local user profile paths are masked by <code>SanitizeDiagnosticLine</code> when copied via the in-app Support screen ("Copy Diagnostic Log Only" / "Copy AI Support Text"). Logs are never sent automatically; always use the in-app copy buttons rather than attaching raw <code>.log</code> files.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Separation Between Local Drive Folders and Virtual USB Mode</h2>
+      <ul class="policy-list">
+        <li><strong>Standard Mode (<code>%USERPROFILE%\PlainDrive</code>):</strong> Uses the native Windows Cloud Files API. Files you open (including via connected <code>PlainDrive Explorer</code>), files newly saved or copied into the sync folder, and files marked "Always keep on this device" are stored locally in <code>%USERPROFILE%\PlainDrive\&lt;drive name&gt;</code> (synced, unused files can be freed back to cloud-only via right-click → "Free up space"). All other items remain 0-byte cloud placeholders (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> is used for viewing the built-in Demo Drive and offline read-only fallback, and is automatically cleaned up on Explorer window close, license activation, or next app startup.</li>
+        <li><strong>Virtual USB Drive Mode (separately installed <code>Dokan Library v2</code>):</strong> Virtual USB Drive Mode (<code>D:</code>–<code>Z:</code>) streams file contents directly in RAM without writing them to <code>%USERPROFILE%\PlainDrive</code>, consuming 0 bytes of local SSD space. By default, mounted drives are visible only to the current Windows user session (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. What Remains After Uninstalling the Microsoft Store Edition</h2>
+      <p>Uninstalling the Microsoft Store edition via Windows Settings → Apps automatically deletes app settings, OAuth tokens, sync metadata, diagnostic logs, and package cache, without affecting any data on Google Drive. What remains locally depends on Windows OS behavior and your mount mode:</p>
+      <ul class="policy-list">
+        <li><strong>Why Windows (MSIX) does not auto-delete the sync folder (data-protection design):</strong> Due to Windows MSIX security constraints, Store packages cannot run custom cleanup scripts on uninstall. Placing the Standard Mode folder (<code>%USERPROFILE%\PlainDrive</code>) outside the auto-wiped package cache prevents accidental loss of unsynced or in-progress local edits during reinstall or repair—the same design used by OneDrive and iCloud.</li>
+        <li><strong>Post-uninstall behavior by mount mode:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Standard Mode (<code>%USERPROFILE%\PlainDrive</code>):</strong> Uninstalling removes the File Explorer sidebar entry, while <code>%USERPROFILE%\PlainDrive</code> remains on disk containing opened files (<code>✓</code>), newly saved/copied files, and files set to "Always keep on this device". If you uninstall without removing drives or signing out (even after closing the app normally), 0-byte placeholder entries also remain.</li>
+            <li><strong>Virtual USB Drive Mode (Dokan <code>D:</code>–<code>Z:</code>):</strong> If used exclusively in Virtual USB Drive Mode, file contents are streamed directly in RAM and never written to <code>%USERPROFILE%\PlainDrive</code>, leaving no drive file cache behind after uninstall (files from prior Standard Mode use or Dokan-absent fallback remain in <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>One-step pre-uninstall cleanup and safe manual deletion:</strong> Before uninstalling, open <strong>Accounts</strong> → <strong>⋯</strong> → <strong>Remove account…</strong> (or remove the drive from the list) so PlainDrive automatically cleans up <code>%USERPROFILE%\PlainDrive</code>—while intentionally keeping unsent or locally modified user files safe. Because any remaining <code>%USERPROFILE%\PlainDrive</code> folder after uninstall may contain <strong>unsent local edits</strong>, always inspect and back up needed files before deleting it manually (manual deletion never deletes files on Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. External Links and External Transmissions</h2>
+      <p>This website uses zero external fonts (Google Fonts), external CDNs, session replay scripts, or automatic external <code>&lt;iframe&gt;</code> embeds. Simply viewing these pages triggers no automatic transmission to external providers.</p>
+      <p>Only when you explicitly click an external link to open it in a new tab will your IP address and submitted content be processed under the destination provider's privacy policy:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> App download, one-time license billing, order history, and refund support.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Public source code viewing, GitHub Issues bug reports, and private Security Advisories vulnerability reports.</li>
+        <li><strong>Google Forms (Google LLC):</strong> Feature requests and bug reports opened in a new tab from the <a href="./contact.html" data-nav-page="contact.html">Contact page</a> (submissions are delivered to developer hinatamaxxx's account and used solely for support and product improvement).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Disclaimer, Limitation of Liability, and Backup Responsibility (Consumer Contract Act Art. 8)</h2>
+      <ul class="policy-list">
+        <li><strong>No warranty, disclaimer, and slight-negligence liability cap:</strong> PlainDrive is provided "AS IS", without warranty of any kind, express or implied. To the maximum extent permitted by law, the developer (hinatamaxxx) shall not be liable for any damages arising from the use or inability to use the software (including data loss or corruption, business interruption, or restrictions or account actions by external services such as Google Drive), except for damages caused by the developer's willful misconduct or gross negligence, or where disclaimers or liability limitations are not permitted under Japan's Consumer Contract Act or other applicable mandatory laws. <strong>Where the developer bears liability for damages based on slight negligence under the Consumer Contract Act or other applicable laws, the developer's aggregate liability shall be capped at the amount actually paid by the user for the software license.</strong></li>
+        <li><strong>Backup responsibility:</strong> Operations performed through PlainDrive apply directly to live data on Google Drive. You are solely responsible for maintaining independent backups of important data on separate media or storage (see Sections 3 and 4 of <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+    <h1>隐私政策</h1>
+    <p class="lead">本政策说明 PlainDrive（开发者：<strong>hinatamaxxx</strong>）处理的数据、通信目标、存储在本地 PC 上的信息、Microsoft Store 版卸载后的处理方式、外部链接传输目标以及免责声明。</p>
+
+    <div class="summary-box">
+      <h2>概要</h2>
+      <ul>
+        <li><strong>零开发者服务器・零遥测：</strong>绝不向开发者服务器发送或收集您的文件、OAuth 令牌、个人信息、使用统计、按键记录或会话回放。</li>
+        <li><strong>直接 HTTPS 通信：</strong>Google 云端硬盘文件读写与认证在您的 PC 与 Google 官方端点（<code>googleapis.com</code>、<code>accounts.google.com</code>、<code>oauth2.googleapis.com</code>）之间直接通过 HTTPS 通信。此外，应用仅与 Microsoft Store（许可证验证以及含启动时自动检查在内的应用更新检查与下载）和 GitHub Pages 静态页面（登录完成页、设置指南可达性检查、设置提示词获取）通信。</li>
+        <li><strong>本地优先保护设计：</strong>OAuth 刷新令牌与同步状态（<code>SyncState</code>）使用 Windows DPAPI 加密保存（变更源游标等以本地明文保存）；本地诊断日志通过 <code>AppLog.Redacted</code> 对云端硬盘项目名和路径匿名化，在应用内支持界面点击复制时还会由 <code>SanitizeDiagnosticLine</code> 额外遮罩邮箱地址、令牌、Windows SID 与用户配置文件路径。</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. 通信目标与处理的数据</h2>
+      <ul class="policy-list">
+        <li><strong>与 Google Drive API 的直接 HTTPS 通信：</strong>已挂载驱动器的读写、目录列表、变更源同步以及 OAuth 认证均在您 PC 上的 PlainDrive 与 Google 官方 API（<code>www.googleapis.com</code>、<code>accounts.google.com</code>、<code>oauth2.googleapis.com</code>）之间直接进行 HTTPS 通信，不经过任何开发者中继服务器。OAuth 回环 <code>redirect_uri</code> 独占绑定在本地 <code>http://127.0.0.1:47821</code>（被占用时自动回退至空闲回环端口），并通过 CSPRNG <code>state</code> 校验与 PKCE（<code>S256</code>）进行保护。</li>
+        <li><strong>OAuth 权限范围与 Limited Use 合规：</strong>登录 Google 时请求的权限范围为 <code>openid</code>、<code>email</code> 和 <code>https://www.googleapis.com/auth/drive</code>，用于读写和同步整个“我的云端硬盘”。PlainDrive 是非加密直接挂载应用，文件以 Google 云端硬盘上的原始格式传输。PlainDrive 对从 Google API 获取的信息的使用及向其他应用的传输，完全遵守包括有限使用（Limited Use）要求在内的 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>。</li>
+        <li><strong>免费演示驱动器（免配置・免登录的应用内置示例）：</strong>首次向导中的“免设置试用演示驱动器”采用应用内置只读示例，无需 Google 登录或网络连接即可浏览（但应用启动时可能执行 Microsoft Store 许可证检查；打开示例内的 Google 文档 <code>.url</code> 快捷方式会在默认浏览器中打开 Google 网页；使用记事本等外部程序打开示例文件时会临时解压到 <code>%TEMP%\PlainDrive-open</code>，并在资源管理器窗口关闭、许可证激活或下次启动时尝试自动删除）。</li>
+        <li><strong>Microsoft Store 买断制许可证验证与应用更新：</strong>购买、验证永久附加组件（<code>FullLicense</code>）归属以及检查/获取应用更新（包括启动时自动检查与手动检查）仅使用 Microsoft Store 和 Windows 标准 <code>Windows.Services.Store</code> API。支付信息由 Microsoft Store 处理，不会发送给开发者。</li>
+        <li><strong>静态页面可达性检查与提示词获取（GitHub Pages）：</strong>Google 登录完成后，本地回环（<code>http://127.0.0.1:47821</code> 等）会重定向至 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>（不可达时回退到本地 HTML），并可能向 GitHub Pages 发送 <code>google-api-setup-guide.html</code> 的 <code>HEAD</code> 请求及 <code>ai-prompts.json</code> 的 <code>GET</code> 请求。登录完成页仅通过 URL 的 <code>#</code> 片段传递语言与邮箱（不发送到服务器，仅在浏览器内处理并立即从地址栏清除），认证后可通过自定义 URI 协议 <code>plaindrive://auth-complete</code> 返回应用。从应用内打开指南、支持或联系页面时，URL 查询参数仅附加 <code>?lang=&lt;语言&gt;</code>（复制诊断日志后跳转联系页时附加不含日志正文的 <code>&amp;diag=1</code>）。访问 GitHub Pages 适用 GitHub, Inc. 的标准 HTTP 日志（如 IP 地址），开发者不放置任何统计、Cookie、广告追踪器或外部字体加载。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. 保存在本地 PC 上的数据与保护方式</h2>
+      <p>※ 在 Microsoft Store 版（MSIX）中，受 Windows 虚拟化机制影响，下述 <code>%APPDATA%\PlainDrive</code> 实际重定向至 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code>，<code>%LOCALAPPDATA%\PlainDrive</code> 重定向至 <code>...\LocalCache\Local\PlainDrive</code>。</p>
+      <ul class="policy-list">
+        <li><strong>Google OAuth 令牌与客户端 JSON：</strong>各账号 OAuth 令牌通过 Windows DPAPI 加密保存在 <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;键&gt;.bin</code>；您导入的客户端 JSON（<code>%APPDATA%\PlainDrive\google-client.json</code>）以本地明文 JSON 保存。这些数据仅在登录、刷新令牌及购买前连接密钥验证时通过直接 HTTPS 发送至 Google 官方认证端点（<code>oauth2.googleapis.com</code>），绝不发送至开发者或其他第三方服务器。应用内的“退出登录…”和“删除账号…”仅删除本机保存的令牌；如需撤销 Google 端本身的访问授权，请在 Google 账号设置的“第三方应用和服务”中移除。</li>
+        <li><strong>应用设置与同步状态：</strong><code>%APPDATA%\PlainDrive\settings.json</code> 保存已注册驱动器名称、Google 云端硬盘文件夹 ID/路径、邮箱、账号 <code>sub</code> ID 与界面设置。同步状态（<code>SyncState</code> / <code>sync</code>）通过 Windows DPAPI 加密保存在 <code>%LOCALAPPDATA%\PlainDrive</code>；变更源游标（<code>changes\&lt;hash&gt;.txt</code>：记录账号标识与页令牌）及锁定文件夹标记（<code>explorer-locked\*.txt</code>：记录文件夹路径）以本地明文文本保存。</li>
+        <li><strong>诊断日志匿名化与安全分享（<code>AppLog.Redacted</code> 与 <code>SanitizeDiagnosticLine</code>）：</strong>本地诊断日志文件（<code>%LOCALAPPDATA%\PlainDrive\logs</code>）会通过 <code>AppLog.Redacted</code> 将云端硬盘项目名和路径替换为 <code>[item xxxxxxxx]</code>（相关异常由 <code>AppLog.Describe</code> 摘要）并仅本地保存。通过应用内支持界面的“仅复制诊断日志”或“复制 AI 咨询文本”复制时，<code>SanitizeDiagnosticLine</code> 会进一步遮罩邮箱地址、OAuth 令牌、Windows SID 与本地用户配置文件路径。应用无自动上传功能，对外分享时请勿直接附带原始 <code>.log</code> 文件，务必使用应用内复制按钮。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. 本地驱动器文件夹与虚拟 USB 模式的隔离</h2>
+      <ul class="policy-list">
+        <li><strong>标准模式（<code>%USERPROFILE%\PlainDrive</code>）：</strong>基于 Windows 原生 Cloud Files API。已打开的文件（含通过已连接的 <code>PlainDrive 资源管理器</code> 打开的文件）、新保存/复制到同步文件夹的文件，以及设为“始终保留在此设备上”的文件会本地保存在 <code>%USERPROFILE%\PlainDrive\&lt;驱动器名&gt;</code>（已同步且未占用的文件可右键“释放空间”恢复为仅云端）；其余均为实体仅在云端的 0 字节占位符（<code>☁</code>）。<code>%TEMP%\PlainDrive-open</code> 仅用于内置演示驱动器浏览及离线只读回退，并在窗口关闭、许可证激活或下次启动时自动清理。</li>
+        <li><strong>虚拟 USB 驱动器模式（另行安装的 <code>Dokan Library v2</code>）：</strong>虚拟 USB 模式（<code>D:</code>–<code>Z:</code>）不将文件本体写入 <code>%USERPROFILE%\PlainDrive</code>，而是直接在 RAM 中流式传输，实现本地 SSD 零占用。默认仅对当前 Windows 用户会话（<code>CurrentSession</code>）可见。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. 卸载 Microsoft Store 版后保留的内容</h2>
+      <p>在 Windows“设置”→“应用”中卸载 Microsoft Store 版后，系统会自动删除应用设置、OAuth 令牌、同步元数据、诊断日志和包缓存，对 Google 云端硬盘上的数据无任何影响。卸载后本地数据的保留情况取决于系统机制与挂载模式：</p>
+      <ul class="policy-list">
+        <li><strong>Windows（MSIX）不自动删除同步文件夹的技术原因与数据保护设计：</strong>受 Windows MSIX 安全限制，商店应用无法在卸载时执行自定义清理脚本。将标准模式同步文件夹（<code>%USERPROFILE%\PlainDrive</code>）置于系统自动清除的包缓存之外，是为了防止重装或修复应用时误删尚未同步或正在编辑的本地文件，与 OneDrive、iCloud 等 Windows 标准 Cloud Files 提供程序采用相同的数据保护设计。</li>
+        <li><strong>各挂载模式卸载后的行为：</strong>
+          <ul class="policy-sublist">
+            <li><strong>标准模式（<code>%USERPROFILE%\PlainDrive</code>）：</strong>卸载后资源管理器左侧边栏项会被移除，但 <code>%USERPROFILE%\PlainDrive</code> 文件夹仍保留在磁盘上，包含已打开（<code>✓</code>）、新保存/复制及设为“始终保留在此设备上”的本地文件；若未先移除驱动器或退出登录即卸载（即使已正常关闭应用），0 字节占位符项也会保留。</li>
+            <li><strong>虚拟 USB 驱动器模式（Dokan <code>D:</code>–<code>Z:</code>）：</strong>若仅使用虚拟 USB 模式，文件本体不写入 <code>%USERPROFILE%\PlainDrive</code>，卸载后不会遗留驱动器文件缓存（若曾使用标准模式或未安装 Dokan 时的回退模式，相应文件仍会留在 <code>%USERPROFILE%\PlainDrive</code>）。</li>
+          </ul>
+        </li>
+        <li><strong>卸载前一键清理与安全手动删除：</strong>卸载前可在应用内执行<strong>“账号”→“⋯”→“删除账号…”</strong>（或从列表移除驱动器），PlainDrive 将自动清理本地 <code>%USERPROFILE%\PlainDrive</code> 文件夹，同时刻意保留未上传或已修改的用户文件以防数据丢失。卸载后残留的 <code>%USERPROFILE%\PlainDrive</code> 可能包含<strong>未上传的本地编辑文件</strong>，手动删除前请务必检查并备份所需文件（此本地删除绝不会删除 Google 云端硬盘上的文件）。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. 外部链接与外部传输说明</h2>
+      <p>本官方网站不使用外部字体（Google Fonts）、外部 CDN、会话回放脚本或自动加载的外部 <code>&lt;iframe&gt;</code>。仅浏览页面不会向任何外部服务发送数据。</p>
+      <p>仅当您主动点击以下外部链接并在新标签页打开时，您的 IP 地址和输入内容才会按照目标服务商的隐私政策处理：</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store（Microsoft Corporation）：</strong>应用下载、买断制许可证支付、订单历史记录与退款支持。</li>
+        <li><strong>GitHub（GitHub, Inc.）：</strong>公开源代码浏览、GitHub Issues 故障反馈及 Security Advisories 漏洞私密报告。</li>
+        <li><strong>Google 表单（Google LLC）：</strong>从<a href="./contact.html" data-nav-page="contact.html">联系页面</a>点击按钮在新标签页打开提交的建议或故障报告（提交内容送达开发者 hinatamaxxx 的账户，仅用于支持与产品改进）。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. 免责声明、赔偿责任上限与备份责任（符合日本消费者合同法第 8 条）</h2>
+      <ul class="policy-list">
+        <li><strong>无担保、免责及轻过失赔偿上限：</strong>PlainDrive 按“现状”（AS IS）提供，不作任何明示或默示担保。在适用法律允许的最大范围内，开发者（hinatamaxxx）不对因使用或无法使用本软件而导致的任何损害（包括数据丢失或损坏、业务中断、Google 云端硬盘等外部服务的限制或账号措施）承担责任；但因开发者故意或重大过失造成的损害，以及依据日本消费者合同法或其他适用强制性法律不得免责或限制责任的情形除外。<strong>若依据消费者合同法或其他适用法律，开发者因轻过失承担损害赔偿责任，开发者的赔偿责任上限为用户就本软件许可证实际支付的对价金额。</strong></li>
+        <li><strong>备份责任：</strong>通过本软件执行的操作会直接反映到 Google 云端硬盘上的真实数据。请务必自行在其他介质或存储设备上为重要数据保留独立备份（详见 <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a> 第 3 条与第 4 条）。</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+    <h1>隱私權政策</h1>
+    <p class="lead">本政策說明 PlainDrive（開發者：<strong>hinatamaxxx</strong>）處理的資料、連線目標、儲存在本機 PC 的資訊、Microsoft Store 版解除安裝後的處理方式、外部連結傳送對象及免責聲明。</p>
+
+    <div class="summary-box">
+      <h2>概要</h2>
+      <ul>
+        <li><strong>零開發者伺服器・零遙測：</strong>絕不向開發者伺服器傳送或蒐集您的檔案、OAuth 權杖、個人資料、使用統計、按鍵紀錄或工作階段重播。</li>
+        <li><strong>直接 HTTPS 通訊：</strong>Google 雲端硬碟的檔案讀寫與驗證皆在您的 PC 與 Google 官方端點（<code>googleapis.com</code>、<code>accounts.google.com</code>、<code>oauth2.googleapis.com</code>）之間直接透過 HTTPS 通訊。此外，應用程式僅與 Microsoft Store（授權驗證，以及包含啟動時自動檢查在內的應用程式更新檢查與下載）和 GitHub Pages 靜態頁面（登入完成頁、設定指南連線檢查、設定提示詞取得）通訊。</li>
+        <li><strong>本機優先保護設計：</strong>OAuth 重新整理權杖與同步狀態（<code>SyncState</code>）採用 Windows DPAPI 加密儲存（變更摘要游標等以本機明文儲存）；本機診斷日誌透過 <code>AppLog.Redacted</code> 將雲端硬碟項目名稱與路徑匿名化，並於應用程式內支援畫面複製時由 <code>SanitizeDiagnosticLine</code> 額外遮罩電子郵件、權杖、Windows SID 與使用者設定檔路徑。</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. 通訊對象與處理的資料</h2>
+      <ul class="policy-list">
+        <li><strong>與 Google Drive API 的直接 HTTPS 通訊：</strong>已掛載磁碟機的讀寫、清單取得、變更摘要同步及 OAuth 驗證，皆在您 PC 上的 PlainDrive 與 Google 官方 API（<code>www.googleapis.com</code>、<code>accounts.google.com</code>、<code>oauth2.googleapis.com</code>）之間直接以 HTTPS 進行，不經由任何開發者中繼伺服器。OAuth 本機迴路 <code>redirect_uri</code> 獨佔繫結於 <code>http://127.0.0.1:47821</code>（被佔用時自動切換至可用迴路連接埠），並以 CSPRNG <code>state</code> 驗證與 PKCE（<code>S256</code>）保護。</li>
+        <li><strong>OAuth 權限範圍與 Limited Use 遵循：</strong>登入 Google 時請求 <code>openid</code>、<code>email</code> 及 <code>https://www.googleapis.com/auth/drive</code> 範圍，以讀寫與同步整個「我的雲端硬碟」。PlainDrive 為非加密原生掛載應用，檔案會以 Google 雲端硬碟上的原始格式傳輸。PlainDrive 對自 Google API 取得之資訊的使用與移轉，均遵守包含有限使用（Limited Use）要求在內的 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>。</li>
+        <li><strong>免費示範磁碟機（免設定・免登入之內建範例）：</strong>初次精靈中的「免設定試用示範磁碟機」為內建於應用程式的唯讀範例，無需 Google 登入或網路連線即可瀏覽（但應用程式啟動時可能進行 Microsoft Store 授權檢查；開啟範例內的 Google 文件 <code>.url</code> 捷徑會以預設瀏覽器開啟 Google 網頁；以記事本等外部程式開啟範例檔案時會暫時解壓至 <code>%TEMP%\PlainDrive-open</code>，並於檔案總管視窗關閉、授權啟用或下次啟動時嘗試自動刪除）。</li>
+        <li><strong>Microsoft Store 買斷制授權驗證與應用程式更新：</strong>購買、永久附加元件（<code>FullLicense</code>）擁有權確認，以及啟動自動檢查或手動檢查／取得應用程式更新，僅使用 Microsoft Store 與 Windows 標準 <code>Windows.Services.Store</code> API。付款資訊由 Microsoft Store 處理，不會傳送給開發者。</li>
+        <li><strong>靜態頁面連線檢查與提示詞取得（GitHub Pages）：</strong>Google 登入完成時，本機迴路（<code>http://127.0.0.1:47821</code> 等）會重新導向至 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>（無法連線時改顯示本機 HTML），亦可能向 GitHub Pages 發出 <code>google-api-setup-guide.html</code> 的 <code>HEAD</code> 與 <code>ai-prompts.json</code> 的 <code>GET</code> 請求。登入完成頁僅透過 URL 的 <code>#</code> 片段傳遞語言與電子郵件（不傳送至伺服器，僅於瀏覽器內處理後立即自網址列清除），驗證完成後可透過自訂 URI 結構 <code>plaindrive://auth-complete</code> 返回應用程式。自應用程式開啟指南、支援或聯繫頁面時，URL 查詢僅附加 <code>?lang=&lt;語言&gt;</code>（複製診斷文字後前往聯繫頁面時附加不含日誌內容的 <code>&amp;diag=1</code>）。連線至 GitHub Pages 適用 GitHub, Inc. 的標準 HTTP 紀錄（如 IP 位址），開發者不採用任何分析、Cookie、廣告追蹤器或外部字型載入。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. 儲存在本機 PC 的資料與保護方式</h2>
+      <p>※ 於 Microsoft Store 版（MSIX）中，因 Windows 虛擬化機制，下列 <code>%APPDATA%\PlainDrive</code> 實際重新導向至 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code>，<code>%LOCALAPPDATA%\PlainDrive</code> 則重新導向至 <code>...\LocalCache\Local\PlainDrive</code>。</p>
+      <ul class="policy-list">
+        <li><strong>Google OAuth 權杖與用戶端 JSON：</strong>各帳戶的 OAuth 權杖以 Windows DPAPI 加密儲存於 <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;金鑰&gt;.bin</code>，使用者匯入的用戶端 JSON（<code>%APPDATA%\PlainDrive\google-client.json</code>）則以明文 JSON 儲存於本機。上述資料僅於驗證、更新權杖及購買前連線金鑰檢查時直接透過 HTTPS 傳送至 Google 官方驗證端點（<code>oauth2.googleapis.com</code>），絕不傳送至開發者或其他第三方伺服器。應用程式內的「登出…」與「移除帳戶…」僅刪除本機儲存的權杖；若要撤銷 Google 端本身的存取授權，請至 Google 帳戶設定的「第三方應用程式與服務」解除。</li>
+        <li><strong>應用程式設定與同步狀態：</strong><code>%APPDATA%\PlainDrive\settings.json</code> 儲存已登錄磁碟機名稱、Google 雲端硬碟資料夾 ID／路徑、電子郵件、帳戶 <code>sub</code> ID 與顯示設定。同步狀態（<code>SyncState</code> / <code>sync</code>）以 Windows DPAPI 加密儲存於 <code>%LOCALAPPDATA%\PlainDrive</code>；變更摘要游標（<code>changes\&lt;hash&gt;.txt</code>：記錄帳戶識別碼與分頁權杖）與鎖定中資料夾標記（<code>explorer-locked\*.txt</code>：記錄資料夾路徑）則以本機明文文字儲存。</li>
+        <li><strong>診斷日誌匿名化與安全分享（<code>AppLog.Redacted</code> 與 <code>SanitizeDiagnosticLine</code>）：</strong>本機診斷日誌檔案（<code>%LOCALAPPDATA%\PlainDrive\logs</code>）會透過 <code>AppLog.Redacted</code> 將雲端硬碟項目名稱與路徑替換為 <code>[item xxxxxxxx]</code>（相關例外以 <code>AppLog.Describe</code> 摘要）並僅儲存於本機。自應用程式內支援畫面點擊「僅複製診斷日誌」或「複製 AI 諮詢文字」時，<code>SanitizeDiagnosticLine</code> 會進一步遮罩電子郵件、OAuth 權杖、Windows SID 與本機使用者設定檔路徑。本應用無自動上傳功能，對外分享時請勿直接附加原始 <code>.log</code> 檔案，務必使用應用程式內的複製按鈕。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. 本機磁碟機資料夾與虛擬 USB 模式的區隔</h2>
+      <ul class="policy-list">
+        <li><strong>標準模式（<code>%USERPROFILE%\PlainDrive</code>）：</strong>採用 Windows 原生 Cloud Files API。已開啟的檔案（含自連線中的 <code>PlainDrive 檔案總管</code> 開啟者）、新儲存或複製到同步資料夾的檔案，以及設為「一律保留在這部裝置上」的檔案會儲存於本機 <code>%USERPROFILE%\PlainDrive\&lt;磁碟機名稱&gt;</code>（已同步且未使用的檔案可右鍵選擇「釋放空間」恢復為僅雲端）；其餘項目皆為實體僅在雲端的 0 位元組預留位置（<code>☁</code>）。<code>%TEMP%\PlainDrive-open</code> 供內建示範磁碟機瀏覽及離線唯讀備援使用，並於視窗關閉、授權啟用或下次啟動時自動清理。</li>
+        <li><strong>虛擬 USB 磁碟機模式（另行安裝 <code>Dokan Library v2</code>）：</strong>虛擬 USB 模式（<code>D:</code>–<code>Z:</code>）不會將檔案本體寫入 <code>%USERPROFILE%\PlainDrive</code>，而是直接在 RAM 中串流處理，達到本機 SSD 消耗 0 位元組。預設僅對目前 Windows 使用者工作階段（<code>CurrentSession</code>）公開。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. 解除安裝 Microsoft Store 版後會留下的項目</h2>
+      <p>從 Windows「設定」→「應用程式」解除安裝 Microsoft Store 版後，系統會自動刪除應用程式設定、OAuth 權杖、同步中繼資料、診斷日誌與套件快取，完全不影響 Google 雲端硬碟上的資料。解除安裝後本機保留的項目取決於作業系統規格與掛載模式：</p>
+      <ul class="policy-list">
+        <li><strong>Windows（MSIX）不自動刪除同步資料夾的技術原因與資料保護設計：</strong>受 Windows MSIX 安全規範限制，商店套件無法於解除安裝時執行自訂清理指令碼。將標準模式同步資料夾（<code>%USERPROFILE%\PlainDrive</code>）置於系統自動清除的套件快取之外，是為了避免重新安裝或修復應用程式時意外遺失未同步或編輯中的本機檔案，與 OneDrive、iCloud 等 Windows 標準 Cloud Files 提供者採取相同的保護設計。</li>
+        <li><strong>各掛載模式解除安裝後的行為：</strong>
+          <ul class="policy-sublist">
+            <li><strong>標準模式（<code>%USERPROFILE%\PlainDrive</code>）：</strong>解除安裝會移除檔案總管左側邊欄項目，但 <code>%USERPROFILE%\PlainDrive</code> 資料夾本身仍留在磁碟上，包含已開啟（<code>✓</code>）、新儲存／複製及設為「一律保留在這部裝置上」的本機檔案；若未移除磁碟機或登出即解除安裝（即使已正常結束應用程式），0 位元組預留位置項目亦會保留。</li>
+            <li><strong>虛擬 USB 磁碟機模式（Dokan <code>D:</code>–<code>Z:</code>）：</strong>若僅以虛擬 USB 模式使用，檔案本體不會寫入 <code>%USERPROFILE%\PlainDrive</code>，解除安裝後不會留下磁碟機檔案快取（若過去曾使用標準模式或未安裝 Dokan 時的備援模式，相關檔案仍留在 <code>%USERPROFILE%\PlainDrive</code>）。</li>
+          </ul>
+        </li>
+        <li><strong>解除安裝前一步驟清理與安全手動刪除：</strong>解除安裝前可先在應用程式中執行<strong>「帳戶」→「⋯」→「移除帳戶…」</strong>（或自清單移除磁碟機），PlainDrive 會自動整理本機 <code>%USERPROFILE%\PlainDrive</code> 資料夾，並刻意保留未上傳或已修改的使用者檔案以保護資料。解除安裝後殘留的 <code>%USERPROFILE%\PlainDrive</code> 可能含有<strong>未上傳的本機編輯檔案</strong>，手動刪除前請務必確認並備份重要檔案（手動刪除絕不會刪除 Google 雲端硬碟上的檔案）。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. 外部連結與外部傳送說明</h2>
+      <p>本官方網站不使用外部字型（Google Fonts）、外部 CDN、工作階段重播或自動載入之外部 <code>&lt;iframe&gt;</code>。單純瀏覽頁面不會向外部服務自動傳送任何資料。</p>
+      <p>僅當您主動點擊下列外部連結並於新分頁開啟時，IP 位址與輸入內容才會依各服務商之隱私權政策處理：</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store（Microsoft Corporation）：</strong>應用程式下載、買斷制授權付款、訂單記錄與退款支援。</li>
+        <li><strong>GitHub（GitHub, Inc.）：</strong>公開原始碼檢視、GitHub Issues 問題回報與 Security Advisories 弱點私密通報。</li>
+        <li><strong>Google 表單（Google LLC）：</strong>自<a href="./contact.html" data-nav-page="contact.html">聯繫頁面</a>點擊按鈕於新分頁開啟提交之建議與錯誤回報（送出內容傳送至開發者 hinatamaxxx 的帳戶，僅用於支援與產品改進）。</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. 免責聲明、損害賠償責任上限與備份責任（符合日本消費者契約法第 8 條）</h2>
+      <ul class="policy-list">
+        <li><strong>無擔保、免責與輕過失賠償上限：</strong>PlainDrive 依「現狀」（AS IS）提供，不附帶任何明示或默示保證。在適用法律允許的最大範圍內，開發者（hinatamaxxx）對因使用或無法使用本軟體所生之任何損害（包含資料遺失或毀損、業務中斷、Google 雲端硬碟等外部服務之限制或帳戶處置）均不負責任；惟因開發者故意或重大過失所致損害，以及依日本消費者契約法或其他適用強制法規不得免責或限制責任者，不在此限。<strong>若依消費者契約法或其他適用法令，開發者應就輕過失負損害賠償責任時，開發者之賠償責任以使用者就本軟體授權實際支付之對價金額為上限。</strong></li>
+        <li><strong>備份責任：</strong>透過本軟體進行之操作會直接反映於 Google 雲端硬碟上的實際資料。重要資料請務必由使用者自行於其他媒體或儲存裝置保留獨立備份（詳情請參閱 <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a> 第 3 條與第 4 條）。</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+    <h1>개인정보 처리방침</h1>
+    <p class="lead">이 방침은 PlainDrive(개발자: <strong>hinatamaxxx</strong>)가 다루는 데이터, 통신 대상, PC 내에 저장되는 정보, Microsoft Store 버전 제거 후 처리 방식, 외부 링크 전송 대상 및 면책 사항을 안내합니다.</p>
+
+    <div class="summary-box">
+      <h2>요약</h2>
+      <ul>
+        <li><strong>개발자 서버 없음・텔레메트리 없음:</strong> 파일, OAuth 토큰, 개인정보, 사용 통계, 키 입력 또는 세션 리플레이를 개발자 서버로 전송하거나 수집하지 않습니다.</li>
+        <li><strong>직접 HTTPS 통신:</strong> Google 드라이브 파일 입출력 및 인증은 사용자 PC와 Google 공식 엔드포인트(<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) 간에 직접 HTTPS로 통신합니다. 이와 별도로 Microsoft Store(라이선스 확인 및 실행 시 자동 확인 포함 앱 업데이트 확인·다운로드)와 GitHub Pages 정적 페이지(로그인 완료 페이지, 설정 가이드 연결 확인, 설정 프롬프트 조회)에만 통신합니다.</li>
+        <li><strong>로컬 중심 보호 설계:</strong> OAuth 리프레시 토큰과 동기화 상태(<code>SyncState</code>)는 Windows DPAPI로 암호화 저장하며(변경 피드 커서 등은 로컬 평문 저장), 로컬 진단 로그는 <code>AppLog.Redacted</code>로 드라이브 항목 이름·경로를 익명화하고, 앱 내 지원 화면에서 복사할 때 <code>SanitizeDiagnosticLine</code>으로 이메일·토큰·Windows SID·사용자 프로필 경로를 추가 마스킹합니다.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. 통신 대상과 처리하는 데이터</h2>
+      <ul class="policy-list">
+        <li><strong>Google Drive API와의 직접 HTTPS 통신:</strong> 마운트된 드라이브의 읽기·쓰기, 목록 조회, 변경 피드 동기화 및 OAuth 인증은 사용자 PC의 PlainDrive와 Google 공식 API(<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) 간에 개발자 중계 서버 없이 직접 HTTPS로 이루어집니다. OAuth 루프백 <code>redirect_uri</code>는 로컬 <code>http://127.0.0.1:47821</code>(사용 중이면 빈 루프백 포트로 자동 폴백)에 독점 바인딩되며 CSPRNG <code>state</code> 검증과 PKCE(<code>S256</code>)로 보호됩니다.</li>
+        <li><strong>OAuth 범위 및 Limited Use 준수:</strong> Google 로그인 시 <code>openid</code>, <code>email</code>, <code>https://www.googleapis.com/auth/drive</code> 범위를 요청하여 계정의 내 드라이브 전체를 읽고 쓰고 동기화합니다. PlainDrive는 비암호화 직접 마운트 앱이므로 파일은 Google 드라이브의 원본 형식 그대로 송수신됩니다. Google API에서 수신한 정보의 사용 및 타 앱으로의 전송은 제한적 사용(Limited Use) 요건을 포함한 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>를 준수합니다.</li>
+        <li><strong>무료 데모 드라이브(설정·로그인 불필요한 내장 샘플):</strong> 최초 마법사의 "설정 없이 데모 드라이브 체험하기"는 앱에 내장된 읽기 전용 샘플로, Google 로그인이나 인터넷 연결 없이 바로 살펴볼 수 있습니다(단, 앱 실행 시 Microsoft Store 라이선스 확인 통신이 발생할 수 있으며, 샘플 내 Google 문서 <code>.url</code> 바로 가기를 열면 기본 브라우저에서 Google 웹페이지가 열립니다. 메모장 등 외부 앱으로 샘플 파일을 열면 <code>%TEMP%\PlainDrive-open</code>에 임시 추출되며 탐색기 창 종료·라이선스 활성화·다음 앱 실행 시 자동 삭제를 시도합니다).</li>
+        <li><strong>Microsoft Store 일회성 라이선스 확인 및 앱 업데이트:</strong> 구매, 영구 추가 기능(<code>FullLicense</code>) 소유 확인, 실행 시 자동 및 수동 앱 업데이트 확인·다운로드는 Microsoft Store와 Windows 표준 <code>Windows.Services.Store</code> API만 사용합니다. 결제 정보는 Microsoft Store가 처리하며 개발자에게 전송되지 않습니다.</li>
+        <li><strong>정적 페이지 연결 확인 및 프롬프트 조회(GitHub Pages):</strong> Google 로그인 완료 시 로컬 루프백(<code>http://127.0.0.1:47821</code> 등)에서 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>(접속 불가 시 로컬 HTML 폴백)로 리디렉션하며, GitHub Pages의 <code>google-api-setup-guide.html</code>(<code>HEAD</code>) 및 <code>ai-prompts.json</code>(<code>GET</code>)에 요청할 수 있습니다. 로그인 완료 페이지는 표시 언어와 이메일을 URL <code>#</code> 프래그먼트로만 전달(서버 미전송, 브라우저 내부에서만 처리 후 주소창에서 즉시 제거)하며, 인증 후 사용자 지정 URI <code>plaindrive://auth-complete</code>로 앱에 복귀합니다. 앱에서 가이드·지원·문의 페이지를 열 때는 <code>?lang=&lt;언어&gt;</code>(진단 로그 복사 직후 문의 페이지 이동 시 로그 본문 없이 <code>&amp;diag=1</code>) 쿼리를 붙입니다. GitHub Pages 접속에는 GitHub, Inc.의 표준 HTTP 로그(IP 주소 등)가 적용되며, 개발자의 분석·쿠키·광고 추적·외부 폰트 로딩은 전혀 없습니다.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. PC 내에 저장되는 데이터와 보호 방법</h2>
+      <p>※ Microsoft Store 버전(MSIX)에서는 Windows 가상화에 따라 아래의 <code>%APPDATA%\PlainDrive</code>는 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code>로, <code>%LOCALAPPDATA%\PlainDrive</code>는 <code>...\LocalCache\Local\PlainDrive</code>로 리디렉션됩니다.</p>
+      <ul class="policy-list">
+        <li><strong>Google OAuth 토큰과 클라이언트 JSON:</strong> 계정별 OAuth 토큰은 Windows DPAPI로 암호화하여 <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;키&gt;.bin</code>에 저장하고, 사용자가 등록한 클라이언트 JSON(<code>%APPDATA%\PlainDrive\google-client.json</code>)은 로컬 평문 JSON으로 저장합니다. 이는 인증·토큰 갱신·구매 전 연결 키 확인을 위해 Google 공식 인증 엔드포인트(<code>oauth2.googleapis.com</code>)로만 직접 HTTPS 전송하며 개발자나 제3자 서버로 전송하지 않습니다. 앱 내 「로그아웃…」 및 「계정 삭제…」는 이 PC에 저장된 토큰만 삭제합니다. Google 측 접근 권한 자체를 철회하려면 Google 계정 설정의 「타사 앱 및 서비스」에서 해제하세요.</li>
+        <li><strong>앱 설정과 동기화 상태:</strong> <code>%APPDATA%\PlainDrive\settings.json</code>에 등록 드라이브 이름, Google 드라이브 폴더 ID/경로, 이메일, 계정 <code>sub</code> ID, 표시 설정을 저장합니다. 동기화 상태(<code>SyncState</code> / <code>sync</code>)는 Windows DPAPI로 암호화해 <code>%LOCALAPPDATA%\PlainDrive</code>에 저장하며, 변경 피드 커서(<code>changes\&lt;hash&gt;.txt</code>: 계정 식별자와 페이지 토큰) 및 잠긴 폴더 표시(<code>explorer-locked\*.txt</code>: 폴더 경로)는 로컬 평문 텍스트로 저장합니다.</li>
+        <li><strong>진단 로그 익명화 및 안전한 공유(<code>AppLog.Redacted</code> 및 <code>SanitizeDiagnosticLine</code>):</strong> 로컬 진단 로그 파일(<code>%LOCALAPPDATA%\PlainDrive\logs</code>)은 <code>AppLog.Redacted</code>로 드라이브 항목 이름·경로를 <code>[item xxxxxxxx]</code>로 치환(예외는 <code>AppLog.Describe</code>로 요약)하여 로컬에만 저장합니다. 앱 내 지원 화면(「진단 로그만 복사」「AI 상담용 텍스트 복사」)에서 복사할 때 <code>SanitizeDiagnosticLine</code>이 이메일 주소·OAuth 토큰·Windows SID·로컬 사용자 프로필 경로를 추가로 마스킹합니다. 자동 전송 기능은 없으며 외부 공유 시 원본 <code>.log</code> 파일을 직접 첨부하지 말고 반드시 앱 내 복사 버튼을 사용해 주세요.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. 로컬 드라이브 폴더와 가상 USB 모드의 분리</h2>
+      <ul class="policy-list">
+        <li><strong>표준 모드(<code>%USERPROFILE%\PlainDrive</code>):</strong> Windows 기본 Cloud Files API를 사용합니다. 연 파일(연결된 <code>PlainDrive 탐색기</code>에서 연 파일 포함), 동기화 폴더에 새로 저장·복사한 파일 및 「항상 이 장치에 유지」로 지정한 파일이 <code>%USERPROFILE%\PlainDrive\&lt;드라이브 이름&gt;</code>에 로컬 저장됩니다(동기화 완료 후 미사용 파일은 우클릭 「공간 늘리기」로 클라우드 전용 해제 가능). 나머지는 클라우드에만 실체가 있는 0바이트 자리 표시자(<code>☁</code>)입니다. <code>%TEMP%\PlainDrive-open</code>은 내장 데모 드라이브 열람과 오프라인 읽기 전용 폴백에 사용되며, 탐색기 창 종료·라이선스 활성화·다음 앱 실행 시 자동 정리됩니다.</li>
+        <li><strong>가상 USB 드라이브 모드(별도 설치 <code>Dokan Library v2</code>):</strong> 가상 USB 모드(<code>D:</code>–<code>Z:</code>)는 파일 본문을 <code>%USERPROFILE%\PlainDrive</code>에 기록하지 않고 RAM에서 직접 스트리밍하여 로컬 SSD 소비 0바이트로 동작합니다. 기본값으로 현재 Windows 사용자 세션(<code>CurrentSession</code>)에만 노출됩니다.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Microsoft Store 버전 제거 후 남는 항목</h2>
+      <p>Windows 「설정」→「앱」에서 Microsoft Store 버전을 제거하면 앱 설정, OAuth 토큰, 동기화 메타데이터, 진단 로그, 패키지 캐시가 OS에 의해 자동 삭제되며 Google 드라이브 데이터에는 전혀 영향을 주지 않습니다. 제거 후 로컬에 남는 데이터는 OS 사양과 마운트 모드에 따라 달라집니다.</p>
+      <ul class="policy-list">
+        <li><strong>Windows(MSIX)가 동기화 폴더를 자동 삭제하지 않는 기술적 이유와 데이터 보호 설계:</strong> Windows MSIX 보안 제약상 Store 패키지는 제거 시 사용자 지정 정리 스크립트를 실행할 수 없습니다. 표준 모드 동기화 폴더(<code>%USERPROFILE%\PlainDrive</code>)를 OS가 자동 삭제하는 패키지 캐시 외부에 두는 것은 앱 재설치·복구 시 미동기화 또는 편집 중인 로컬 파일이 유실되는 것을 막기 위함이며, OneDrive·iCloud 등 Windows 표준 Cloud Files 공급자와 동일한 보호 설계입니다.</li>
+        <li><strong>마운트 모드별 제거 후 동작:</strong>
+          <ul class="policy-sublist">
+            <li><strong>표준 모드(<code>%USERPROFILE%\PlainDrive</code>):</strong> 제거 시 파일 탐색기 왼쪽 사이드바 항목은 사라지지만 <code>%USERPROFILE%\PlainDrive</code> 폴더 자체는 디스크에 남아 연 파일(<code>✓</code>), 새로 저장·복사한 파일, 「항상 이 장치에 유지」 파일이 유지됩니다. 드라이브 삭제나 로그아웃 없이 제거한 경우(정상 종료 후 포함) 0바이트 자리 표시자 항목도 남습니다.</li>
+            <li><strong>가상 USB 드라이브 모드(Dokan <code>D:</code>–<code>Z:</code>):</strong> 가상 USB 모드 전용으로만 사용한 경우 파일 본문을 <code>%USERPROFILE%\PlainDrive</code>에 기록하지 않으므로 제거 후 드라이브 파일 캐시가 남지 않습니다(과거 표준 모드 또는 Dokan 미설치 폴백 사용분은 <code>%USERPROFILE%\PlainDrive</code>에 남습니다).</li>
+          </ul>
+        </li>
+        <li><strong>제거 전 원스텝 정리 및 안전한 수동 삭제:</strong> 제거 전 앱의 <strong>「계정」→「⋯」→「계정 삭제…」</strong>(또는 목록에서 드라이브 제거)를 실행하면 PlainDrive가 로컬 <code>%USERPROFILE%\PlainDrive</code> 폴더를 자동 정리하며, 미전송·수정된 사용자 파일은 보호를 위해 의도적으로 남깁니다. 제거 후 남은 <code>%USERPROFILE%\PlainDrive</code> 폴더에는 <strong>미전송 로컬 편집 파일</strong>이 있을 수 있으므로 수동 삭제 전 반드시 필요한 파일을 확인·백업하세요(수동 삭제로 Google 드라이브 파일이 삭제되지는 않습니다).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. 외부 링크 및 외부 전송에 관한 고지</h2>
+      <p>본 공식 웹사이트는 외부 폰트(Google Fonts), 외부 CDN, 세션 리플레이, 자동 삽입 외부 <code>&lt;iframe&gt;</code>을 일절 사용하지 않습니다. 페이지를 열람하는 것만으로는 외부 사업자에게 자동 전송되지 않습니다.</p>
+      <p>사용자가 아래 외부 링크를 명시적으로 클릭해 새 탭으로 열 때만 해당 사업자의 개인정보 처리방침에 따라 IP 주소 및 입력 내용이 처리됩니다.</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store(Microsoft Corporation):</strong> 앱 다운로드, 일회성 라이선스 결제, 주문 내역 및 환불 지원.</li>
+        <li><strong>GitHub(GitHub, Inc.):</strong> 공개 소스 코드 열람, GitHub Issues 버그 제보 및 Security Advisories 비공개 취약점 제보.</li>
+        <li><strong>Google 양식(Google LLC):</strong> <a href="./contact.html" data-nav-page="contact.html">문의 페이지</a> 버튼에서 새 탭으로 열어 제출하는 요청 및 오류 제보(제출 내용은 개발자 hinatamaxxx 계정에 전달되어 지원 및 제품 개선 목적으로만 사용됩니다).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. 면책 사항・손해배상 책임 한도・백업 책임(일본 소비자계약법 제8조 준수)</h2>
+      <ul class="policy-list">
+        <li><strong>무보증・면책 및 경과실 배상 상한:</strong> PlainDrive는 「있는 그대로」(AS IS) 제공되며 명시적·묵시적 보증을 하지 않습니다. 개발자(hinatamaxxx)는 관련 법령이 허용하는 최대 범위 내에서 본 소프트웨어의 사용 또는 사용 불가로 발생한 손해(데이터 손실·손상, 업무 중단, Google 드라이브 등 외부 서비스의 제한이나 계정 조치 포함)에 대해 책임을 지지 않습니다. 다만 개발자의 고의 또는 중대한 과실에 의한 손해, 그리고 일본 소비자계약법 기타 적용 강행법규에 따라 면책이나 책임 제한이 허용되지 않는 경우는 제외합니다. <strong>소비자계약법 기타 적용 법령에 따라 개발자가 경과실에 기한 손해배상 책임을 부담하는 경우, 개발자의 배상 책임은 사용자가 본 소프트웨어 라이선스에 대해 실제로 지급한 대가 금액을 상한으로 합니다.</strong></li>
+        <li><strong>백업 책임:</strong> 본 소프트웨어를 통한 작업은 Google 드라이브의 실제 데이터에 직접 반영됩니다. 중요한 데이터는 사용자 책임하에 반드시 별도의 매체 등에 독립 백업을 보관해 주세요(자세한 내용은 <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a> 제3조·제4조를 확인하세요).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+    <h1>Política de privacidad</h1>
+    <p class="lead">Esta política explica qué datos trata PlainDrive (desarrollador: <strong>hinatamaxxx</strong>), a qué servidores se conecta, qué información guarda localmente en tu PC, qué ocurre tras desinstalar la edición de Microsoft Store, los destinos de enlaces externos y la limitación de responsabilidad.</p>
+
+    <div class="summary-box">
+      <h2>Resumen</h2>
+      <ul>
+        <li><strong>Cero servidores del desarrollador y cero telemetría:</strong> PlainDrive nunca envía ni recopila archivos, tokens OAuth, datos personales, estadísticas de uso, pulsaciones de teclas ni grabaciones de sesión en servidores del desarrollador.</li>
+        <li><strong>Comunicación HTTPS directa:</strong> Las operaciones y la autenticación de Google Drive se realizan directamente por HTTPS entre tu PC y los puntos finales oficiales de Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Aparte de ello, la aplicación solo se comunica con Microsoft Store (verificación de licencia y comprobación/descarga de actualizaciones, incluida la comprobación automática al iniciar) y con páginas estáticas en GitHub Pages (página de inicio de sesión completado, comprobación de disponibilidad de la guía y obtención de prompts de configuración).</li>
+        <li><strong>Protección local:</strong> Los tokens de actualización OAuth y el estado de sincronización (<code>SyncState</code>) se cifran con Windows DPAPI (los cursores de cambios y marcadores de bloqueo se guardan en texto plano local). Los registros de diagnóstico locales anonimizan nombres y rutas de Drive mediante <code>AppLog.Redacted</code> y, al copiar desde la pantalla de soporte de la app, <code>SanitizeDiagnosticLine</code> enmascara además correos electrónicos, tokens, SID de Windows y rutas del perfil de usuario.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Destinos de red y datos tratados</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS directo con Google Drive API:</strong> La lectura y escritura de unidades montadas, listado de carpetas, sincronización del canal de cambios y autenticación OAuth se realizan directamente por HTTPS entre PlainDrive en tu PC y las API oficiales de Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>), sin servidores intermedios del desarrollador. El <code>redirect_uri</code> de bucle local OAuth se vincula exclusivamente a <code>http://127.0.0.1:47821</code> (o automáticamente a otro puerto local libre si está ocupado) y se protege mediante verificación <code>state</code> CSPRNG y PKCE (<code>S256</code>).</li>
+        <li><strong>Alcances OAuth y cumplimiento de Uso Limitado (Limited Use):</strong> Al iniciar sesión en Google se solicitan <code>openid</code>, <code>email</code> y <code>https://www.googleapis.com/auth/drive</code> para leer, escribir y sincronizar todo Mi unidad. Como PlainDrive monta Google Drive directamente sin cifrar, los archivos se transfieren en su formato nativo. El uso y transferencia a cualquier otra aplicación de la información recibida de las API de Google cumple la <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, incluidos los requisitos de Uso Limitado.</li>
+        <li><strong>Unidad de demostración gratuita (muestra integrada sin configuración ni inicio de sesión):</strong> «Probar unidad de demostración sin configurar» en el asistente inicial es una muestra de solo lectura integrada en la app que funciona sin cuenta de Google ni conexión a Internet (puede ejecutarse la comprobación de licencia de Microsoft Store al iniciar; abrir un acceso directo <code>.url</code> de Google Docs dentro de la muestra abre Google en tu navegador predeterminado; abrir archivos de muestra con apps externas como el Bloc de notas los extrae temporalmente en <code>%TEMP%\PlainDrive-open</code> y trata de eliminarlos automáticamente al cerrar la ventana del explorador, activar la licencia o iniciar la app de nuevo).</li>
+        <li><strong>Verificación de licencia perpetua y actualizaciones de Microsoft Store:</strong> La compra, verificación del complemento perpetuo (<code>FullLicense</code>) y comprobación/descarga de actualizaciones (automática al inicio o manual) utilizan exclusivamente Microsoft Store y la API estándar <code>Windows.Services.Store</code>. Los pagos son gestionados por Microsoft Store y nunca llegan al desarrollador.</li>
+        <li><strong>Comprobación de páginas estáticas y obtención de prompts (GitHub Pages):</strong> Al finalizar el inicio de sesión en Google, el bucle local (<code>http://127.0.0.1:47821</code>, etc.) redirige a <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (con respaldo HTML local si no hay acceso); la app también puede enviar <code>HEAD</code> a <code>google-api-setup-guide.html</code> y <code>GET</code> a <code>ai-prompts.json</code>. La página de finalización recibe el idioma y el correo solo en el fragmento <code>#</code> de la URL (nunca enviado al servidor, procesado solo en el navegador y borrado enseguida de la barra de direcciones) y permite volver a la app mediante <code>plaindrive://auth-complete</code>. Al abrir guías, soporte o contacto desde la app se añade <code>?lang=&lt;idioma&gt;</code> (y <code>&amp;diag=1</code> sin texto de registro tras copiar diagnósticos). GitHub, Inc. aplica sus registros HTTP estándar (p. ej., IP), sin analíticas, cookies, rastreadores publicitarios ni fuentes externas del desarrollador.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Datos almacenados localmente en tu PC y su protección</h2>
+      <p>Nota: En la edición de Microsoft Store (MSIX), la virtualización de Windows redirige <code>%APPDATA%\PlainDrive</code> a <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> y <code>%LOCALAPPDATA%\PlainDrive</code> a <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Tokens OAuth de Google y JSON de cliente:</strong> Los tokens OAuth por cuenta se cifran con Windows DPAPI en <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;clave&gt;.bin</code>, mientras que el archivo JSON de cliente registrado (<code>%APPDATA%\PlainDrive\google-client.json</code>) se guarda localmente en texto plano JSON. Solo se envían por HTTPS directo a los puntos finales oficiales de autenticación de Google (<code>oauth2.googleapis.com</code>) para iniciar sesión, renovar tokens y verificar la clave antes de comprar, nunca al desarrollador ni a terceros. «Cerrar sesión…» y «Eliminar cuenta…» en la app borran únicamente los tokens guardados en este PC; para revocar el permiso en Google, hazlo en «Aplicaciones y servicios de terceros» de tu cuenta de Google.</li>
+        <li><strong>Configuración y estado de sincronización:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> guarda nombres de unidad, ID/ruta de carpeta de Google Drive, correo, ID <code>sub</code> de la cuenta y ajustes de visualización. El estado de sincronización (<code>SyncState</code> / <code>sync</code>) se cifra con Windows DPAPI en <code>%LOCALAPPDATA%\PlainDrive</code>, mientras que los cursores del canal de cambios (<code>changes\&lt;hash&gt;.txt</code>: identificador de cuenta y token de página) y los marcadores de carpeta bloqueada (<code>explorer-locked\*.txt</code>: ruta de carpeta) se guardan en texto plano local.</li>
+        <li><strong>Anonimización de registros de diagnóstico y envío seguro (<code>AppLog.Redacted</code> y <code>SanitizeDiagnosticLine</code>):</strong> Los registros locales (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) sustituyen los nombres y rutas de Drive pasados a <code>AppLog.Redacted</code> por <code>[item xxxxxxxx]</code> (resumiendo excepciones con <code>AppLog.Describe</code>). Además, al copiar desde la pantalla de soporte de la app («Copiar solo registro de diagnóstico» / «Copiar texto para consulta de IA»), <code>SanitizeDiagnosticLine</code> enmascara correos electrónicos, tokens OAuth, SID de Windows y rutas del perfil de usuario. No existe envío automático; usa siempre los botones de copia de la app y evita adjuntar archivos <code>.log</code> sin procesar.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Separación entre carpetas locales y el modo USB virtual</h2>
+      <ul class="policy-list">
+        <li><strong>Modo estándar (<code>%USERPROFILE%\PlainDrive</code>):</strong> Utiliza la API nativa Windows Cloud Files. Los archivos abiertos (incluidos los abiertos desde el <code>Explorador de PlainDrive</code> conectado), los guardados o copiados en la carpeta sincronizada y los marcados como «Mantener siempre en este dispositivo» se almacenan localmente en <code>%USERPROFILE%\PlainDrive\&lt;unidad&gt;</code> (los archivos sincronizados y sin uso pueden liberarse a solo nube mediante clic derecho → «Liberar espacio»). El resto son marcadores de posición en la nube de 0 bytes (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> se usa para la unidad de demostración integrada y el respaldo sin conexión de solo lectura, y se limpia automáticamente al cerrar el explorador, activar la licencia o iniciar de nuevo la app.</li>
+        <li><strong>Modo unidad USB virtual (<code>Dokan Library v2</code> instalado por separado):</strong> El modo USB virtual (<code>D:</code>–<code>Z:</code>) transmite el contenido directamente en RAM sin escribir en <code>%USERPROFILE%\PlainDrive</code>, consumiendo 0 bytes de SSD local. Por defecto solo es accesible en la sesión actual de Windows (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Qué permanece tras desinstalar la edición de Microsoft Store</h2>
+      <p>Al desinstalar la edición de Microsoft Store desde Configuración de Windows → Aplicaciones, el sistema elimina automáticamente la configuración, los tokens OAuth, los metadatos de sincronización, los registros y la caché del paquete, sin afectar a tus datos en Google Drive. Lo que permanece en disco depende del sistema operativo y del modo de montaje:</p>
+      <ul class="policy-list">
+        <li><strong>Por qué Windows (MSIX) no borra automáticamente la carpeta sincronizada:</strong> Por restricciones de seguridad de Windows MSIX, los paquetes de Store no pueden ejecutar scripts de limpieza personalizados al desinstalar. Ubicar <code>%USERPROFILE%\PlainDrive</code> fuera de la caché del paquete evita perder archivos locales aún no subidos o en edición al reinstalar o reparar la app, igual que OneDrive e iCloud.</li>
+        <li><strong>Comportamiento según el modo de montaje:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Modo estándar (<code>%USERPROFILE%\PlainDrive</code>):</strong> Desinstalar elimina el acceso en el panel izquierdo del Explorador, pero la carpeta <code>%USERPROFILE%\PlainDrive</code> permanece en disco con archivos abiertos (<code>✓</code>), nuevos/copiados y los marcados como «Mantener siempre en este dispositivo»; si desinstalas sin eliminar las unidades o cerrar sesión (incluso tras cerrar la app normalmente), también quedan marcadores de 0 bytes.</li>
+            <li><strong>Modo unidad USB virtual (Dokan <code>D:</code>–<code>Z:</code>):</strong> Si solo usaste el modo USB virtual, el contenido nunca se escribió en <code>%USERPROFILE%\PlainDrive</code> y no queda caché de archivos tras desinstalar (si antes usaste el modo estándar o el modo de respaldo sin Dokan, esos archivos permanecen en <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Limpieza en un paso antes de desinstalar y borrado manual seguro:</strong> Antes de desinstalar, ejecuta <strong>Cuentas</strong> → <strong>⋯</strong> → <strong>Eliminar cuenta…</strong> (o elimina la unidad de la lista) para que PlainDrive limpie automáticamente <code>%USERPROFILE%\PlainDrive</code> protegiendo cualquier archivo local no enviado o modificado. Antes de borrar manualmente una carpeta <code>%USERPROFILE%\PlainDrive</code> restante tras desinstalar, comprueba y haz copia de seguridad de posibles <strong>ediciones locales sin enviar</strong> (borrar esta carpeta local nunca borra archivos en Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Enlaces externos y transmisiones externas</h2>
+      <p>Este sitio oficial no utiliza fuentes externas (Google Fonts), CDN externas, grabaciones de sesión ni <code>&lt;iframe&gt;</code> externos incrustados automáticamente. Navegar por el sitio no transmite datos a terceros.</p>
+      <p>Solo cuando haces clic expresamente en un enlace externo para abrirlo en una pestaña nueva se procesan tu IP y datos enviados según la política del servicio de destino:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> Descarga de la app, compra única de licencia, historial de pedidos y reembolsos.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Código fuente público, informes de errores en GitHub Issues y reportes privados en Security Advisories.</li>
+        <li><strong>Google Forms (Google LLC):</strong> Solicitudes o reportes abiertos en una nueva pestaña desde la <a href="./contact.html" data-nav-page="contact.html">página de contacto</a> (se envían a la cuenta del desarrollador hinatamaxxx y se usan solo para soporte y mejora del producto).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Exención de responsabilidad, límite de indemnización y copias de seguridad (Art. 8 de la Ley de Contratos de Consumo)</h2>
+      <ul class="policy-list">
+        <li><strong>Sin garantías, exención y límite por negligencia leve:</strong> PlainDrive se proporciona «TAL CUAL» («AS IS»), sin garantías expresas ni implícitas. En la máxima medida permitida por la ley, el desarrollador (hinatamaxxx) no será responsable de ningún daño derivado del uso o imposibilidad de uso del software (incluidos pérdida o daño de datos, interrupción de actividad o restricciones/medidas de cuenta en servicios externos como Google Drive), salvo por dolo o negligencia grave del desarrollador o cuando la ley aplicable (incluida la Ley de Contratos de Consumo de Japón) impida excluir o limitar la responsabilidad. <strong>Si el desarrollador resultara responsable por negligencia leve conforme a la Ley de Contratos de Consumo u otra ley aplicable, su responsabilidad máxima quedará limitada al importe efectivamente pagado por el usuario por la licencia del software.</strong></li>
+        <li><strong>Responsabilidad de respaldo:</strong> Las acciones realizadas con PlainDrive se reflejan directamente en tus datos reales de Google Drive. Es responsabilidad exclusiva del usuario mantener copias de seguridad independientes en otros medios (consulta las secciones 3 y 4 de <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+    <h1>Política de Privacidade</h1>
+    <p class="lead">Esta política explica quais dados o PlainDrive (desenvolvedor: <strong>hinatamaxxx</strong>) trata, com quais serviços se comunica, o que armazena localmente no seu PC, o que permanece após desinstalar a versão da Microsoft Store, destinos de links externos e termos de isenção.</p>
+
+    <div class="summary-box">
+      <h2>Resumo</h2>
+      <ul>
+        <li><strong>Zero servidores do desenvolvedor e zero telemetria:</strong> O PlainDrive nunca envia nem coleta arquivos, tokens OAuth, dados pessoais, estatísticas de uso, digitação ou gravações de sessão para servidores do desenvolvedor.</li>
+        <li><strong>Comunicação HTTPS direta:</strong> Operações de arquivos e autenticação do Google Drive ocorrem diretamente via HTTPS entre o seu PC e os endpoints oficiais do Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Separadamente, o app se comunica apenas com a Microsoft Store (verificação de licença e verificação/download de atualizações, inclusive automática ao iniciar) e com páginas estáticas do GitHub Pages (página de login concluído, checagem do guia de configuração e obtenção de prompts).</li>
+        <li><strong>Proteção local:</strong> Tokens de atualização OAuth e o estado de sincronização (<code>SyncState</code>) são criptografados com Windows DPAPI (cursores de alterações e marcadores de bloqueio ficam em texto simples local). Logs locais anonimizam nomes e caminhos do Drive via <code>AppLog.Redacted</code> e, ao copiar pela tela de suporte do app, <code>SanitizeDiagnosticLine</code> mascara ainda e-mails, tokens, SIDs do Windows e caminhos do perfil de usuário.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Destinos de comunicação e dados tratados</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS direto com a Google Drive API:</strong> Leitura e gravação nas unidades montadas, listagem, sincronização do feed de alterações e autenticação OAuth ocorrem diretamente por HTTPS entre o PlainDrive no seu PC e as APIs oficiais do Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>), sem servidores intermediários do desenvolvedor. O <code>redirect_uri</code> de loopback OAuth vincula-se exclusivamente ao endereço local <code>http://127.0.0.1:47821</code> (com fallback automático para outra porta loopback livre) e é protegido por verificação <code>state</code> CSPRNG e PKCE (<code>S256</code>).</li>
+        <li><strong>Escopos OAuth e conformidade com Uso Limitado (Limited Use):</strong> O login do Google solicita <code>openid</code>, <code>email</code> e <code>https://www.googleapis.com/auth/drive</code> para ler, gravar e sincronizar todo o Meu Drive. Como o PlainDrive monta o Google Drive diretamente sem criptografia, os arquivos trafegam no formato original. O uso e a transferência para qualquer outro app de informações obtidas das APIs do Google seguem a <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, incluindo os requisitos de Uso Limitado.</li>
+        <li><strong>Unidade de demonstração gratuita (amostra integrada sem configuração ou login):</strong> "Testar unidade de demonstração sem configurar" no assistente inicial usa uma amostra somente leitura embutida no app, sem login do Google nem internet (pode ocorrer verificação de licença da Microsoft Store na inicialização; abrir um atalho <code>.url</code> do Google Docs na amostra abre a página do Google no navegador padrão; abrir arquivos de amostra em apps externos como o Bloco de Notas extrai temporariamente em <code>%TEMP%\PlainDrive-open</code> e tenta limpar automaticamente ao fechar a janela do explorador, ativar a licença ou iniciar o app novamente).</li>
+        <li><strong>Verificação de licença única e atualizações da Microsoft Store:</strong> Compra, validação do complemento vitalício (<code>FullLicense</code>) e verificação/download de atualizações (automática na inicialização ou manual) utilizam apenas a Microsoft Store e a API padrão <code>Windows.Services.Store</code>. Dados de pagamento são processados pela Microsoft Store e nunca chegam ao desenvolvedor.</li>
+        <li><strong>Verificação de páginas estáticas e prompts (GitHub Pages):</strong> Ao concluir o login do Google, o callback local (<code>http://127.0.0.1:47821</code> etc.) redireciona para <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (com fallback HTML local se inacessível); o app também pode enviar <code>HEAD</code> para <code>google-api-setup-guide.html</code> e <code>GET</code> para <code>ai-prompts.json</code>. A página de conclusão recebe idioma e e-mail apenas no fragmento <code>#</code> da URL (nunca enviado ao servidor, tratado só no navegador e removido logo em seguida da barra de endereços) e permite retornar ao app por <code>plaindrive://auth-complete</code>. Ao abrir páginas de guia, suporte ou contato pelo app, acrescenta-se <code>?lang=&lt;idioma&gt;</code> (e <code>&amp;diag=1</code> sem texto de log após copiar diagnósticos). Aplicam-se os logs HTTP padrão da GitHub, Inc. (como endereço IP), sem analytics, cookies, rastreadores ou fontes externas do desenvolvedor.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Dados armazenados localmente no PC e sua proteção</h2>
+      <p>Obs.: Na edição Microsoft Store (MSIX), a virtualização do Windows redireciona <code>%APPDATA%\PlainDrive</code> para <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> e <code>%LOCALAPPDATA%\PlainDrive</code> para <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Tokens OAuth do Google e JSON do cliente:</strong> Tokens OAuth por conta são criptografados com Windows DPAPI em <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;chave&gt;.bin</code>; o JSON do cliente registrado (<code>%APPDATA%\PlainDrive\google-client.json</code>) fica salvo localmente em texto simples JSON. Esses dados são enviados por HTTPS direto somente aos endpoints oficiais de autenticação do Google (<code>oauth2.googleapis.com</code>) para login, renovação de token e verificação pré-compra da chave—nunca ao desenvolvedor nem a terceiros. "Sair…" e "Remover conta…" no app apagam apenas os tokens locais neste PC; para revogar a permissão no Google, remova o acesso em "Apps e serviços de terceiros" na sua Conta do Google.</li>
+        <li><strong>Configurações e estado de sincronização:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> guarda nomes das unidades, ID/caminho da pasta no Google Drive, e-mail, ID <code>sub</code> da conta e preferências visuais. O estado de sincronização (<code>SyncState</code> / <code>sync</code>) é criptografado com Windows DPAPI em <code>%LOCALAPPDATA%\PlainDrive</code>; cursores de alterações (<code>changes\&lt;hash&gt;.txt</code>: identificador de conta e token de página) e marcadores de pasta bloqueada (<code>explorer-locked\*.txt</code>: caminho da pasta) ficam em texto simples local.</li>
+        <li><strong>Anonimização de logs de diagnóstico e compartilhamento seguro (<code>AppLog.Redacted</code> e <code>SanitizeDiagnosticLine</code>):</strong> Os logs locais (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) substituem nomes e caminhos do Drive passados a <code>AppLog.Redacted</code> por <code>[item xxxxxxxx]</code> (exceções resumidas via <code>AppLog.Describe</code>). Além disso, ao copiar pela tela de suporte do app ("Copiar apenas log de diagnóstico" / "Copiar texto para consulta de IA"), <code>SanitizeDiagnosticLine</code> mascara e-mails, tokens OAuth, SIDs do Windows e caminhos do perfil de usuário. Não há envio automático; use sempre os botões de cópia do app em vez de anexar arquivos <code>.log</code> brutos.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Separação entre pastas locais e o modo USB virtual</h2>
+      <ul class="policy-list">
+        <li><strong>Modo padrão (<code>%USERPROFILE%\PlainDrive</code>):</strong> Usa a API nativa Windows Cloud Files. Arquivos abertos (inclusive pelo <code>PlainDrive Explorer</code> conectado), novos/copiados na pasta sincronizada e os marcados como "Sempre manter neste dispositivo" ficam gravados localmente em <code>%USERPROFILE%\PlainDrive\&lt;unidade&gt;</code> (arquivos sincronizados e fora de uso podem ser liberados para somente nuvem via clique direito → "Liberar espaço"). Os demais são espaços reservados na nuvem de 0 byte (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> é usado pela unidade de demonstração integrada e pelo modo somente leitura offline, com limpeza automática ao fechar o explorador, ativar a licença ou reiniciar o app.</li>
+        <li><strong>Modo unidade USB virtual (<code>Dokan Library v2</code> instalado separadamente):</strong> O modo USB virtual (<code>D:</code>–<code>Z:</code>) transmite os arquivos diretamente em RAM sem gravar em <code>%USERPROFILE%\PlainDrive</code>, consumindo 0 byte de SSD local. Por padrão, fica visível apenas na sessão atual do usuário Windows (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. O que permanece após desinstalar a edição da Microsoft Store</h2>
+      <p>Ao desinstalar a edição da Microsoft Store em Configurações do Windows → Aplicativos, o sistema remove automaticamente configurações, tokens OAuth, metadados de sincronização, logs e cache do pacote, sem afetar seus arquivos no Google Drive. O restante depende do sistema operacional e do modo de montagem:</p>
+      <ul class="policy-list">
+        <li><strong>Por que o Windows (MSIX) não remove a pasta sincronizada automaticamente:</strong> Por restrições de segurança do MSIX, pacotes da Store não podem executar scripts personalizados de limpeza na desinstalação. Manter <code>%USERPROFILE%\PlainDrive</code> fora do cache do pacote evita perda acidental de arquivos locais ainda não enviados ou em edição durante reinstalações ou reparos—o mesmo princípio do OneDrive e do iCloud.</li>
+        <li><strong>Comportamento por modo de montagem:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Modo padrão (<code>%USERPROFILE%\PlainDrive</code>):</strong> A desinstalação remove o item da barra lateral do Explorador, mas a pasta <code>%USERPROFILE%\PlainDrive</code> permanece no disco com arquivos abertos (<code>✓</code>), novos/copiados e os definidos como "Sempre manter neste dispositivo"; se desinstalar sem remover unidades ou sair da conta (mesmo após fechar o app normalmente), os espaços reservados de 0 byte também permanecem.</li>
+            <li><strong>Modo unidade USB virtual (Dokan <code>D:</code>–<code>Z:</code>):</strong> Usando exclusivamente o modo USB virtual, os arquivos são transmitidos em RAM sem gravar em <code>%USERPROFILE%\PlainDrive</code>, não deixando cache de arquivos após desinstalar (arquivos de uso anterior no modo padrão ou fallback sem Dokan permanecem em <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Limpeza em um passo antes de desinstalar e exclusão manual segura:</strong> Antes de desinstalar, acesse <strong>Contas</strong> → <strong>⋯</strong> → <strong>Remover conta…</strong> (ou remova a unidade da lista) para que o PlainDrive limpe <code>%USERPROFILE%\PlainDrive</code> automaticamente, preservando arquivos não enviados ou alterados. Antes de excluir manualmente qualquer pasta <code>%USERPROFILE%\PlainDrive</code> remanescente, verifique e faça backup de eventuais <strong>edições locais não enviadas</strong> (excluir essa pasta local nunca apaga arquivos do Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Links externos e transmissões externas</h2>
+      <p>Este site oficial não utiliza fontes externas (Google Fonts), CDNs externas, gravação de sessão nem <code>&lt;iframe&gt;</code> externos embutidos automaticamente. Apenas navegar pelas páginas não envia dados a terceiros.</p>
+      <p>Somente quando você clica expressamente em um link externo para abri-lo em nova guia seu endereço IP e dados enviados são tratados segundo a política do respectivo provedor:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> Download do app, pagamento da licença única, histórico de pedidos e suporte a reembolsos.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Visualização do código-fonte público, relatos de bugs no GitHub Issues e alertas privados no Security Advisories.</li>
+        <li><strong>Google Forms (Google LLC):</strong> Sugestões e relatos abertos em nova guia pela <a href="./contact.html" data-nav-page="contact.html">página de contato</a> (enviados à conta do desenvolvedor hinatamaxxx e usados apenas para suporte e melhoria do produto).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Isenção, limite de responsabilidade e responsabilidade de backup (Art. 8 da Lei de Contratos de Consumo)</h2>
+      <ul class="policy-list">
+        <li><strong>Sem garantia, isenção e teto para culpa leve:</strong> O PlainDrive é fornecido "COMO ESTÁ" ("AS IS"), sem garantias expressas ou implícitas. Na máxima extensão permitida por lei, o desenvolvedor (hinatamaxxx) não se responsabiliza por danos decorrentes do uso ou impossibilidade de uso do software (incluindo perda ou corrupção de dados, interrupção de negócios ou restrições/ações em contas de serviços externos como o Google Drive), salvo em caso de dolo ou culpa grave do desenvolvedor ou quando a exclusão ou limitação não for permitida pela Lei de Contratos de Consumo do Japão ou outra legislação obrigatória aplicável. <strong>Caso o desenvolvedor seja responsabilizado por culpa leve nos termos da Lei de Contratos de Consumo ou de outra lei aplicável, sua responsabilidade máxima será limitada ao valor efetivamente pago pelo usuário pela licença do software.</strong></li>
+        <li><strong>Responsabilidade de backup:</strong> As ações feitas no PlainDrive refletem diretamente nos dados reais do Google Drive. É responsabilidade exclusiva do usuário manter backups independentes de dados importantes em outra mídia (veja as seções 3 e 4 de <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+    <h1>Politique de confidentialité</h1>
+    <p class="lead">Cette politique détaille les données traitées par PlainDrive (développeur : <strong>hinatamaxxx</strong>), les serveurs contactés, les informations stockées localement sur votre PC, le comportement après désinstallation de la version Microsoft Store, les liens externes et les clauses de responsabilité.</p>
+
+    <div class="summary-box">
+      <h2>Résumé</h2>
+      <ul>
+        <li><strong>Zéro serveur développeur, zéro télémétrie :</strong> PlainDrive n’envoie ni ne collecte jamais vos fichiers, jetons OAuth, données personnelles, statistiques d’utilisation, frappes clavier ou enregistrements de session sur un serveur du développeur.</li>
+        <li><strong>Communication HTTPS directe :</strong> Les transferts Google Drive et l’authentification s’effectuent directement en HTTPS entre votre PC et les serveurs officiels de Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Indépendamment, l’application communique uniquement avec le Microsoft Store (vérification de licence et vérification/téléchargement des mises à jour, y compris au démarrage) et des pages statiques GitHub Pages (page de fin de connexion, vérification d’accessibilité du guide et récupération des prompts).</li>
+        <li><strong>Protection locale :</strong> Les jetons d’actualisation OAuth et l’état de synchronisation (<code>SyncState</code>) sont chiffrés via Windows DPAPI (les curseurs de modifications et marqueurs de verrouillage restent en texte clair local). Les journaux locaux anonymisent les noms et chemins Drive via <code>AppLog.Redacted</code> et, lors de la copie depuis l’écran d’assistance, <code>SanitizeDiagnosticLine</code> masque en plus adresses e-mail, jetons, SID Windows et chemins de profil utilisateur.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Destinations réseau et données traitées</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS direct avec l’API Google Drive :</strong> La lecture/écriture sur les lecteurs montés, la liste des fichiers, la synchronisation du flux de modifications et l’authentification OAuth transitent directement en HTTPS entre PlainDrive sur votre PC et les API officielles de Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>), sans serveur relais du développeur. Le <code>redirect_uri</code> local OAuth est lié exclusivement à <code>http://127.0.0.1:47821</code> (avec bascule automatique sur un port local libre si occupé) et protégé par vérification <code>state</code> CSPRNG et PKCE (<code>S256</code>).</li>
+        <li><strong>Champs d’application OAuth et conformité Limited Use :</strong> La connexion Google demande <code>openid</code>, <code>email</code> et <code>https://www.googleapis.com/auth/drive</code> pour lire, écrire et synchroniser l’ensemble de Mon Drive. PlainDrive étant un montage direct non chiffré, les fichiers sont échangés dans leur format natif. L’utilisation et le transfert vers toute autre application des informations reçues des API Google respectent la <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, y compris les exigences d’utilisation limitée (Limited Use).</li>
+        <li><strong>Lecteur de démonstration gratuit (intégré, sans configuration ni connexion) :</strong> L’option « Essayer le lecteur de démonstration sans configuration » repose sur un exemple en lecture seule intégré à l’application, utilisable sans compte Google ni connexion Internet (une vérification de licence Microsoft Store peut toutefois s’exécuter au démarrage ; l’ouverture d’un raccourci <code>.url</code> Google Docs ouvre Google dans votre navigateur par défaut ; l’ouverture d’un fichier exemple dans une application externe comme le Bloc-notes l’extrait temporairement dans <code>%TEMP%\PlainDrive-open</code> avec tentative de suppression automatique à la fermeture de l’explorateur, à l’activation de licence ou au lancement suivant).</li>
+        <li><strong>Vérification de licence perpétuelle et mises à jour Microsoft Store :</strong> L’achat, la vérification du module complémentaire permanent (<code>FullLicense</code>) et la recherche/téléchargement de mises à jour (automatique au démarrage ou manuelle) passent uniquement par le Microsoft Store et l’API standard <code>Windows.Services.Store</code>. Le paiement est traité par le Microsoft Store et jamais transmis au développeur.</li>
+        <li><strong>Vérification de pages statiques et récupération des prompts (GitHub Pages) :</strong> Une fois la connexion Google terminée, la boucle locale (<code>http://127.0.0.1:47821</code>, etc.) redirige vers <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (avec repli HTML local hors ligne) ; l’application peut aussi envoyer une requête <code>HEAD</code> à <code>google-api-setup-guide.html</code> et <code>GET</code> à <code>ai-prompts.json</code>. La page de fin de connexion ne transmet la langue et l’e-mail que via le fragment <code>#</code> de l’URL (jamais envoyé au serveur, traité uniquement dans le navigateur puis effacé de la barre d’adresse) et ramène vers l’application via <code>plaindrive://auth-complete</code>. L’ouverture des pages d’aide ou de contact depuis l’application ajoute <code>?lang=&lt;langue&gt;</code> (et <code>&amp;diag=1</code> sans contenu de journal après copie des diagnostics). Les journaux HTTP standard de GitHub, Inc. (adresse IP, etc.) s’appliquent, sans aucune analyse, cookie, traceur publicitaire ou police externe du développeur.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Données enregistrées localement sur votre PC et protection</h2>
+      <p>Remarque : dans l’édition Microsoft Store (MSIX), la virtualisation Windows redirige <code>%APPDATA%\PlainDrive</code> vers <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> et <code>%LOCALAPPDATA%\PlainDrive</code> vers <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Jetons OAuth Google et JSON client :</strong> Les jetons OAuth par compte sont chiffrés via Windows DPAPI dans <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;clé&gt;.bin</code>, tandis que votre fichier JSON client (<code>%APPDATA%\PlainDrive\google-client.json</code>) est enregistré localement en JSON clair. Ils sont envoyés en HTTPS direct uniquement vers les serveurs d’authentification officiels de Google (<code>oauth2.googleapis.com</code>) pour la connexion, l’actualisation des jetons et la vérification de clé avant achat — jamais vers le développeur ni aucun tiers. « Se déconnecter… » et « Supprimer le compte… » dans l’application suppriment uniquement les jetons locaux sur ce PC ; pour révoquer l’autorisation côté Google, retirez l’accès dans « Applications et services tiers » de votre compte Google.</li>
+        <li><strong>Paramètres et état de synchronisation :</strong> <code>%APPDATA%\PlainDrive\settings.json</code> conserve noms de lecteurs, ID/chemin de dossier Google Drive, adresse e-mail, identifiant <code>sub</code> du compte et préférences d’affichage. L’état de synchronisation (<code>SyncState</code> / <code>sync</code>) est chiffré par Windows DPAPI dans <code>%LOCALAPPDATA%\PlainDrive</code>, tandis que les curseurs de flux (<code>changes\&lt;hash&gt;.txt</code> : identifiant de compte et jeton de page) et marqueurs de dossier verrouillé (<code>explorer-locked\*.txt</code> : chemin du dossier) sont stockés localement en texte clair.</li>
+        <li><strong>Anonymisation des journaux de diagnostic et partage sûr (<code>AppLog.Redacted</code> et <code>SanitizeDiagnosticLine</code>) :</strong> Les journaux locaux (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) remplacent les noms et chemins Drive passés à <code>AppLog.Redacted</code> par <code>[item xxxxxxxx]</code> (exceptions résumées par <code>AppLog.Describe</code>). Lors de la copie depuis l’écran d’assistance (« Copier uniquement le journal de diagnostic » / « Copier le texte pour l’IA »), <code>SanitizeDiagnosticLine</code> masque en outre les adresses e-mail, jetons OAuth, SID Windows et chemins de profil utilisateur. Aucun envoi automatique n’existe ; utilisez toujours ces boutons plutôt que de joindre des fichiers <code>.log</code> bruts.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Séparation entre dossiers locaux et mode USB virtuel</h2>
+      <ul class="policy-list">
+        <li><strong>Mode standard (<code>%USERPROFILE%\PlainDrive</code>) :</strong> Utilise l’API native Windows Cloud Files. Les fichiers ouverts (y compris via l’<code>Explorateur PlainDrive</code> connecté), nouvellement enregistrés/copiés ou marqués « Toujours conserver sur cet appareil » sont enregistrés localement dans <code>%USERPROFILE%\PlainDrive\&lt;lecteur&gt;</code> (les fichiers synchronisés et fermés peuvent être libérés en nuage uniquement via clic droit → « Libérer de l’espace »). Tous les autres restent des espaces réservés cloud de 0 octet (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> sert au lecteur de démonstration intégré et au repli hors ligne en lecture seule, avec nettoyage automatique à la fermeture de l’explorateur, à l’activation de licence ou au prochain lancement.</li>
+        <li><strong>Mode lecteur USB virtuel (<code>Dokan Library v2</code> installé séparément) :</strong> Le mode USB virtuel (<code>D:</code>–<code>Z:</code>) diffuse les fichiers directement en RAM sans rien écrire dans <code>%USERPROFILE%\PlainDrive</code>, pour 0 octet consommé sur le SSD local. Par défaut, le lecteur n’est exposé qu’à la session utilisateur Windows en cours (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Ce qui subsiste après désinstallation de la version Microsoft Store</h2>
+      <p>La désinstallation via Paramètres Windows → Applications supprime automatiquement paramètres, jetons OAuth, métadonnées de synchronisation, journaux et cache du package, sans aucune incidence sur vos données Google Drive. Les données locales restantes dépendent de Windows et du mode de montage :</p>
+      <ul class="policy-list">
+        <li><strong>Pourquoi Windows (MSIX) ne supprime pas automatiquement le dossier synchronisé :</strong> Par contrainte de sécurité MSIX, les packages du Store ne peuvent exécuter aucun script de nettoyage à la désinstallation. Placer <code>%USERPROFILE%\PlainDrive</code> hors du cache effacé automatiquement protège vos fichiers locaux non synchronisés ou en cours d’édition lors d’une réinstallation ou réparation — à l’identique de OneDrive et iCloud.</li>
+        <li><strong>Comportement selon le mode de montage :</strong>
+          <ul class="policy-sublist">
+            <li><strong>Mode standard (<code>%USERPROFILE%\PlainDrive</code>) :</strong> La désinstallation retire l’entrée du volet gauche de l’Explorateur, mais <code>%USERPROFILE%\PlainDrive</code> reste sur le disque avec les fichiers ouverts (<code>✓</code>), ajoutés/copiés et « Toujours conserver sur cet appareil » ; si vous désinstallez sans retirer les lecteurs ni vous déconnecter (même après fermeture normale), les espaces réservés de 0 octet subsistent aussi.</li>
+            <li><strong>Mode lecteur USB virtuel (Dokan <code>D:</code>–<code>Z:</code>) :</strong> Utilisé exclusivement en mode USB virtuel, aucun fichier n’est écrit dans <code>%USERPROFILE%\PlainDrive</code> et aucun cache ne reste après désinstallation (les fichiers issus d’une utilisation antérieure en mode standard ou sans Dokan restent dans <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Nettoyage en une étape avant désinstallation et suppression manuelle sûre :</strong> Avant de désinstaller, exécutez <strong>Comptes</strong> → <strong>⋯</strong> → <strong>Supprimer le compte…</strong> (ou supprimez le lecteur de la liste) pour que PlainDrive nettoie automatiquement <code>%USERPROFILE%\PlainDrive</code> tout en préservant les fichiers non envoyés ou modifiés. Avant de supprimer manuellement un dossier <code>%USERPROFILE%\PlainDrive</code> résiduel, vérifiez et sauvegardez toute <strong>modification locale non envoyée</strong> (cette suppression locale n’efface jamais rien sur Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Liens externes et transmissions externes</h2>
+      <p>Ce site officiel n’utilise aucune police externe (Google Fonts), aucun CDN externe, aucun enregistrement de session ni aucun <code>&lt;iframe&gt;</code> externe chargé automatiquement. La simple visite du site n’envoie aucune donnée à des tiers.</p>
+      <p>Uniquement lorsque vous cliquez volontairement sur un lien externe pour l’ouvrir dans un nouvel onglet, votre adresse IP et vos saisies sont traitées selon la politique du service concerné :</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation) :</strong> Téléchargement, paiement de la licence perpétuelle, historique des commandes et remboursements.</li>
+        <li><strong>GitHub (GitHub, Inc.) :</strong> Code source public, rapports de bogues sur GitHub Issues et signalements privés via Security Advisories.</li>
+        <li><strong>Google Forms (Google LLC) :</strong> Suggestions ou rapports ouverts dans un nouvel onglet depuis la <a href="./contact.html" data-nav-page="contact.html">page de contact</a> (transmis au compte du développeur hinatamaxxx et utilisés uniquement pour l’assistance et l’amélioration du produit).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Clause de non-responsabilité, plafond d’indemnisation et sauvegardes (Art. 8 de la loi sur les contrats de consommation)</h2>
+      <ul class="policy-list">
+        <li><strong>Absence de garantie, exonération et plafond en cas de négligence légère :</strong> PlainDrive est fourni « EN L’ÉTAT » (« AS IS »), sans garantie expresse ou implicite. Dans toute la mesure permise par la loi, le développeur (hinatamaxxx) décline toute responsabilité pour les dommages résultant de l’utilisation ou de l’impossibilité d’utiliser le logiciel (perte ou corruption de données, interruption d’activité, restrictions ou mesures de compte de services tiers comme Google Drive), sauf en cas de faute intentionnelle ou lourde du développeur ou lorsque la loi applicable (notamment la loi japonaise sur les contrats de consommation) interdit toute exclusion ou limitation. <strong>Si la responsabilité du développeur est engagée pour négligence légère en vertu de la loi sur les contrats de consommation ou d’une autre loi applicable, elle est strictement plafonnée au montant effectivement payé par l’utilisateur pour la licence du logiciel.</strong></li>
+        <li><strong>Responsabilité de sauvegarde :</strong> Toute action via PlainDrive s’applique directement aux données réelles sur Google Drive. Il appartient à l’utilisateur de conserver des sauvegardes indépendantes sur un autre support (voir articles 3 et 4 de <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+    <h1>Datenschutzerklärung</h1>
+    <p class="lead">Diese Erklärung beschreibt, welche Daten PlainDrive (Entwickler: <strong>hinatamaxxx</strong>) verarbeitet, mit welchen Servern kommuniziert wird, was lokal auf Ihrem PC gespeichert wird, was nach der Deinstallation der Microsoft-Store-Version verbleibt, wohin externe Links führen und welche Haftungsgrenzen gelten.</p>
+
+    <div class="summary-box">
+      <h2>Kurzüberblick</h2>
+      <ul>
+        <li><strong>Keine Entwickler-Server, keine Telemetrie:</strong> Dateien, OAuth-Tokens, personenbezogene Daten, Nutzungsstatistiken, Tastatureingaben oder Session-Replays werden niemals an Server des Entwicklers gesendet oder dort erfasst.</li>
+        <li><strong>Direkte HTTPS-Kommunikation:</strong> Google-Drive-Dateizugriffe und Anmeldung erfolgen direkt per HTTPS zwischen Ihrem PC und den offiziellen Google-Endpunkten (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Unabhängig davon kommuniziert die App nur mit dem Microsoft Store (Lizenzprüfung sowie automatische/manuelle App-Update-Prüfung und -Downloads) und statischen GitHub-Pages-Seiten (Anmeldeabschlussseite, Erreichbarkeitsprüfung der Anleitung und Abruf von Einrichtungs-Prompts).</li>
+        <li><strong>Lokaler Schutz:</strong> OAuth-Aktualisierungstokens und Synchronisationsstatus (<code>SyncState</code>) werden per Windows DPAPI verschlüsselt gespeichert (Änderungsfeed-Cursor usw. lokal im Klartext). Lokale Diagnoseprotokolle anonymisieren Drive-Namen und -Pfade mit <code>AppLog.Redacted</code>; beim Kopieren über den Support-Bildschirm der App maskiert <code>SanitizeDiagnosticLine</code> zusätzlich E-Mail-Adressen, Tokens, Windows-SIDs und Benutzerprofilpfade.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Kommunikationsziele und verarbeitete Daten</h2>
+      <ul class="policy-list">
+        <li><strong>Direktes HTTPS mit der Google Drive API:</strong> Lesen/Schreiben eingebundener Laufwerke, Ordnerlisten, Änderungsfeed-Synchronisation und OAuth-Anmeldung erfolgen direkt per HTTPS zwischen PlainDrive auf Ihrem PC und den offiziellen Google-APIs (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) ohne Zwischenserver des Entwicklers. Die lokale OAuth-<code>redirect_uri</code> bindet exklusiv an <code>http://127.0.0.1:47821</code> (bei Belegung automatischer Wechsel auf einen freien Loopback-Port) und ist durch CSPRNG-<code>state</code>-Prüfung und PKCE (<code>S256</code>) geschützt.</li>
+        <li><strong>OAuth-Bereiche und Limited-Use-Konformität:</strong> Bei der Google-Anmeldung werden <code>openid</code>, <code>email</code> und <code>https://www.googleapis.com/auth/drive</code> angefordert, um Ihre gesamte „Meine Ablage“ zu lesen, zu beschreiben und zu synchronisieren. Da PlainDrive Google Drive direkt und unverschlüsselt einbindet, werden Dateien im Originalformat übertragen. Die Nutzung und Weitergabe von über Google-APIs bezogenen Informationen entspricht der <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a> einschließlich der Limited-Use-Anforderungen.</li>
+        <li><strong>Kostenloses Demo-Laufwerk (eingebautes Beispiel ohne Einrichtung oder Anmeldung):</strong> „Demo-Laufwerk ohne Einrichtung testen“ im Startassistenten nutzt ein schreibgeschütztes, in der App integriertes Beispiel ohne Google-Anmeldung oder Internetverbindung (beim App-Start kann jedoch eine Microsoft-Store-Lizenzprüfung erfolgen; das Öffnen einer Google-Docs-<code>.url</code>-Verknüpfung öffnet Google im Standardbrowser; beim Öffnen von Beispieldateien in externen Programmen wie Editor erfolgt eine temporäre Entpackung nach <code>%TEMP%\PlainDrive-open</code> mit automatischer Bereinigung beim Schließen des Explorer-Fensters, bei Lizenzaktivierung oder beim nächsten Start).</li>
+        <li><strong>Microsoft Store Einmalkauf-Lizenzprüfung und App-Updates:</strong> Kauf, Prüfung des dauerhaften Add-ons (<code>FullLicense</code>) sowie automatische (beim Start) und manuelle Update-Prüfungen/-Downloads nutzen ausschließlich den Microsoft Store und die Windows-Standard-API <code>Windows.Services.Store</code>. Zahlungsdaten verarbeitet allein der Microsoft Store; der Entwickler erhält sie nicht.</li>
+        <li><strong>Statische Seitenprüfung und Prompt-Abruf (GitHub Pages):</strong> Nach erfolgreicher Google-Anmeldung leitet der lokale Loopback (<code>http://127.0.0.1:47821</code> usw.) auf <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> weiter (bei Nichterreichbarkeit lokales HTML-Fallback); außerdem kann die App <code>HEAD</code> an <code>google-api-setup-guide.html</code> und <code>GET</code> an <code>ai-prompts.json</code> senden. Auf der Abschlussseite werden Sprache und E-Mail ausschließlich im URL-<code>#</code>-Fragment übergeben (nie an den Server gesendet, nur im Browser verarbeitet und sofort aus der Adresszeile entfernt), und <code>plaindrive://auth-complete</code> führt zurück zur App. Beim Öffnen von Anleitung, Support oder Kontakt aus der App wird <code>?lang=&lt;Sprache&gt;</code> (nach Diagnosekopie zusätzlich <code>&amp;diag=1</code> ohne Protokollinhalt) angehängt. Für GitHub Pages gelten die Standard-HTTP-Protokolle von GitHub, Inc. (z. B. IP-Adresse); der Entwickler verwendet keinerlei Analyse, Cookies, Werbe-Tracker oder externe Schriftarten.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Lokal auf Ihrem PC gespeicherte Daten und deren Schutz</h2>
+      <p>Hinweis: In der Microsoft-Store-Version (MSIX) leitet die Windows-Virtualisierung <code>%APPDATA%\PlainDrive</code> nach <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> und <code>%LOCALAPPDATA%\PlainDrive</code> nach <code>...\LocalCache\Local\PlainDrive</code> um.</p>
+      <ul class="policy-list">
+        <li><strong>Google-OAuth-Tokens und Client-JSON:</strong> OAuth-Tokens pro Konto werden per Windows DPAPI verschlüsselt unter <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;Schlüssel&gt;.bin</code> gespeichert; Ihre Client-JSON-Datei (<code>%APPDATA%\PlainDrive\google-client.json</code>) wird lokal als Klartext-JSON abgelegt. Beide werden ausschließlich per direktem HTTPS an offizielle Google-Authentifizierungsendpunkte (<code>oauth2.googleapis.com</code>) für Anmeldung, Token-Erneuerung und Schlüsselprüfung vor dem Kauf gesendet — niemals an den Entwickler oder Dritte. „Abmelden…“ und „Konto entfernen…“ in der App löschen nur die lokalen Tokens auf diesem PC; um den Zugriff bei Google selbst zu widerrufen, entfernen Sie ihn im Google-Konto unter „Drittanbieter-Apps und -Dienste“.</li>
+        <li><strong>App-Einstellungen und Synchronisationsstatus:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> speichert Laufwerksnamen, Google-Drive-Ordner-ID/Pfad, E-Mail-Adresse, Konto-<code>sub</code>-ID und Anzeigeeinstellungen. Der Synchronisationsstatus (<code>SyncState</code> / <code>sync</code>) wird mit Windows DPAPI verschlüsselt unter <code>%LOCALAPPDATA%\PlainDrive</code> gespeichert; Änderungsfeed-Cursor (<code>changes\&lt;hash&gt;.txt</code>: Konto-ID und Seitentoken) sowie Sperrmarkierungen (<code>explorer-locked\*.txt</code>: Ordnerpfad) liegen lokal als Klartext vor.</li>
+        <li><strong>Anonymisierung von Diagnoseprotokollen &amp; sicheres Teilen (<code>AppLog.Redacted</code> &amp; <code>SanitizeDiagnosticLine</code>):</strong> Lokale Protokolldateien (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) ersetzen über <code>AppLog.Redacted</code> übergebene Drive-Namen und -Pfade durch <code>[item xxxxxxxx]</code> (Ausnahmen per <code>AppLog.Describe</code> zusammengefasst). Beim Kopieren über den Support-Bildschirm („Nur Diagnoseprotokoll kopieren“ / „Text für KI-Rückfrage kopieren“) maskiert <code>SanitizeDiagnosticLine</code> zusätzlich E-Mail-Adressen, OAuth-Tokens, Windows-SIDs und lokale Benutzerprofilpfade. Es gibt keinen automatischen Upload; nutzen Sie stets die Kopier-Schaltflächen der App statt rohe <code>.log</code>-Dateien anzuhängen.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Trennung von lokalem Laufwerksordner und virtuellem USB-Modus</h2>
+      <ul class="policy-list">
+        <li><strong>Standardmodus (<code>%USERPROFILE%\PlainDrive</code>):</strong> Nutzt die native Windows Cloud Files API. Geöffnete Dateien (einschließlich über den verbundenen <code>PlainDrive Explorer</code> geöffneter Dateien), neu gespeicherte/kopierte Dateien sowie als „Immer auf diesem Gerät behalten“ markierte Dateien werden lokal unter <code>%USERPROFILE%\PlainDrive\&lt;Laufwerksname&gt;</code> gespeichert (synchronisierte, ungenutzte Dateien lassen sich per Rechtsklick → „Speicherplatz freigeben“ wieder freigeben). Alle übrigen Einträge bleiben 0-Byte-Cloud-Platzhalter (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> dient dem integrierten Demo-Laufwerk und schreibgeschütztem Offline-Fallback und wird beim Schließen des Explorers, bei Lizenzaktivierung oder beim nächsten Start automatisch bereinigt.</li>
+        <li><strong>Virtueller USB-Laufwerksmodus (separat installierte <code>Dokan Library v2</code>):</strong> Im virtuellen USB-Modus (<code>D:</code>–<code>Z:</code>) werden Dateiinhalte direkt im RAM gestreamt, ohne nach <code>%USERPROFILE%\PlainDrive</code> zu schreiben — 0 Byte lokaler SSD-Verbrauch. Standardmäßig ist das Laufwerk nur für die aktuelle Windows-Benutzersitzung (<code>CurrentSession</code>) sichtbar.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Was nach der Deinstallation der Microsoft-Store-Version verbleibt</h2>
+      <p>Bei der Deinstallation über Windows-Einstellungen → Apps entfernt Windows Einstellungen, OAuth-Tokens, Synchronisationsmetadaten, Diagnoseprotokolle und Paketcache automatisch; Daten auf Google Drive bleiben unberührt. Was lokal verbleibt, richtet sich nach OS-Vorgaben und Einbindungsmodus:</p>
+      <ul class="policy-list">
+        <li><strong>Warum Windows (MSIX) den Synchronisationsordner nicht automatisch löscht:</strong> Aufgrund von MSIX-Sicherheitsvorgaben dürfen Store-Pakete bei der Deinstallation keine eigenen Bereinigungsskripte ausführen. Die Ablage von <code>%USERPROFILE%\PlainDrive</code> außerhalb des automatisch gelöschten Paketcaches schützt nicht synchronisierte oder lokal bearbeitete Dateien bei Neuinstallation/Reparatur — analog zu OneDrive und iCloud.</li>
+        <li><strong>Verhalten nach Einbindungsmodus:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Standardmodus (<code>%USERPROFILE%\PlainDrive</code>):</strong> Der Eintrag in der Explorer-Seitenleiste wird entfernt, doch der Ordner <code>%USERPROFILE%\PlainDrive</code> verbleibt mit geöffneten (<code>✓</code>), neu gespeicherten/kopierten und „Immer auf diesem Gerät behalten“-Dateien auf der Festplatte; ohne vorheriges Entfernen der Laufwerke oder Abmelden verbleiben auch 0-Byte-Platzhalter.</li>
+            <li><strong>Virtueller USB-Laufwerksmodus (Dokan <code>D:</code>–<code>Z:</code>):</strong> Bei ausschließlicher Nutzung des virtuellen USB-Modus wird nichts nach <code>%USERPROFILE%\PlainDrive</code> geschrieben, sodass nach der Deinstallation kein Laufwerkscache verbleibt (Dateien aus früherer Nutzung im Standardmodus oder ohne Dokan verbleiben in <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Ein-Schritt-Bereinigung vor der Deinstallation &amp; sicheres manuelles Löschen:</strong> Führen Sie vor der Deinstallation in der App <strong>Konten</strong> → <strong>⋯</strong> → <strong>Konto entfernen…</strong> (oder Laufwerk aus der Liste entfernen) aus, damit PlainDrive <code>%USERPROFILE%\PlainDrive</code> automatisch aufräumt und ungesendete/geänderte Benutzerdateien bewusst schützt. Prüfen und sichern Sie eventuelle <strong>ungesendete lokale Änderungen</strong>, bevor Sie einen verbleibenden Ordner <code>%USERPROFILE%\PlainDrive</code> manuell löschen (auf Google Drive wird dadurch nichts gelöscht).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Externe Links und externe Übertragungen</h2>
+      <p>Diese offizielle Website nutzt keine externen Schriftarten (Google Fonts), keine externen CDNs, kein Session-Replay und keine automatisch geladenen externen <code>&lt;iframe&gt;</code>-Einbettungen. Beim bloßen Aufruf werden keine Daten an Dritte übermittelt.</p>
+      <p>Erst wenn Sie ausdrücklich auf einen externen Link klicken, um ihn in einem neuen Tab zu öffnen, gelten die Datenschutzbestimmungen des jeweiligen Anbieters für IP-Adresse und Eingaben:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> App-Download, Einmalkauf-Lizenzabrechnung, Bestellverlauf und Erstattungen.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Öffentlicher Quellcode, Fehlerberichte über GitHub Issues und vertrauliche Schwachstellenmeldungen über Security Advisories.</li>
+        <li><strong>Google Forms (Google LLC):</strong> Über die <a href="./contact.html" data-nav-page="contact.html">Kontaktseite</a> in einem neuen Tab geöffnete Wünsche oder Fehlerberichte (werden an das Konto des Entwicklers hinatamaxxx übermittelt und ausschließlich für Support und Produktverbesserung verwendet).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Haftungsausschluss, Haftungsobergrenze &amp; Datensicherungspflicht (Art. 8 Verbrauchervertragsgesetz)</h2>
+      <ul class="policy-list">
+        <li><strong>Gewährleistungsausschluss &amp; Haftungsgrenze bei leichter Fahrlässigkeit:</strong> PlainDrive wird „WIE BESEHEN“ („AS IS“) ohne ausdrückliche oder stillschweigende Gewährleistung bereitgestellt. Soweit gesetzlich zulässig, haftet der Entwickler (hinatamaxxx) nicht für Schäden aus der Nutzung oder Nichtnutzbarkeit der Software (einschließlich Datenverlust/-beschädigung, Betriebsunterbrechung oder Einschränkungen/Kontomaßnahmen durch externe Dienste wie Google Drive), ausgenommen bei Vorsatz oder grober Fahrlässigkeit des Entwicklers oder soweit das japanische Verbrauchervertragsgesetz bzw. andere zwingende Gesetze eine Beschränkung ausschließen. <strong>Sofern der Entwickler nach dem Verbrauchervertragsgesetz oder anderen anwendbaren Gesetzen wegen leichter Fahrlässigkeit haftet, ist die Haftung des Entwicklers auf den Betrag begrenzt, den der Nutzer tatsächlich für die Softwarelizenz bezahlt hat.</strong></li>
+        <li><strong>Backup-Verantwortung:</strong> Vorgänge in PlainDrive wirken sich unmittelbar auf Ihre echten Daten auf Google Drive aus. Sie sind selbst dafür verantwortlich, unabhängige Sicherungskopien wichtiger Daten auf einem getrennten Medium vorzuhalten (siehe Abschnitte 3 und 4 der <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+    <h1>Kebijakan Privasi</h1>
+    <p class="lead">Kebijakan ini menjelaskan data yang ditangani PlainDrive (pengembang: <strong>hinatamaxxx</strong>), tujuan komunikasi, data yang disimpan secara lokal di PC Anda, perilaku setelah menghapus instalasi edisi Microsoft Store, tujuan tautan eksternal, serta sanggahan tanggung jawab.</p>
+
+    <div class="summary-box">
+      <h2>Ringkasan</h2>
+      <ul>
+        <li><strong>Nol server pengembang &amp; nol telemetri:</strong> PlainDrive tidak pernah mengirim atau mengumpulkan file, token OAuth, informasi pribadi, statistik penggunaan, ketikan tombol, atau rekaman sesi ke server pengembang.</li>
+        <li><strong>Komunikasi HTTPS langsung:</strong> Operasi file dan autentikasi Google Drive berlangsung langsung melalui HTTPS antara PC Anda dan endpoint resmi Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Secara terpisah, aplikasi hanya berkomunikasi dengan Microsoft Store (verifikasi lisensi serta pemeriksaan/unduhan pembaruan otomatis saat mulai dan manual) dan halaman statis GitHub Pages (halaman login selesai, pemeriksaan ketersediaan panduan, dan pengambilan prompt penyiapan).</li>
+        <li><strong>Perlindungan lokal:</strong> Token refresh OAuth dan status sinkronisasi (<code>SyncState</code>) dienkripsi dengan Windows DPAPI (kursor feed perubahan dan penanda kunci disimpan sebagai teks biasa lokal). Log diagnostik lokal menganonimkan nama/jalur item Drive lewat <code>AppLog.Redacted</code>, dan saat disalin dari layar Dukungan aplikasi, <code>SanitizeDiagnosticLine</code> menyamarkan alamat email, token, Windows SID, dan jalur profil pengguna.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Tujuan Jaringan dan Data yang Ditangani</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS langsung dengan Google Drive API:</strong> Baca/tulis drive terpasang, daftar file, sinkronisasi perubahan, dan autentikasi OAuth berjalan langsung melalui HTTPS antara PlainDrive di PC Anda dan API resmi Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) tanpa server perantara pengembang. Loopback OAuth <code>redirect_uri</code> terikat eksklusif pada <code>http://127.0.0.1:47821</code> (otomatis beralih ke port loopback kosong jika terpakai) dan dilindungi verifikasi <code>state</code> CSPRNG serta PKCE (<code>S256</code>).</li>
+        <li><strong>Cakupan OAuth dan kepatuhan Limited Use:</strong> Login Google meminta <code>openid</code>, <code>email</code>, dan <code>https://www.googleapis.com/auth/drive</code> untuk membaca, menulis, dan menyinkronkan seluruh Drive Saya. Karena PlainDrive memasang Google Drive langsung tanpa enkripsi, file ditransfer dalam format aslinya. Penggunaan dan pemindahan informasi dari Google API oleh PlainDrive mematuhi <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, termasuk persyaratan Limited Use.</li>
+        <li><strong>Drive Demo gratis (sampel bawaan tanpa penyiapan atau login):</strong> "Coba Drive Demo tanpa penyiapan" pada panduan awal menggunakan sampel hanya-baca yang tertanam di aplikasi tanpa login Google maupun koneksi internet (pemeriksaan lisensi Microsoft Store saat mulai mungkin berjalan; membuka pintasan <code>.url</code> Google Dokumen di dalam sampel membuka halaman Google di browser default; membuka file sampel dengan aplikasi eksternal seperti Notepad mengekstrak sementara ke <code>%TEMP%\PlainDrive-open</code> dan mencoba menghapus otomatis saat jendela Explorer ditutup, lisensi diaktifkan, atau aplikasi dijalankan berikutnya).</li>
+        <li><strong>Verifikasi lisensi sekali beli dan pembaruan Microsoft Store:</strong> Pembelian, pemeriksaan kepemilikan add-on permanen (<code>FullLicense</code>), serta pemeriksaan/pengunduhan pembaruan (otomatis saat mulai atau manual) hanya menggunakan Microsoft Store dan API standar <code>Windows.Services.Store</code>. Informasi pembayaran diproses oleh Microsoft Store dan tidak pernah dikirim ke pengembang.</li>
+        <li><strong>Pemeriksaan halaman statis dan pengambilan prompt (GitHub Pages):</strong> Setelah login Google selesai, loopback lokal (<code>http://127.0.0.1:47821</code>, dll.) mengalihkan ke <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (beralih ke HTML lokal jika tidak terjangkau); aplikasi juga dapat mengirim <code>HEAD</code> ke <code>google-api-setup-guide.html</code> dan <code>GET</code> ke <code>ai-prompts.json</code>. Halaman selesai login hanya meneruskan bahasa dan email melalui fragmen <code>#</code> URL (tidak pernah dikirim ke server, hanya diproses di browser lalu langsung dihapus dari bilah alamat), dan skema URI <code>plaindrive://auth-complete</code> mengembalikan fokus ke aplikasi. Membuka halaman panduan, dukungan, atau kontak dari aplikasi menambahkan <code>?lang=&lt;bahasa&gt;</code> (dan <code>&amp;diag=1</code> tanpa isi log setelah menyalin diagnostik). Log HTTP standar GitHub, Inc. (seperti alamat IP) berlaku, tanpa analitik, cookie, pelacak iklan, atau pemuatan font eksternal oleh pengembang.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Data yang Disimpan Lokal di PC Anda dan Perlindungannya</h2>
+      <p>Catatan: Pada edisi Microsoft Store (MSIX), virtualisasi Windows mengalihkan <code>%APPDATA%\PlainDrive</code> ke <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> dan <code>%LOCALAPPDATA%\PlainDrive</code> ke <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Token OAuth Google dan JSON klien:</strong> Token OAuth per akun dienkripsi dengan Windows DPAPI di <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;kunci&gt;.bin</code>, sedangkan file JSON klien Anda (<code>%APPDATA%\PlainDrive\google-client.json</code>) disimpan lokal sebagai JSON teks biasa. Keduanya hanya dikirim via HTTPS langsung ke endpoint autentikasi resmi Google (<code>oauth2.googleapis.com</code>) untuk login, pembaruan token, dan pemeriksaan kunci pra-pembelian—tidak pernah ke pengembang atau pihak ketiga lain. "Keluar…" dan "Hapus akun…" di dalam aplikasi hanya menghapus token yang tersimpan di PC ini; untuk mencabut izin di sisi Google, cabut melalui pengaturan Akun Google → "Aplikasi &amp; layanan pihak ketiga".</li>
+        <li><strong>Pengaturan aplikasi dan status sinkronisasi:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> menyimpan nama drive, ID/jalur folder Google Drive, email, ID <code>sub</code> akun, dan pengaturan tampilan. Status sinkronisasi (<code>SyncState</code> / <code>sync</code>) dienkripsi Windows DPAPI di <code>%LOCALAPPDATA%\PlainDrive</code>, sedangkan kursor feed perubahan (<code>changes\&lt;hash&gt;.txt</code>: pengenal akun dan token halaman) serta penanda folder terkunci (<code>explorer-locked\*.txt</code>: jalur folder) disimpan lokal sebagai teks biasa.</li>
+        <li><strong>Anonimisasi log diagnostik dan berbagi aman (<code>AppLog.Redacted</code> &amp; <code>SanitizeDiagnosticLine</code>):</strong> File log lokal (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) mengganti nama/jalur item Drive yang diteruskan ke <code>AppLog.Redacted</code> menjadi <code>[item xxxxxxxx]</code> (pengecualian diringkas via <code>AppLog.Describe</code>). Selain itu, saat menyalin dari layar Dukungan aplikasi ("Salin Log Diagnostik Saja" / "Salin Teks Konsultasi AI"), <code>SanitizeDiagnosticLine</code> turut menyamarkan email, token OAuth, Windows SID, dan jalur profil pengguna. Tidak ada pengiriman otomatis; selalu gunakan tombol salin di aplikasi daripada melampirkan file <code>.log</code> mentah.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Pemisahan Folder Drive Lokal dan Mode USB Virtual</h2>
+      <ul class="policy-list">
+        <li><strong>Mode Standar (<code>%USERPROFILE%\PlainDrive</code>):</strong> Menggunakan Windows Cloud Files API bawaan. File yang dibuka (termasuk melalui <code>PlainDrive Explorer</code> yang terhubung), file baru/disalin ke folder sinkronisasi, dan file "Selalu simpan di perangkat ini" disimpan lokal di <code>%USERPROFILE%\PlainDrive\&lt;nama drive&gt;</code> (file tersinkron yang tidak dipakai dapat dibebaskan kembali ke cloud saja via klik kanan → "Kosongkan ruang"). Selebihnya berupa placeholder cloud 0 byte (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> dipakai untuk Drive Demo bawaan dan fallback hanya-baca offline, serta dibersihkan otomatis saat jendela Explorer ditutup, lisensi diaktifkan, atau aplikasi dijalankan berikutnya.</li>
+        <li><strong>Mode Drive USB Virtual (<code>Dokan Library v2</code> terinstal terpisah):</strong> Mode USB Virtual (<code>D:</code>–<code>Z:</code>) mengalirkan isi file langsung di RAM tanpa menulis ke <code>%USERPROFILE%\PlainDrive</code>, sehingga konsumsi SSD lokal 0 byte. Secara default hanya terbuka untuk sesi pengguna Windows saat ini (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Yang Tersisa Setelah Menghapus Instalasi Edisi Microsoft Store</h2>
+      <p>Menghapus instalasi edisi Microsoft Store melalui Pengaturan Windows → Aplikasi otomatis menghapus pengaturan aplikasi, token OAuth, metadata sinkronisasi, log diagnostik, dan cache paket tanpa memengaruhi data di Google Drive. Data lokal yang tersisa bergantung pada perilaku OS dan mode pemasangan:</p>
+      <ul class="policy-list">
+        <li><strong>Alasan teknis Windows (MSIX) tidak otomatis menghapus folder sinkronisasi:</strong> Karena batasan keamanan Windows MSIX, paket Store tidak dapat menjalankan skrip pembersihan khusus saat penghapusan instalasi. Menempatkan <code>%USERPROFILE%\PlainDrive</code> di luar cache paket mencegah hilangnya file lokal yang belum tersinkron atau sedang diedit saat instal ulang/perbaikan—sama seperti OneDrive dan iCloud.</li>
+        <li><strong>Perilaku menurut mode pemasangan:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Mode Standar (<code>%USERPROFILE%\PlainDrive</code>):</strong> Penghapusan instalasi menghilangkan item bilah sisi Explorer, tetapi folder <code>%USERPROFILE%\PlainDrive</code> tetap berada di disk berisi file yang pernah dibuka (<code>✓</code>), file baru/disalin, dan file "Selalu simpan di perangkat ini"; jika dihapus tanpa melepas drive atau keluar (meski aplikasi sudah ditutup normal), placeholder 0 byte juga tetap ada.</li>
+            <li><strong>Mode Drive USB Virtual (Dokan <code>D:</code>–<code>Z:</code>):</strong> Jika digunakan khusus dalam Mode USB Virtual, file tidak pernah ditulis ke <code>%USERPROFILE%\PlainDrive</code> sehingga tidak ada cache file yang tersisa setelah penghapusan instalasi (file dari pemakaian Mode Standar sebelumnya atau fallback tanpa Dokan tetap berada di <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Pembersihan satu langkah sebelum hapus instalasi &amp; penghapusan manual aman:</strong> Sebelum menghapus instalasi, jalankan <strong>Akun</strong> → <strong>⋯</strong> → <strong>Hapus akun…</strong> (atau hapus drive dari daftar) agar PlainDrive membersihkan <code>%USERPROFILE%\PlainDrive</code> secara otomatis sambil tetap melindungi file yang belum terkirim atau diubah. Sebelum menghapus manual folder <code>%USERPROFILE%\PlainDrive</code> yang tersisa, periksa dan cadangkan <strong>suntingan lokal yang belum terkirim</strong> (menghapus folder lokal ini tidak pernah menghapus file di Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Tautan Eksternal dan Transmisi Eksternal</h2>
+      <p>Situs resmi ini tidak menggunakan font eksternal (Google Fonts), CDN eksternal, session replay, atau <code>&lt;iframe&gt;</code> eksternal otomatis. Sekadar membuka halaman tidak mengirim data apa pun ke layanan eksternal.</p>
+      <p>Hanya ketika Anda secara eksplisit mengeklik tautan eksternal untuk membukanya di tab baru, alamat IP dan data yang Anda kirim akan diproses sesuai kebijakan privasi penyedia tujuan:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> Unduhan aplikasi, pembayaran lisensi sekali beli, riwayat pesanan, dan dukungan pengembalian dana.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Kode sumber publik, laporan bug di GitHub Issues, dan laporan kerentanan privat di Security Advisories.</li>
+        <li><strong>Google Formulir (Google LLC):</strong> Permintaan fitur atau laporan bug yang dibuka di tab baru dari <a href="./contact.html" data-nav-page="contact.html">halaman Kontak</a> (dikirim ke akun pengembang hinatamaxxx dan hanya dipakai untuk dukungan serta pengembangan produk).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Sanggahan, Batas Tanggung Jawab, dan Tanggung Jawab Cadangan (Pasal 8 UU Kontrak Konsumen)</h2>
+      <ul class="policy-list">
+        <li><strong>Tanpa jaminan, sanggahan, dan batas ganti rugi kelalaian ringan:</strong> PlainDrive disediakan "SEBAGAIMANA ADANYA" ("AS IS") tanpa jaminan apa pun, baik tersurat maupun tersirat. Sejauh diizinkan hukum, pengembang (hinatamaxxx) tidak bertanggung jawab atas kerugian apa pun akibat penggunaan atau ketidakmampuan menggunakan perangkat lunak ini (termasuk kehilangan atau kerusakan data, gangguan usaha, atau pembatasan/tindakan akun oleh layanan eksternal seperti Google Drive), kecuali atas kesengajaan atau kelalaian berat pengembang, atau apabila pengecualian/pembatasan tidak diperbolehkan menurut UU Kontrak Konsumen Jepang atau hukum wajib lain yang berlaku. <strong>Apabila pengembang memikul tanggung jawab ganti rugi atas kelalaian ringan berdasarkan UU Kontrak Konsumen atau hukum lain yang berlaku, tanggung jawab total pengembang dibatasi maksimal sebesar jumlah yang benar-benar dibayarkan pengguna untuk lisensi perangkat lunak ini.</strong></li>
+        <li><strong>Tanggung jawab pencadangan:</strong> Operasi melalui PlainDrive langsung memengaruhi data asli di Google Drive. Anda bertanggung jawab penuh menjaga salinan cadangan terpisah untuk data penting di media lain (lihat Bagian 3 dan 4 <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+    <h1>นโยบายความเป็นส่วนตัว</h1>
+    <p class="lead">นโยบายนี้อธิบายข้อมูลที่ PlainDrive (ผู้พัฒนา: <strong>hinatamaxxx</strong>) จัดการ ปลายทางการสื่อสาร ข้อมูลที่จัดเก็บไว้ในเครื่องพีซี สิ่งที่เหลืออยู่หลังถอนการติดตั้งเวอร์ชัน Microsoft Store ปลายทางลิงก์ภายนอก และข้อจำกัดความรับผิด</p>
+
+    <div class="summary-box">
+      <h2>สรุปย่อ</h2>
+      <ul>
+        <li><strong>ไม่มีเซิร์ฟเวอร์ของผู้พัฒนาและไม่มีการเก็บข้อมูลสถิติ (Telemetry):</strong> ไม่มีการส่งหรือเก็บรวบรวมไฟล์ โทเค็น OAuth ข้อมูลส่วนบุคคล สถิติการใช้งาน การกดแป้นพิมพ์ หรือการบันทึกเซสชันไปยังเซิร์ฟเวอร์ของผู้พัฒนาเด็ดขาด</li>
+        <li><strong>สื่อสารผ่าน HTTPS โดยตรง:</strong> การรับส่งไฟล์และการยืนยันตัวตนของ Google Drive สื่อสารผ่าน HTTPS โดยตรงระหว่างเครื่องพีซีของคุณกับปลายทางทางการของ Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) นอกจากนี้ แอปจะสื่อสารเฉพาะกับ Microsoft Store (ตรวจสอบสิทธิ์การใช้งาน และตรวจสอบ/ดาวน์โหลดอัปเดตทั้งแบบอัตโนมัติเมื่อเปิดแอปและแบบทำเอง) และหน้าเว็บแบบคงที่บน GitHub Pages (หน้ายืนยันการลงชื่อเข้าใช้ การตรวจสอบการเข้าถึงคู่มือ และการดึงข้อความพรอมต์ตั้งค่า)</li>
+        <li><strong>การปกป้องข้อมูลในเครื่องเป็นหลัก:</strong> โทเค็นรีเฟรช OAuth และสถานะการซิงก์ (<code>SyncState</code>) ถูกเข้ารหัสด้วย Windows DPAPI (เคอร์เซอร์ฟีดการเปลี่ยนแปลง ฯลฯ เก็บเป็นข้อความธรรมดาในเครื่อง) บันทึกการวินิจฉัยในเครื่องปกปิดชื่อและพาธรายการใน Drive ด้วย <code>AppLog.Redacted</code> และเมื่อคัดลอกจากหน้าการสนับสนุนในแอป <code>SanitizeDiagnosticLine</code> จะปิดบังอีเมล โทเค็น Windows SID และพาธโปรไฟล์ผู้ใช้เพิ่มเติม</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. ปลายทางการสื่อสารและข้อมูลที่จัดการ</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS โดยตรงกับ Google Drive API:</strong> การอ่านเขียนไดรฟ์ที่เมาต์ รายการไฟล์ การซิงก์ฟีดการเปลี่ยนแปลง และการยืนยันตัวตน OAuth ดำเนินการผ่าน HTTPS โดยตรงระหว่าง PlainDrive บนพีซีของคุณกับ API ทางการของ Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>) โดยไม่ผ่านเซิร์ฟเวอร์ตัวกลางของผู้พัฒนา <code>redirect_uri</code> แบบ loopback ของ OAuth ผูกเฉพาะกับ <code>http://127.0.0.1:47821</code> ในเครื่อง (สลับไปยังพอร์ต loopback ว่างโดยอัตโนมัติหากไม่ว่าง) และปกป้องด้วยการตรวจ <code>state</code> แบบ CSPRNG และ PKCE (<code>S256</code>)</li>
+        <li><strong>ขอบเขต OAuth และการปฏิบัติตาม Limited Use:</strong> การลงชื่อเข้าใช้ Google ขอสิทธิ์ <code>openid</code>, <code>email</code> และ <code>https://www.googleapis.com/auth/drive</code> เพื่ออ่าน เขียน และซิงก์ไดรฟ์ของฉันทั้งหมด เนื่องจาก PlainDrive เมาต์ Google Drive โดยตรงแบบไม่เข้ารหัส ไฟล์จึงถูกส่งในรูปแบบเดิมบน Google Drive การใช้และส่งต่อข้อมูลที่ได้รับจาก Google API เป็นไปตาม <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a> รวมถึงข้อกำหนดการใช้งานแบบจำกัด (Limited Use)</li>
+        <li><strong>ไดรฟ์สาธิตฟรี (ตัวอย่างในตัว ไม่ต้องตั้งค่าหรือลงชื่อเข้าใช้):</strong> ตัวเลือก "ลองใช้ไดรฟ์สาธิตโดยไม่ต้องตั้งค่า" ในตัวช่วยเริ่มต้นเป็นตัวอย่างแบบอ่านอย่างเดียวในตัวแอป ใช้งานได้โดยไม่ต้องลงชื่อเข้าใช้ Google หรือเชื่อมต่ออินเทอร์เน็ต (อาจมีการตรวจสอบสิทธิ์ Microsoft Store เมื่อเปิดแอป การเปิดทางลัด <code>.url</code> ของ Google เอกสารในตัวอย่างจะเปิดหน้า Google ในเบราว์เซอร์เริ่มต้น และการเปิดไฟล์ตัวอย่างด้วยแอปภายนอก เช่น Notepad จะแตกไฟล์ชั่วคราวไว้ที่ <code>%TEMP%\PlainDrive-open</code> และพยายามลบอัตโนมัติเมื่อปิดหน้าต่าง Explorer เปิดใช้งานสิทธิ์ หรือเปิดแอปครั้งถัดไป)</li>
+        <li><strong>การตรวจสอบสิทธิ์แบบซื้อขาดและการอัปเดตของ Microsoft Store:</strong> การซื้อ การตรวจสอบสิทธิ์ส่วนเสริมถาวร (<code>FullLicense</code>) และการตรวจสอบ/ดาวน์โหลดอัปเดตแอป (อัตโนมัติเมื่อเริ่มทำงานหรือทำด้วยตนเอง) ใช้เฉพาะ Microsoft Store และ API มาตรฐาน <code>Windows.Services.Store</code> ข้อมูลการชำระเงินดำเนินการโดย Microsoft Store และไม่ส่งมายังผู้พัฒนา</li>
+        <li><strong>การตรวจสอบหน้าเว็บคงที่และการดึงพรอมต์ (GitHub Pages):</strong> เมื่อลงชื่อเข้าใช้ Google เสร็จสิ้น ลูปแบ็กในเครื่อง (<code>http://127.0.0.1:47821</code> ฯลฯ) จะเปลี่ยนเส้นทางไปยัง <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (แสดง HTML ในเครื่องหากเข้าถึงไม่ได้) และอาจส่งคำขอ <code>HEAD</code> ไปยัง <code>google-api-setup-guide.html</code> กับ <code>GET</code> ไปยัง <code>ai-prompts.json</code> บนหน้ายืนยันการลงชื่อเข้าใช้ ภาษาและอีเมลจะส่งผ่านเฉพาะส่วน <code>#</code> ของ URL (ไม่ส่งไปยังเซิร์ฟเวอร์ ประมวลผลเฉพาะในเบราว์เซอร์แล้วลบทิ้งจากแถบที่อยู่ทันที) และสามารถกลับเข้าสู่แอปด้วย <code>plaindrive://auth-complete</code> เมื่อเปิดหน้าคู่มือ การสนับสนุน หรือติดต่อจากในแอป จะแนบเฉพาะ <code>?lang=&lt;ภาษา&gt;</code> (และ <code>&amp;diag=1</code> โดยไม่มีเนื้อหาบันทึกหลังคัดลอกบันทึกวินิจฉัย) การเข้าถึง GitHub Pages อยู่ภายใต้บันทึก HTTP มาตรฐานของ GitHub, Inc. (เช่น ที่อยู่ IP) โดยผู้พัฒนาไม่ใช้เครื่องมือวิเคราะห์ คุกกี้ ตัวติดตามโฆษณา หรือโหลดฟอนต์ภายนอกใดๆ</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. ข้อมูลที่จัดเก็บไว้ในเครื่องพีซีและวิธีป้องกัน</h2>
+      <p>หมายเหตุ: ในเวอร์ชัน Microsoft Store (MSIX) ระบบจำลองไฟล์ของ Windows จะเปลี่ยนเส้นทาง <code>%APPDATA%\PlainDrive</code> ไปยัง <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> และ <code>%LOCALAPPDATA%\PlainDrive</code> ไปยัง <code>...\LocalCache\Local\PlainDrive</code></p>
+      <ul class="policy-list">
+        <li><strong>โทเค็น Google OAuth และไฟล์ JSON ไคลเอ็นต์:</strong> โทเค็น OAuth ของแต่ละบัญชีถูกเข้ารหัสด้วย Windows DPAPI ใน <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;คีย์&gt;.bin</code> ส่วนไฟล์ JSON ไคลเอ็นต์ที่คุณนำเข้า (<code>%APPDATA%\PlainDrive\google-client.json</code>) จัดเก็บในเครื่องเป็น JSON ข้อความธรรมดา ข้อมูลเหล่านี้ส่งผ่าน HTTPS โดยตรงไปยังปลายทางยืนยันตัวตนทางการของ Google (<code>oauth2.googleapis.com</code>) เท่านั้นเพื่อลงชื่อเข้าใช้ ต่ออายุโทเค็น และตรวจคีย์ก่อนซื้อ ไม่เคยส่งให้ผู้พัฒนาหรือบุคคลที่สามอื่น ทั้งนี้ "ลงชื่อออก…" และ "ลบบัญชี…" ในแอปจะลบเฉพาะโทเค็นในเครื่องนี้ หากต้องการเพิกถอนสิทธิ์ฝั่ง Google ให้ยกเลิกที่การตั้งค่าบัญชี Google → "แอปและบริการของบุคคลที่สาม"</li>
+        <li><strong>การตั้งค่าแอปและสถานะการซิงก์:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> เก็บชื่อไดรฟ์ รหัส/พาธโฟลเดอร์ Google Drive อีเมล รหัส <code>sub</code> ของบัญชี และการตั้งค่าการแสดงผล สถานะการซิงก์ (<code>SyncState</code> / <code>sync</code>) เข้ารหัสด้วย Windows DPAPI ใน <code>%LOCALAPPDATA%\PlainDrive</code> ส่วนเคอร์เซอร์ฟีดการเปลี่ยนแปลง (<code>changes\&lt;hash&gt;.txt</code>: รหัสบัญชีและ page token) และตัวทำเครื่องหมายโฟลเดอร์ที่ถูกล็อก (<code>explorer-locked\*.txt</code>: พาธโฟลเดอร์) เก็บในเครื่องเป็นข้อความธรรมดา</li>
+        <li><strong>การปกปิดข้อมูลในบันทึกการวินิจฉัยและการแชร์อย่างปลอดภัย (<code>AppLog.Redacted</code> และ <code>SanitizeDiagnosticLine</code>):</strong> ไฟล์บันทึกในเครื่อง (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) แทนที่ชื่อและพาธรายการ Drive ที่ส่งผ่าน <code>AppLog.Redacted</code> ด้วย <code>[item xxxxxxxx]</code> (ข้อยกเว้นถูกสรุปด้วย <code>AppLog.Describe</code>) และเมื่อคัดลอกจากหน้าการสนับสนุนในแอป ("คัดลอกเฉพาะบันทึกการวินิจฉัย" / "คัดลอกข้อความสำหรับปรึกษา AI") <code>SanitizeDiagnosticLine</code> จะปิดบังอีเมล โทเค็น OAuth Windows SID และพาธโปรไฟล์ผู้ใช้เพิ่มเติม แอปไม่มีการส่งอัตโนมัติ โปรดใช้ปุ่มคัดลอกในแอปเสมอแทนการแนบไฟล์ <code>.log</code> ดิบ</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. การแยกโฟลเดอร์ไดรฟ์ในเครื่องและโหมดไดรฟ์ USB เสมือน</h2>
+      <ul class="policy-list">
+        <li><strong>โหมดมาตรฐาน (<code>%USERPROFILE%\PlainDrive</code>):</strong> ใช้ Windows Cloud Files API ในตัว ไฟล์ที่เปิดดู (รวมถึงที่เปิดจาก <code>PlainDrive Explorer</code> ที่เชื่อมต่ออยู่) ไฟล์ที่บันทึกหรือคัดลอกใหม่ลงโฟลเดอร์ซิงก์ และไฟล์ที่ตั้งค่า "เก็บไว้บนอุปกรณ์นี้เสมอ" จะจัดเก็บในเครื่องที่ <code>%USERPROFILE%\PlainDrive\&lt;ชื่อไดรฟ์&gt;</code> (ไฟล์ที่ซิงก์แล้วและไม่ได้ใช้งานสามารถคลิกขวา "เพิ่มพื้นที่ว่าง" เพื่อคืนเป็นบนคลาวด์เท่านั้นได้) รายการอื่นเป็นตัวยึดตำแหน่งบนคลาวด์ขนาด 0 ไบต์ (<code>☁</code>) ส่วน <code>%TEMP%\PlainDrive-open</code> ใช้สำหรับไดรฟ์สาธิตในตัวและโหมดอ่านอย่างเดียวแบบออฟไลน์ โดยจะล้างอัตโนมัติเมื่อปิดหน้าต่าง Explorer เปิดใช้งานสิทธิ์ หรือเปิดแอปครั้งถัดไป</li>
+        <li><strong>โหมดไดรฟ์ USB เสมือน (ติดตั้ง <code>Dokan Library v2</code> แยกต่างหาก):</strong> โหมด USB เสมือน (<code>D:</code>–<code>Z:</code>) สตรีมเนื้อหาไฟล์บน RAM โดยตรงโดยไม่เขียนลง <code>%USERPROFILE%\PlainDrive</code> ใช้พื้นที่ SSD ในเครื่อง 0 ไบต์ และค่าเริ่มต้นจะแสดงเฉพาะในเซสชันผู้ใช้ Windows ปัจจุบัน (<code>CurrentSession</code>) เท่านั้น</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. สิ่งที่เหลืออยู่หลังถอนการติดตั้งเวอร์ชัน Microsoft Store</h2>
+      <p>เมื่อถอนการติดตั้งผ่าน การตั้งค่า Windows → แอป ระบบจะลบการตั้งค่าแอป โทเค็น OAuth เมตาดาต้าการซิงก์ บันทึกการวินิจฉัย และแคชแพ็กเกจโดยอัตโนมัติ โดยไม่กระทบข้อมูลบน Google Drive สิ่งที่เหลืออยู่ในเครื่องขึ้นอยู่กับระบบปฏิบัติการและโหมดเมาต์:</p>
+      <ul class="policy-list">
+        <li><strong>เหตุผลทางเทคนิคที่ Windows (MSIX) ไม่ลบโฟลเดอร์ซิงก์อัตโนมัติ:</strong> ข้อจำกัดด้านความปลอดภัยของ Windows MSIX ไม่อนุญาตให้แพ็กเกจจาก Store รันสคริปต์ทำความสะอาดเองขณะถอนการติดตั้ง การวาง <code>%USERPROFILE%\PlainDrive</code> ไว้นอกแคชแพ็กเกจช่วยป้องกันการสูญหายของไฟล์ที่ยังไม่ได้ซิงก์หรือกำลังแก้ไขเมื่อติดตั้งใหม่หรือซ่อมแซมแอป เช่นเดียวกับ OneDrive และ iCloud</li>
+        <li><strong>พฤติกรรมตามโหมดเมาต์:</strong>
+          <ul class="policy-sublist">
+            <li><strong>โหมดมาตรฐาน (<code>%USERPROFILE%\PlainDrive</code>):</strong> รายการแถบด้านข้างใน File Explorer จะถูกลบออก แต่โฟลเดอร์ <code>%USERPROFILE%\PlainDrive</code> ยังคงอยู่บนดิสก์พร้อมไฟล์ที่เคยเปิด (<code>✓</code>) ไฟล์ที่บันทึก/คัดลอกใหม่ และไฟล์ "เก็บไว้บนอุปกรณ์นี้เสมอ" หากถอนการติดตั้งโดยไม่ลบไดรฟ์หรือลงชื่อออกก่อน (แม้ปิดแอปตามปกติแล้ว) ตัวยึดตำแหน่ง 0 ไบต์จะยังคงอยู่ด้วย</li>
+            <li><strong>โหมดไดรฟ์ USB เสมือน (Dokan <code>D:</code>–<code>Z:</code>):</strong> หากใช้งานเฉพาะโหมด USB เสมือน เนื้อหาไฟล์ไม่ถูกเขียนลง <code>%USERPROFILE%\PlainDrive</code> จึงไม่เหลือแคชไฟล์หลังถอนการติดตั้ง (หากเคยใช้โหมดมาตรฐานหรือโหมดสำรองตอนยังไม่ได้ติดตั้ง Dokan ไฟล์เหล่านั้นจะยังคงอยู่ใน <code>%USERPROFILE%\PlainDrive</code>)</li>
+          </ul>
+        </li>
+        <li><strong>ล้างข้อมูลในขั้นตอนเดียวก่อนถอนการติดตั้งและการลบด้วยตนเองอย่างปลอดภัย:</strong> ก่อนถอนการติดตั้ง ให้ไปที่ <strong>บัญชี</strong> → <strong>⋯</strong> → <strong>ลบบัญชี…</strong> (หรือลบไดรฟ์ออกจากรายการ) เพื่อให้ PlainDrive จัดการล้าง <code>%USERPROFILE%\PlainDrive</code> อัตโนมัติโดยยังคงเก็บรักษาไฟล์ที่ยังไม่ได้อัปโหลดหรือมีการแก้ไขไว้ ก่อนลบโฟลเดอร์ <code>%USERPROFILE%\PlainDrive</code> ที่เหลืออยู่ด้วยตนเอง โปรดตรวจสอบและสำรอง<strong>ไฟล์แก้ไขในเครื่องที่ยังไม่ได้อัปโหลด</strong>เสมอ (การลบในเครื่องไม่ส่งผลต่อไฟล์บน Google Drive)</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. ลิงก์ภายนอกและการส่งข้อมูลภายนอก</h2>
+      <p>เว็บไซต์ทางการนี้ไม่ใช้ฟอนต์ภายนอก (Google Fonts) CDN ภายนอก การบันทึกเซสชัน หรือ <code>&lt;iframe&gt;</code> ภายนอกแบบโหลดอัตโนมัติ การเปิดดูหน้าเว็บเพียงอย่างเดียวไม่มีการส่งข้อมูลไปยังผู้ให้บริการภายนอก</p>
+      <p>เฉพาะเมื่อคุณคลิกลิงก์ภายนอกต่อไปนี้เพื่อเปิดในแท็บใหม่ ที่อยู่ IP และข้อมูลที่คุณส่งจึงจะได้รับการประมวลผลตามนโยบายความเป็นส่วนตัวของผู้ให้บริการปลายทาง:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> ดาวน์โหลดแอป ชำระเงินสิทธิ์แบบซื้อขาด ประวัติคำสั่งซื้อ และการคืนเงิน</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> ดูซอร์สโค้ดสาธารณะ รายงานข้อบกพร่องผ่าน GitHub Issues และแจ้งช่องโหว่แบบส่วนตัวผ่าน Security Advisories</li>
+        <li><strong>Google ฟอร์ม (Google LLC):</strong> ส่งคำขอฟีเจอร์หรือรายงานข้อบกพร่องที่เปิดในแท็บใหม่จาก<a href="./contact.html" data-nav-page="contact.html">หน้าติดต่อสอบถาม</a> (ข้อมูลที่ส่งจะไปยังบัญชีของผู้พัฒนา hinatamaxxx และใช้เพื่อการสนับสนุนและพัฒนาผลิตภัณฑ์เท่านั้น)</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. ข้อจำกัดความรับผิด เพดานค่าเสียหาย และความรับผิดชอบในการสำรองข้อมูล (สอดคล้องมาตรา 8 พ.ร.บ. สัญญาผู้บริโภค)</h2>
+      <ul class="policy-list">
+        <li><strong>ไม่มีการรับประกัน การยกเว้น และเพดานความรับผิดกรณีประมาทเลินเล่อเล็กน้อย:</strong> PlainDrive ให้บริการตามสภาพ ("AS IS") โดยไม่มีการรับประกันใดๆ ทั้งโดยชัดแจ้งหรือโดยนัย ภายใต้ขอบเขตสูงสุดที่กฎหมายอนุญาต ผู้พัฒนา (hinatamaxxx) ไม่รับผิดต่อความเสียหายใดๆ ที่เกิดจากการใช้หรือไม่สามารถใช้ซอฟต์แวร์นี้ (รวมถึงข้อมูลสูญหายหรือเสียหาย การหยุดชะงักทางธุรกิจ หรือข้อจำกัด/มาตรการบัญชีจากบริการภายนอกเช่น Google Drive) ยกเว้นความเสียหายจากเจตนาหรือความประมาทเลินเล่ออย่างร้ายแรงของผู้พัฒนา หรือกรณีที่กฎหมายสัญญาผู้บริโภคของญี่ปุ่นหรือกฎหมายบังคับอื่นไม่อนุญาตให้ยกเว้นหรือจำกัดความรับผิด <strong>ในกรณีที่ผู้พัฒนาต้องรับผิดชอบค่าเสียหายจากความประมาทเลินเล่อเล็กน้อยภายใต้กฎหมายสัญญาผู้บริโภคหรือกฎหมายอื่นที่เกี่ยวข้อง ความรับผิดสูงสุดของผู้พัฒนาจะจำกัดไม่เกินจำนวนเงินที่ผู้ใช้ได้ชำระจริงสำหรับสิทธิ์การใช้งานซอฟต์แวร์นี้</strong></li>
+        <li><strong>ความรับผิดชอบในการสำรองข้อมูล:</strong> การดำเนินการผ่าน PlainDrive มีผลโดยตรงต่อข้อมูลจริงบน Google Drive ผู้ใช้ต้องรับผิดชอบในการจัดเก็บสำเนาสำรองของข้อมูลสำคัญไว้ในสื่ออื่นแยกต่างหากด้วยตนเอง (ดูรายละเอียดในข้อ 3 และข้อ 4 ของ <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>)</li>
+      </ul>
+    </section>
+  </div>
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+    <h1>Chính sách quyền riêng tư</h1>
+    <p class="lead">Chính sách này giải thích dữ liệu PlainDrive (nhà phát triển: <strong>hinatamaxxx</strong>) xử lý, các điểm kết nối mạng, thông tin lưu cục bộ trên PC của bạn, những gì còn lại sau khi gỡ cài đặt bản Microsoft Store, đích đến của liên kết ngoài và tuyên bố miễn trừ trách nhiệm.</p>
+
+    <div class="summary-box">
+      <h2>Tóm tắt</h2>
+      <ul>
+        <li><strong>Không máy chủ nhà phát triển, không thu thập dữ liệu đo từ xa:</strong> PlainDrive tuyệt đối không gửi hay thu thập tệp, token OAuth, thông tin cá nhân, thống kê sử dụng, phím gõ hay bản ghi phiên lên bất kỳ máy chủ nào của nhà phát triển.</li>
+        <li><strong>Giao tiếp HTTPS trực tiếp:</strong> Mọi thao tác tệp và xác thực Google Drive chạy trực tiếp qua HTTPS giữa PC của bạn và các máy chủ chính thức của Google (<code>googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>). Ngoài ra, ứng dụng chỉ liên lạc với Microsoft Store (xác minh giấy phép, kiểm tra/tải bản cập nhật tự động khi mở và thủ công) và các trang tĩnh trên GitHub Pages (trang hoàn tất đăng nhập, kiểm tra khả năng truy cập hướng dẫn và tải câu lệnh thiết lập).</li>
+        <li><strong>Bảo vệ ưu tiên cục bộ:</strong> Token làm mới OAuth và trạng thái đồng bộ (<code>SyncState</code>) được mã hóa bằng Windows DPAPI (con trỏ nguồn cấp thay đổi v.v. lưu cục bộ dạng văn bản thuần). Nhật ký chẩn đoán cục bộ ẩn danh tên và đường dẫn mục Drive qua <code>AppLog.Redacted</code>, còn khi sao chép từ màn hình Hỗ trợ trong ứng dụng, <code>SanitizeDiagnosticLine</code> tiếp tục che địa chỉ email, token, Windows SID và đường dẫn hồ sơ người dùng.</li>
+      </ul>
+    </div>
+
+    <section class="doc-section">
+      <h2>1. Đích kết nối mạng và dữ liệu được xử lý</h2>
+      <ul class="policy-list">
+        <li><strong>HTTPS trực tiếp với Google Drive API:</strong> Việc đọc/ghi ổ đĩa đã gắn, liệt kê tệp, đồng bộ nguồn cấp thay đổi và xác thực OAuth diễn ra trực tiếp qua HTTPS giữa PlainDrive trên PC của bạn và API chính thức của Google (<code>www.googleapis.com</code>, <code>accounts.google.com</code>, <code>oauth2.googleapis.com</code>), không qua máy chủ trung gian của nhà phát triển. <code>redirect_uri</code> vòng lặp cục bộ OAuth gắn độc quyền vào <code>http://127.0.0.1:47821</code> (tự động chuyển sang cổng loopback trống nếu đang bận) và được bảo vệ bằng xác minh <code>state</code> CSPRNG cùng PKCE (<code>S256</code>).</li>
+        <li><strong>Phạm vi OAuth và tuân thủ Limited Use:</strong> Đăng nhập Google yêu cầu <code>openid</code>, <code>email</code> và <code>https://www.googleapis.com/auth/drive</code> để đọc, ghi và đồng bộ toàn bộ Drive của tôi. Vì PlainDrive gắn trực tiếp Google Drive không mã hóa, tệp được truyền theo đúng định dạng gốc. Việc sử dụng và chuyển giao thông tin nhận từ Google API tuân thủ <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Google API Services User Data Policy</a>, bao gồm yêu cầu Sử dụng có giới hạn (Limited Use).</li>
+        <li><strong>Ổ đĩa Demo miễn phí (mẫu tích hợp sẵn, không cần thiết lập hay đăng nhập):</strong> Tùy chọn "Dùng thử Ổ đĩa Demo không cần thiết lập" ở trình hướng dẫn đầu tiên dùng dữ liệu mẫu chỉ đọc tích hợp trong ứng dụng, hoạt động mà không cần đăng nhập Google hay Internet (có thể có kiểm tra giấy phép Microsoft Store lúc khởi chạy; mở lối tắt <code>.url</code> Google Tài liệu trong mẫu sẽ mở trang Google trên trình duyệt mặc định; mở tệp mẫu bằng ứng dụng ngoài như Notepad sẽ giải nén tạm vào <code>%TEMP%\PlainDrive-open</code> và tự động dọn khi đóng cửa sổ Explorer, kích hoạt giấy phép hoặc ở lần khởi chạy kế tiếp).</li>
+        <li><strong>Xác minh giấy phép mua một lần và cập nhật Microsoft Store:</strong> Việc mua, kiểm tra quyền sở hữu tiện ích vĩnh viễn (<code>FullLicense</code>) và kiểm tra/tải bản cập nhật (tự động khi khởi chạy hoặc thủ công) chỉ sử dụng Microsoft Store và API chuẩn <code>Windows.Services.Store</code>. Thông tin thanh toán do Microsoft Store xử lý và không gửi về nhà phát triển.</li>
+        <li><strong>Kiểm tra trang tĩnh và tải câu lệnh (GitHub Pages):</strong> Khi đăng nhập Google xong, callback cục bộ (<code>http://127.0.0.1:47821</code>, v.v.) chuyển hướng tới <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (dùng trang HTML cục bộ nếu ngoại tuyến), và ứng dụng có thể gửi <code>HEAD</code> tới <code>google-api-setup-guide.html</code> cùng <code>GET</code> tới <code>ai-prompts.json</code>. Trang hoàn tất đăng nhập chỉ nhận ngôn ngữ và email qua đoạn <code>#</code> của URL (không gửi lên máy chủ, chỉ xử lý trong trình duyệt rồi xóa ngay khỏi thanh địa chỉ) và quay lại ứng dụng qua <code>plaindrive://auth-complete</code>. Khi mở hướng dẫn, hỗ trợ hoặc liên hệ từ ứng dụng, URL chỉ thêm <code>?lang=&lt;ngôn ngữ&gt;</code> (và <code>&amp;diag=1</code> không chứa nội dung nhật ký sau khi sao chép chẩn đoán). GitHub, Inc. áp dụng nhật ký HTTP tiêu chuẩn (như địa chỉ IP); nhà phát triển không dùng phân tích, cookie, trình theo dõi quảng cáo hay phông chữ ngoài.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>2. Dữ liệu lưu cục bộ trên PC và cách bảo vệ</h2>
+      <p>Lưu ý: Trên bản Microsoft Store (MSIX), cơ chế ảo hóa của Windows chuyển hướng <code>%APPDATA%\PlainDrive</code> sang <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> và <code>%LOCALAPPDATA%\PlainDrive</code> sang <code>...\LocalCache\Local\PlainDrive</code>.</p>
+      <ul class="policy-list">
+        <li><strong>Token Google OAuth và JSON máy khách:</strong> Token OAuth từng tài khoản được mã hóa bằng Windows DPAPI tại <code>%LOCALAPPDATA%\PlainDrive\google-accounts\&lt;khóa&gt;.bin</code>; tệp JSON máy khách bạn đăng ký (<code>%APPDATA%\PlainDrive\google-client.json</code>) được lưu cục bộ dạng JSON văn bản thuần. Dữ liệu này chỉ gửi qua HTTPS trực tiếp tới máy chủ xác thực chính thức của Google (<code>oauth2.googleapis.com</code>) để đăng nhập, làm mới token và kiểm tra khóa trước khi mua — không bao giờ gửi tới nhà phát triển hay bên thứ ba nào khác. "Đăng xuất…" và "Xóa tài khoản…" trong ứng dụng chỉ xóa token lưu trên PC này; để thu hồi quyền phía Google, hãy hủy trong cài đặt Tài khoản Google → "Ứng dụng và dịch vụ của bên thứ ba".</li>
+        <li><strong>Cài đặt ứng dụng và trạng thái đồng bộ:</strong> <code>%APPDATA%\PlainDrive\settings.json</code> lưu tên ổ đĩa, ID/đường dẫn thư mục Google Drive, email, ID <code>sub</code> tài khoản và tùy chọn hiển thị. Trạng thái đồng bộ (<code>SyncState</code> / <code>sync</code>) được mã hóa DPAPI tại <code>%LOCALAPPDATA%\PlainDrive</code>; con trỏ nguồn cấp thay đổi (<code>changes\&lt;hash&gt;.txt</code>: mã định danh tài khoản và page token) cùng dấu thư mục đang khóa (<code>explorer-locked\*.txt</code>: đường dẫn thư mục) lưu cục bộ dạng văn bản thuần.</li>
+        <li><strong>Ẩn danh nhật ký chẩn đoán &amp; chia sẻ an toàn (<code>AppLog.Redacted</code> &amp; <code>SanitizeDiagnosticLine</code>):</strong> Tệp nhật ký cục bộ (<code>%LOCALAPPDATA%\PlainDrive\logs</code>) thay tên/đường dẫn mục Drive qua <code>AppLog.Redacted</code> thành <code>[item xxxxxxxx]</code> (ngoại lệ được tóm tắt bằng <code>AppLog.Describe</code>). Ngoài ra, khi sao chép qua màn hình Hỗ trợ trong ứng dụng ("Chỉ sao chép nhật ký chẩn đoán" / "Sao chép văn bản hỏi AI"), <code>SanitizeDiagnosticLine</code> che thêm địa chỉ email, token OAuth, Windows SID và đường dẫn hồ sơ người dùng. Không có tính năng tự gửi; khi chia sẻ ra ngoài, luôn dùng nút sao chép trong ứng dụng thay vì đính kèm trực tiếp tệp <code>.log</code> thô.</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>3. Tách biệt giữa thư mục ổ đĩa cục bộ và chế độ USB ảo</h2>
+      <ul class="policy-list">
+        <li><strong>Chế độ tiêu chuẩn (<code>%USERPROFILE%\PlainDrive</code>):</strong> Dùng API Windows Cloud Files có sẵn. Tệp đã mở (kể cả mở từ <code>PlainDrive Explorer</code> đang kết nối), tệp mới lưu/sao chép vào thư mục đồng bộ và tệp đặt "Luôn giữ trên thiết bị này" được lưu cục bộ tại <code>%USERPROFILE%\PlainDrive\&lt;tên ổ đĩa&gt;</code> (tệp đã đồng bộ và không còn mở có thể nhấp phải → "Giải phóng dung lượng" để trả về chỉ trên đám mây). Các mục còn lại là tệp giữ chỗ 0 byte (<code>☁</code>). <code>%TEMP%\PlainDrive-open</code> phục vụ Ổ đĩa Demo tích hợp và chế độ chỉ đọc ngoại tuyến, tự động dọn khi đóng cửa sổ Explorer, kích hoạt giấy phép hoặc khởi chạy lại ứng dụng.</li>
+        <li><strong>Chế độ ổ đĩa USB ảo (cài riêng <code>Dokan Library v2</code>):</strong> Chế độ USB ảo (<code>D:</code>–<code>Z:</code>) truyền trực tiếp nội dung tệp trên RAM mà không ghi vào <code>%USERPROFILE%\PlainDrive</code>, tiêu thụ 0 byte SSD cục bộ. Mặc định chỉ hiển thị trong phiên người dùng Windows hiện tại (<code>CurrentSession</code>).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>4. Những gì còn lại sau khi gỡ cài đặt bản Microsoft Store</h2>
+      <p>Khi gỡ cài đặt qua Cài đặt Windows → Ứng dụng, hệ điều hành tự động xóa cài đặt ứng dụng, token OAuth, siêu dữ liệu đồng bộ, nhật ký chẩn đoán và bộ nhớ đệm gói, không ảnh hưởng dữ liệu trên Google Drive. Phần còn lại trên máy phụ thuộc vào hệ điều hành và chế độ gắn:</p>
+      <ul class="policy-list">
+        <li><strong>Lý do kỹ thuật Windows (MSIX) không tự xóa thư mục đồng bộ:</strong> Do giới hạn bảo mật Windows MSIX, gói Store không thể chạy tập lệnh dọn dẹp tùy chỉnh khi gỡ cài đặt. Việc đặt <code>%USERPROFILE%\PlainDrive</code> ngoài bộ nhớ đệm gói giúp tránh mất tệp cục bộ chưa đồng bộ hoặc đang chỉnh sửa khi cài lại hoặc sửa chữa ứng dụng — tương tự OneDrive và iCloud.</li>
+        <li><strong>Hành vi theo chế độ gắn:</strong>
+          <ul class="policy-sublist">
+            <li><strong>Chế độ tiêu chuẩn (<code>%USERPROFILE%\PlainDrive</code>):</strong> Gỡ cài đặt sẽ bỏ mục ở thanh bên trái File Explorer, nhưng thư mục <code>%USERPROFILE%\PlainDrive</code> vẫn còn trên đĩa chứa tệp đã mở (<code>✓</code>), tệp mới lưu/sao chép và tệp "Luôn giữ trên thiết bị này"; nếu gỡ mà chưa xóa ổ đĩa hay đăng xuất (dù đã thoát ứng dụng bình thường), các mục giữ chỗ 0 byte cũng vẫn còn.</li>
+            <li><strong>Chế độ ổ đĩa USB ảo (Dokan <code>D:</code>–<code>Z:</code>):</strong> Nếu chỉ dùng chế độ USB ảo, nội dung tệp không ghi vào <code>%USERPROFILE%\PlainDrive</code> nên không còn bộ nhớ đệm tệp nào sau khi gỡ cài đặt (tệp từ lần dùng chế độ tiêu chuẩn trước đó hoặc chế độ dự phòng khi thiếu Dokan vẫn nằm trong <code>%USERPROFILE%\PlainDrive</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Dọn một bước trước khi gỡ cài đặt &amp; xóa thủ công an toàn:</strong> Trước khi gỡ, hãy mở <strong>Tài khoản</strong> → <strong>⋯</strong> → <strong>Xóa tài khoản…</strong> (hoặc xóa ổ đĩa khỏi danh sách) để PlainDrive tự động dọn <code>%USERPROFILE%\PlainDrive</code> nhưng vẫn giữ lại các tệp chưa tải lên hoặc đã chỉnh sửa để bảo vệ dữ liệu. Trước khi xóa thủ công thư mục <code>%USERPROFILE%\PlainDrive</code> còn sót, luôn kiểm tra và sao lưu mọi <strong>chỉnh sửa cục bộ chưa tải lên</strong> (xóa thư mục cục bộ không bao giờ xóa tệp trên Google Drive).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>5. Liên kết ngoài và việc truyền dữ liệu ra bên ngoài</h2>
+      <p>Trang web chính thức này không sử dụng phông chữ ngoài (Google Fonts), CDN ngoài, ghi lại phiên hay <code>&lt;iframe&gt;</code> ngoài tự động nhúng. Chỉ xem trang không gửi bất kỳ dữ liệu nào tới bên thứ ba.</p>
+      <p>Chỉ khi bạn chủ động nhấn vào các liên kết ngoài sau để mở trong tab mới, địa chỉ IP và nội dung gửi đi mới được xử lý theo chính sách quyền riêng tư của nhà cung cấp tương ứng:</p>
+      <ul class="policy-list">
+        <li><strong>Microsoft Store (Microsoft Corporation):</strong> Tải ứng dụng, thanh toán giấy phép mua một lần, lịch sử đơn hàng và hoàn tiền.</li>
+        <li><strong>GitHub (GitHub, Inc.):</strong> Xem mã nguồn công khai, báo lỗi tại GitHub Issues và báo cáo lỗ hổng riêng tư tại Security Advisories.</li>
+        <li><strong>Google Biểu mẫu (Google LLC):</strong> Góp ý và báo lỗi mở trong tab mới từ <a href="./contact.html" data-nav-page="contact.html">trang Liên hệ</a> (nội dung gửi tới tài khoản nhà phát triển hinatamaxxx và chỉ dùng cho hỗ trợ và cải tiến sản phẩm).</li>
+      </ul>
+    </section>
+
+    <section class="doc-section">
+      <h2>6. Miễn trừ trách nhiệm, giới hạn bồi thường và trách nhiệm sao lưu (Điều 8 Luật Hợp đồng Tiêu dùng)</h2>
+      <ul class="policy-list">
+        <li><strong>Không bảo đảm, miễn trừ và giới hạn bồi thường lỗi sơ suất nhẹ:</strong> PlainDrive được cung cấp "NGUYÊN TRẠNG" ("AS IS"), không kèm bảo đảm nào dù rõ ràng hay ngụ ý. Trong phạm vi tối đa pháp luật cho phép, nhà phát triển (hinatamaxxx) không chịu trách nhiệm đối với mọi thiệt hại phát sinh từ việc sử dụng hoặc không thể sử dụng phần mềm (bao gồm mất hoặc hỏng dữ liệu, gián đoạn công việc, hoặc giới hạn/biện pháp tài khoản từ dịch vụ bên ngoài như Google Drive), trừ trường hợp cố ý hoặc sơ suất nghiêm trọng của nhà phát triển hoặc khi Luật Hợp đồng Tiêu dùng Nhật Bản hay luật bắt buộc khác không cho phép miễn trừ/giới hạn. <strong>Trường hợp nhà phát triển phải chịu trách nhiệm bồi thường do sơ suất nhẹ theo Luật Hợp đồng Tiêu dùng hoặc luật hiện hành khác, mức bồi thường tối đa của nhà phát triển không vượt quá số tiền người dùng đã thực sự thanh toán cho giấy phép phần mềm này.</strong></li>
+        <li><strong>Trách nhiệm sao lưu:</strong> Mọi thao tác qua PlainDrive áp dụng trực tiếp lên dữ liệu thực trên Google Drive. Người dùng tự chịu trách nhiệm duy trì bản sao lưu độc lập cho dữ liệu quan trọng trên phương tiện lưu trữ khác (xem Mục 3 và Mục 4 của <a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/LICENSE.txt" target="_blank" rel="noopener noreferrer">LICENSE.txt</a>).</li>
+      </ul>
+    </section>
+  </div>
 </main>
 
 <footer class="site-footer">
-  <nav class="footer-nav" aria-label="フッター">
-    <a href="./index.html">ホーム</a>
-    <a href="./guides/index.html">活用ガイド</a>
-    <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-    <a href="./support.html">サポート</a>
-    <a href="./contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-    <a href="./privacy.html" aria-current="page">プライバシーポリシー</a>
+  <nav class="footer-nav" data-i18n-aria="footerAria" aria-label="フッター">
+    <a href="./index.html" data-nav-page="index.html" data-i18n="footHome">ホーム</a>
+    <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="footArticles">活用ガイド</a>
+    <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./support.html" data-nav-page="support.html" data-i18n="footSupport">サポート</a>
+    <a href="./contact.html" data-nav-page="contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+    <a href="./privacy.html" data-nav-page="privacy.html" data-i18n="footPrivacy" aria-current="page">プライバシーポリシー</a>
     <a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
-    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="footGithub">GitHub</a>
   </nav>
-  <p class="footer-legal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
+  <p class="footer-legal" data-i18n="footLegal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
 </footer>
 
 <script>
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
-  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var LANG_KEY = 'plaindrive-lang';
+  var TITLES = {
+    ja: "プライバシーポリシー — PlainDrive",
+    en: "Privacy Policy — PlainDrive",
+    'zh-Hans': "隐私政策 — PlainDrive",
+    'zh-Hant': "隱私權政策 — PlainDrive",
+    ko: "개인정보 처리방침 — PlainDrive",
+    es: "Política de privacidad — PlainDrive",
+    'pt-BR': "Política de Privacidade — PlainDrive",
+    fr: "Politique de confidentialité — PlainDrive",
+    de: "Datenschutzerklärung — PlainDrive",
+    id: "Kebijakan Privasi — PlainDrive",
+    th: "นโยบายความเป็นส่วนตัว — PlainDrive",
+    vi: "Chính sách quyền riêng tư — PlainDrive"
+  };
+  var UI = {
+    ja: { skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navPricing: '価格', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語', footerAria: 'フッター', footHome: 'ホーム', footArticles: '活用ガイド', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', footGithub: 'GitHub', footLegal: '© ひなたMAX@hinatamaxxx. All rights reserved.' },
+    en: { skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navPricing: 'Pricing', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language', footerAria: 'Footer', footHome: 'Home', footArticles: 'Guides', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hans': { skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navPricing: '价格', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言', footerAria: '页脚', footHome: '首页', footArticles: '使用指南', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hant': { skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navPricing: '價格', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言', footerAria: '頁尾', footHome: '首頁', footArticles: '活用指南', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    ko: { skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navPricing: '가격', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어', footerAria: '푸터', footHome: '홈', footArticles: '활용 가이드', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    es: { skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'Preguntas frecuentes', navPricing: 'Precio', navArticles: 'Guías', navGuide: 'Guía API', navSupport: 'Soporte', themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Pie de página', footHome: 'Inicio', footArticles: 'Guías', footGuide: 'Guía de configuración de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'pt-BR': { skip: 'Ir para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'Perguntas frequentes', navPricing: 'Preço', navArticles: 'Guias', navGuide: 'Guia API', navSupport: 'Suporte', themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Rodapé', footHome: 'Início', footArticles: 'Guias', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    fr: { skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navPricing: 'Tarif', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance', themeGroup: 'Thème de couleur', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (système)', langLabel: 'Langue', footerAria: 'Pied de page', footHome: 'Accueil', footArticles: 'Guides', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    de: { skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navPricing: 'Preis', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache', footerAria: 'Fußzeile', footHome: 'Start', footArticles: 'Ratgeber', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    id: { skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navPricing: 'Harga', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (sistem)', langLabel: 'Bahasa', footerAria: 'Footer', footHome: 'Beranda', footArticles: 'Panduan', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    th: { skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navFaq: 'คำถามที่พบบ่อย', navPricing: 'ราคา', navArticles: 'คู่มือใช้งาน', navGuide: 'ตั้งค่า API', navSupport: 'การสนับสนุน', themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา', footerAria: 'ส่วนท้าย', footHome: 'หน้าแรก', footArticles: 'คู่มือใช้งาน', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'การสนับสนุน', footContact: 'ติดต่อสอบถาม', footPrivacy: 'นโยบายความเป็นส่วนตัว', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    vi: { skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang', navHow: 'Cách hoạt động', navFaq: 'Hỏi đáp', navPricing: 'Giá', navArticles: 'Hướng dẫn', navGuide: 'Cài đặt API', navSupport: 'Hỗ trợ', themeGroup: 'Giao diện màu', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (hệ thống)', langLabel: 'Ngôn ngữ', footerAria: 'Chân trang', footHome: 'Trang chủ', footArticles: 'Hướng dẫn', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
@@ -510,16 +1497,71 @@
     var mt = document.getElementById('meta-theme-color');
     if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var target = a.getAttribute('data-nav-page');
+      if (target) {
+        a.setAttribute('href', ['.', target].join('/') + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
+
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
+  applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
+
   if (mq && mq.addEventListener) {
     mq.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
-    if (ev.key === THEME_KEY) { applyTheme(storedMode(), false); }
+    if (ev.key === THEME_KEY) {
+      applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
+    }
   });
-  applyTheme(storedMode(), false);
 })();
 </script>
 </body>

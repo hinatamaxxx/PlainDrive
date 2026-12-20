@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>【開発よもやま話】暗号化ドライブ基盤から「生マウント専用アプリ」を作ったら想像以上に大変だった話｜PlainDrive</title>
 <meta name="description" content="普段は誰も意識しない Google ドライブと Windows ファイルシステムの裏側の仕様差（同名ファイルの複数同居・Windows 禁止文字・実体 0 バイトの Google ドキュメント）に開発中に直面し、利用者が一切意識せず普通に使えるよう解決した開発裏話コラムです。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-duplicate-filenames-forbidden-chars-windows.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,48 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang && navigator.languages && navigator.languages.length) {
+    for (var i = 0; i < navigator.languages.length; i++) {
+      lang = normLang(navigator.languages[i]);
+      if (lang) { break; }
+    }
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -43,10 +98,23 @@
     {
       "@type": "TechArticle",
       "headline": "【開発よもやま話】暗号化ドライブ基盤から「生マウント専用アプリ」を作ったら想像以上に大変だった話",
-      "description": "普段は誰も意識しない Google ドライブと Windows ファイルシステムの裏側の仕様差に開発中に直面し、利用者が一切意識せず普通に使えるよう解決した開発裏話コラムです。",
+      "description": "普段は誰も意識しない Google ドライブと Windows ファイルシステムの裏側の仕様差（同名ファイルの複数同居・Windows 禁止文字・実体 0 バイトの Google ドキュメント）に開発中に直面し、利用者が一切意識せず普通に使えるよう解決した開発裏話コラムです。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -232,19 +300,39 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
+
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
     font-size: var(--text-body);
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
+  }
+  html:lang(ja) body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
+    font-weight: 500;
   }
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -535,7 +623,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +649,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JAPANESE ================= -->
+  <div data-pane="ja" lang="ja">
   <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">開発よもやま話：生マウント開発で直面した仕様差の話</span>
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">開発よもやま話：生マウント開発で直面した仕様差の話</span>
   </nav>
   <article>
     <h1>【開発よもやま話】暗号化ドライブ基盤から「生マウント専用アプリ」を作ったら想像以上に大変だった話</h1>
@@ -667,45 +768,1135 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
-
-  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
-    <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
-      <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
-      </div>
-    </form>
-  </dialog>
 
   <section class="related">
     <h2>関連ガイド</h2>
     <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</a></li>
-          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
-          <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</a></li>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</a></li>
     </ul>
   </section>
+  </div>
+
+  <!-- ================= ENGLISH ================= -->
+  <div data-pane="en" lang="en">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Dev Behind-the-Scenes: Filesystem Gaps When Building a Raw Mount App</span>
+  </nav>
+  <article>
+    <h1>[Dev Behind-the-Scenes] Why Building a Raw Google Drive Mount App from an Encrypted Drive Engine Was Much Harder Than Expected</h1>
+    <div class="meta">Updated: December 21, 2026 &middot; Reading time: ~5 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Summary of this engineering story (hidden details you never have to worry about in daily use)</strong>
+      <ul>
+        <li>In our earlier encrypted vault sister project, every filename stored in the cloud was transformed into safe alphanumeric ciphertext names, so Google Drive’s raw filename quirks never caused a problem.</li>
+        <li>The moment we started building PlainDrive thinking “just removing encryption and mounting raw files should be easy,” three rarely noticed <strong>gaps between Google Drive and the Windows filesystem</strong> surfaced at once: duplicate filenames in one folder, Windows-forbidden characters, and zero-byte cloud Web documents.</li>
+        <li>Here is the behind-the-scenes engineering log of how we sealed those gaps away using <code>rclone</code>-proven reversible fullwidth escaping and immutable <code>fileId</code> disambiguation so everyday folders just work (also included in the free trial’s built-in behind-the-scenes reading folder).</li>
+      </ul>
+    </div>
+
+    <h2>1. The Early Trap: “Just Remove Encryption, How Hard Can It Be?”</h2>
+    <p>When using Google Drive in a browser or on a smartphone, almost nobody thinks about whether a filename contains a colon or whether two files share the exact same name. Honestly, as the developer, I never thought about it in everyday use either.</p>
+    <p>Even more, our sibling encrypted drive architecture encrypted both file contents and filenames into a fixed set of ASCII-safe characters before anything ever touched Google Drive. Because of that, filename rule mismatches between Google Drive and Windows simply never occurred.</p>
+    <p>However, the instant we reused that virtual drive engine to build PlainDrive—<strong>mounting raw, unencrypted Google Drive directly as a Windows <code>Z:</code> drive or inside File Explorer</strong>—three major specification gaps hit us head-on:</p>
+    <ul>
+      <li><strong>Trap 1 — Multiple files with the exact same name in one folder:</strong> Windows only allows one <code>invoice.pdf</code> per folder, whereas Google Drive tracks items by internal unique ID (<code>fileId</code>), allowing two or three <code>invoice.pdf</code> files side by side. Without protection, mounting raw Google Drive on Windows hides one file or silently overwrites the wrong sibling on save.</li>
+      <li><strong>Trap 2 — Windows-forbidden characters created on macOS, mobile, or Web:</strong> Characters like <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, trailing dots or spaces, and reserved device names such as <code>CON</code> or <code>NUL</code> are completely valid on Google Drive, but Windows NTFS and Win32 filesystem APIs refuse to open them directly.</li>
+      <li><strong>Trap 3 — Google Docs with zero byte payload:</strong> Google Docs, Sheets, and Slides are cloud Web apps without raw byte payloads. Exposing them as ordinary files leads to 0-byte corrupted copies and I/O errors.</li>
+    </ul>
+
+    <h2>2. Three Behind-the-Scenes Defenses So Users Never Have to Think About It</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="How PlainDrive handles specification gaps between Google Drive and Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">State on Google Drive</th>
+            <th scope="col">Display &amp; Handling on Windows</th>
+            <th scope="col">Problems Prevented</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Name with forbidden characters<br>e.g. <code>Meeting:Notes.txt</code></th>
+            <td>Reversible <code>rclone</code>-standard mapping (forbidden chars &rarr; fullwidth; pre-existing fullwidth symbols or reserved names like <code>CON</code> prefixed with <code>‛</code> (U+201B); trailing space &rarr; <code>␠</code> (U+2420); trailing dot &rarr; <code>．</code>; display name normalized to Unicode NFC)<br>e.g. <code>Meeting：Notes.txt</code></td>
+            <td>Unopenable file errors, infinite re-upload or sync loops caused by name drift</td>
+          </tr>
+          <tr>
+            <th scope="row">Duplicate names in one folder<br>e.g. <code>CoverDraft.png</code> &times; 2</th>
+            <td>Oldest canonical item by <code>CreatedTime</code> (tie-broken by ordinal <code>fileId</code>) keeps its plain name; 2nd and later siblings get the first 8 chars of their immutable <code>fileId</code> (extended or numbered on prefix collision)<br>e.g. <code>CoverDraft (~1a2b3c4d).png</code></td>
+            <td>Hidden siblings, accidental overwrites, or deleting the wrong file</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>Hidden by default. When enabled in Settings, exposed as read-only <code>.url</code> shortcuts (allowing <code>https://</code> only)</td>
+            <td>0-byte corrupted copies and launching unsafe URI schemes</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Why Reversible (Bijective) Mapping Matters</h3>
+    <p>If every forbidden character is naively collapsed into <code>_</code> (underscore), you can no longer tell whether the original name had <code>:</code>, <code>?</code>, or <code>_</code>, leading to name collisions and repeated duplicate uploads. PlainDrive follows the battle-tested <code>rclone</code> bijection: forbidden ASCII symbols map to fullwidth equivalents, pre-existing fullwidth symbols and Windows reserved device names (<code>CON</code>, <code>NUL</code>, etc.) receive the escape prefix <code>‛</code> (U+201B), trailing spaces map to <code>␠</code> (U+2420), trailing dots map to <code>．</code>, and display names are Unicode NFC-normalized—guaranteeing deterministic 1-to-1 name fidelity.</p>
+
+    <h3>Why Immutable <code>fileId</code> Disambiguation Beats Simple Numbering</h3>
+    <p>If duplicates were numbered sequentially as <code>(1)</code> and <code>(2)</code>, deleting one item would shift the suffix of every remaining sibling, risking open applications referencing the wrong file. PlainDrive keeps the plain name on the oldest canonical file by <code>CreatedTime</code> (breaking equal timestamps by ordinal <code>fileId</code> order) and appends the first 8 characters of Google Drive’s immutable <code>fileId</code> (extending or adding a counter only on prefix collision) to additional duplicates, so deleting or moving another duplicate never shifts identifiers. If the canonical plain-named item itself is deleted, moved, or renamed, the remaining duplicate promotes cleanly back to the plain name on the next directory refresh.</p>
+
+    <h2>3. Optional <code>.url</code> Shortcut Toggle for Google Docs</h2>
+    <p>When organizing large libraries of photos, PDFs, and videos, mixing Google Docs or Forms into the listing can add clutter. That is why PlainDrive <strong>shows only binary files by default</strong>.</p>
+    <p>If you also want to launch Google Docs or Sheets from File Explorer, turn on <strong>“Show shortcuts for Google Docs, etc.”</strong> under General settings. They appear as read-only <code>.url</code> shortcuts and double-clicking safely opens only <code>https://</code> URLs in your default browser.</p>
+
+    <h2>Frequently Asked Questions</h2>
+    <h3>If I edit and save a file whose name was escaped to fullwidth on Windows, does its original filename on Google Drive change?</h3>
+    <p>No. File content updates target the internal <code>fileId</code> directly, so normal editing and saving never rewrites the original filename stored in Google Drive.</p>
+    <h3>Can I resolve a duplicate suffix like (~1a2b3c4d) by renaming the file in File Explorer?</h3>
+    <p>Yes. Renaming one of the files to a distinct name removes the collision, and it will appear under its normal filename on the next refresh.</p>
+    <h3>If I copy a .url shortcut to my local PC, is the Google Doc content saved offline too?</h3>
+    <p>No. A <code>.url</code> file is only a Web shortcut link to open the document in Google Drive. If you need an offline Word or Excel file, export it from Google Drive on the Web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the Free Demo First</h2>
+    <p>Download PlainDrive free from the Microsoft Store and click “Try the demo drive without setup” in the welcome wizard to explore the built-in read-only demo drive—no OAuth JSON or Google sign-in required. Connect your own Google Drive with a quick pre-purchase connection check, then unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Download Free Trial</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Guides</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive for Desktop vs. rclone mount vs. PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Safety Design Preventing Accidental Deletion &amp; Unsaved Exits</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">How to Always-Mount Multiple Google Accounts Simultaneously</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SIMPLIFIED CHINESE ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+  <nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南</a> &gt; <span aria-current="page">开发幕后：原生挂载开发中的系统规格差异</span>
+  </nav>
+  <article>
+    <h1>【开发幕后】基于加密网盘引擎打造“非加密原生挂载应用”，结果比想象中难得多</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 阅读时间：约5分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>幕后技术随笔摘要（日常使用完全无需操心的底层细节）</strong>
+      <ul>
+        <li>在我们此前开发的加密保管库姐妹项目中，云端文件名全部是安全的字母数字密文，因此完全不会遇到 Google 云端硬盘的文件名兼容问题。</li>
+        <li>然而当我们以为“去掉加密直接原样挂载应该很简单”并开始开发 PlainDrive 时，平时无人留意的 <strong>Google 云端硬盘与 Windows 文件系统规范差异</strong>（同目录重名文件并存、Windows 禁用字符、零字节 Web 文档）瞬间集中爆发。</li>
+        <li>本文记录了我们如何借助 <code>rclone</code> 成熟的可逆全角转义与不可变 <code>fileId</code> 区分机制，把这些底层坑彻底封装在幕后，让用户像普通文件夹一样无感使用（免费试用版内置的幕后故事阅读目录中亦收录了本内容）。</li>
+      </ul>
+    </div>
+
+    <h2>1. 开发初期的误区：“去掉加密不就行了吗？”</h2>
+    <p>平时在浏览器或手机上使用 Google 云端硬盘时，几乎没人会留意文件名里有没有冒号，或者同一个文件夹里有没有两个同名文件。作为开发者，我自己在日常使用中也从未在意过。</p>
+    <p>而且在我们先期打造的加密驱动姐妹项目中，文件在上传前就已经把文件名连同内容在本地加密成纯安全的英数字格式，Google 云端硬盘与 Windows 的命名规则冲突根本无从发生。</p>
+    <p>但一旦复用这套虚拟驱动引擎，着手实现 PlainDrive——<strong>完全不加密，把原生 Google 云端硬盘直接挂载为 Windows <code>Z:</code> 盘或资源管理器目录</strong>——以下三大规范鸿沟立刻迎面扑来：</p>
+    <ul>
+      <li><strong>陷阱 1 — 同一文件夹允许多个同名文件并存：</strong>Windows 同一目录下只能放一个 <code>发票.pdf</code>，但 Google 云端硬盘以内部唯一 ID（<code>fileId</code>）管理对象，同一文件夹内可以并存两三个同名 <code>发票.pdf</code>。若不做处理直接挂载到 Windows，会导致部分文件隐身，甚至保存时错把另一个同名文件覆盖。</li>
+      <li><strong>陷阱 2 — 来自 Mac、手机或网页端的“Windows 禁用字符”：</strong><code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>、末尾点号或空格，以及 <code>CON</code> / <code>NUL</code> 等保留设备名，在 Google 云端硬盘上完全合法，但在 Windows NTFS 与系统 API 中根本无法直接打开。</li>
+      <li><strong>陷阱 3 — 没有字节实体的 Google 文档：</strong>Google 文档、表格、幻灯片本质上是云端网页应用数据，不存在本地文件字节体。直接当成普通文件暴露，复制时就会变成 0 字节损坏文件或报错。</li>
+    </ul>
+
+    <h2>2. 让用户毫无察觉的三道幕后防护</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive 针对 Google 云端硬盘与 Windows 规范差异的处理方式">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Google 云端硬盘侧状态</th>
+            <th scope="col">Windows 侧显示与处理</th>
+            <th scope="col">避免的故障</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">含禁用字符的文件名<br>例：<code>会议:纪要.txt</code></th>
+            <td>遵循 <code>rclone</code> 成熟规范的可逆映射（禁用符号 &rarr; 全角；原有全角符号及 <code>CON</code> 等保留名加前缀 <code>‛</code>（U+201B）；末尾空格 &rarr; <code>␠</code>（U+2420）；末尾点号 &rarr; <code>．</code>；显示名做 Unicode NFC 规范化）<br>例：<code>会议：纪要.txt</code></td>
+            <td>无法打开报错、名称漂移导致的无限重复上传或同步死循环</td>
+          </tr>
+          <tr>
+            <th scope="row">同目录同名文件<br>例：<code>封面稿.png</code> &times; 2</th>
+            <td>创建时间（<code>CreatedTime</code>）最早的正本（同时间戳按 <code>fileId</code> 字典序）保留原名，第 2 个起附加不可变 <code>fileId</code> 前 8 位（前缀冲突时扩展或编号）<br>例：<code>封面稿 (~1a2b3c4d).png</code></td>
+            <td>部分文件消失、误覆盖或误删其他同名文件</td>
+          </tr>
+          <tr>
+            <th scope="row">Google 文档 /<br>表格 / 幻灯片</th>
+            <td>默认隐藏；仅在设置开启后显示为只读 <code>.url</code> 快捷方式（仅允许 <code>https://</code>）</td>
+            <td>0 字节损坏复制及启动危险协议的风险</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>为什么必须采用可逆双射映射（Bijective Mapping）</h3>
+    <p>如果简单粗暴地把所有禁用字符全替换成下划线 <code>_</code>，就再也无法分辨原本是 <code>:</code>、<code>?</code> 还是 <code>_</code>，从而引发文件名碰撞或同步时被反复识别成新文件。PlainDrive 采用经过 <code>rclone</code> 长期实战检验的一一对应规则：将禁用 ASCII 符号映射为全角符号，对原本就包含的全角符号与 Windows 保留设备名（<code>CON</code>、<code>NUL</code> 等）加上转义前缀 <code>‛</code>（U+201B），末尾空格转为 <code>␠</code>（U+2420）、末尾点号转为 <code>．</code>，并对显示名执行 Unicode NFC 规范化，确保名称映射始终严格可逆且一致。</p>
+
+    <h3>不可变 <code>fileId</code> 区分重名的优势</h3>
+    <p>若采用简单序号 <code>(1)</code>、<code>(2)</code> 区分重名文件，一旦删掉其中一个，其余文件的序号就会整体前移，可能导致已打开软件指向错位。PlainDrive 让 <code>CreatedTime</code> 最早的正本（相同时刻按 <code>fileId</code> 字典序）保留原名，对其余同名文件附加云端永不改变的 <code>fileId</code> 前 8 位（冲突时扩展或加序号），删除或移动其他重复项也不会导致标识漂移；若原名正本本身被删除、移动或重命名，剩下的文件会在下次刷新目录时平滑恢复为原名。</p>
+
+    <h2>3. Google 文档等 <code>.url</code> 快捷方式显示开关</h2>
+    <p>当您只想整理海量照片、PDF 或视频时，混入大量 Google 文档和表单会让列表显得杂乱。因此 PlainDrive <strong>默认仅显示二进制实体文件</strong>。</p>
+    <p>若希望直接在资源管理器中打开 Google 文档或表格，只需在设置“常规”中开启<strong>“显示 Google 文档等快捷方式”</strong>，它们便会以只读 <code>.url</code> 快捷方式呈现，双击即可在默认浏览器中仅打开安全的 <code>https://</code> 链接。</p>
+
+    <h2>常见问题</h2>
+    <h3>在 Windows 上编辑并保存经全角转义的文件后，Google 云端硬盘里的原始文件名会被改掉吗？</h3>
+    <p>不会。文件内容更新直接针对内部 <code>fileId</code> 执行，常规编辑和覆盖保存绝不会擅自改动云端的原始文件名。</p>
+    <h3>可以直接在资源管理器里重命名带 (~1a2b3c4d) 的重名文件来消除冲突吗？</h3>
+    <p>可以。只要把其中一个改为更易辨认的名称，重名冲突就会解除，下次刷新目录时便会恢复正常文件名显示。</p>
+    <h3>把 .url 快捷方式复制到本地电脑后，Google 文档正文也会离线保存吗？</h3>
+    <p>不会。<code>.url</code> 文件仅是用于打开网页版 Google 文档的快捷链接。如需离线 Word / Excel 文件，请在网页版中导出。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下载免费试用版亲自体验</h2>
+    <p>从 Microsoft Store 免费下载 PlainDrive，在欢迎向导中点击“无需配置，试用演示驱动器”，无需 OAuth 密钥 JSON 也无需登录 Google，即可通过应用内置的只读演示驱动器立即体验操作手感与响应速度。通过购前快速连接检测后，即可借助应用内买断许可（无订阅月费）无限制使用自己的 Google 云端硬盘。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（试用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">桌面版 Google 云端硬盘、rclone mount 与 PlainDrive 对比与选型</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">防止云端直连误删与未保存退出的安全架构设计</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">同时常驻挂载多个 Google 账号并在单界面统一管理</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TRADITIONAL CHINESE ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+  <nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南</a> &gt; <span aria-current="page">開發幕後：原生掛載開發中的系統規格差異</span>
+  </nav>
+  <article>
+    <h1>【開發幕後】從加密磁碟引擎打造「非加密原生掛載應用」，竟比想像中困難得多</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約5分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>幕後技術隨筆摘要（日常使用完全不必操心的底層細節）</strong>
+      <ul>
+        <li>在我們先前開發的加密保管庫姊妹專案中，雲端檔名全數轉換為安全的英數字密文，因此從未碰過 Google 雲端硬碟的檔名規範問題。</li>
+        <li>但當我們抱著「把加密拿掉直接掛載應該很簡單吧」的想法開始開發 PlainDrive 時，平時沒人留意的 <strong>Google 雲端硬碟與 Windows 檔案系統規格落差</strong>（同資料夾同名檔案並存、Windows 禁用字元、零位元組 Web 文件）瞬間全面浮現。</li>
+        <li>本文記錄我們如何採用 <code>rclone</code> 經典的可逆全形轉義與不變 <code>fileId</code> 區分機制，將這些底層差異完整封裝在幕後，讓使用者像一般資料夾一樣順手操作（免費試用版內建的開發幕後專欄中也收錄了這篇記錄）。</li>
+      </ul>
+    </div>
+
+    <h2>1. 開發初期的誤判：「只是拿掉加密，應該很輕鬆吧？」</h2>
+    <p>平時在瀏覽器或手機使用 Google 雲端硬碟時，幾乎沒人會注意檔名裡有沒有冒號，或同一個資料夾裡是否有兩個同名檔案。說實話，身為開發者的我平時也從未在意過。</p>
+    <p>加上先前開發的加密磁碟姊妹專案在檔案上傳前就已將檔名與內容在本地端加密成純安全的英數字格式，Google 雲端硬碟與 Windows 之間的檔名規則衝突根本無從發生。</p>
+    <p>然而當我們沿用這套虛擬磁碟引擎，著手實作 PlainDrive——<strong>完全不加密，把原生 Google 雲端硬碟直接掛載為 Windows <code>Z:</code> 槽或檔案總管目錄</strong>——以下三大規格差異立刻迎面而來：</p>
+    <ul>
+      <li><strong>陷阱 1 — 同一資料夾允許並存多個同名檔案：</strong>Windows 同資料夾只能放一個 <code>請款單.pdf</code>，但 Google 雲端硬碟是透過內部唯一識別碼（<code>fileId</code>）管理，同目錄下可以並存兩三個同名 <code>請款單.pdf</code>。若未處理便直接掛載到 Windows，會造成檔案隱形，甚至覆寫存檔時誤蓋到另一個檔案。</li>
+      <li><strong>陷阱 2 — 來自 Mac、手機或網頁端的「Windows 禁用字元」：</strong><code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>、結尾句點或空白，以及 <code>CON</code> / <code>NUL</code> 等保留裝置名稱，在 Google 雲端硬碟完全合法，卻無法直接透過 Windows NTFS / 檔案系統 API 開啟。</li>
+      <li><strong>陷阱 3 — 沒有實體位元組的 Google 文件：</strong>Google 文件、試算表、簡報屬於雲端網頁應用資料，本身沒有檔案位元組實體；若直接當成一般檔案顯示，複製時會變成 0 位元組損毀檔或發生錯誤。</li>
+    </ul>
+
+    <h2>2. 讓使用者完全無感的 3 道幕後處理</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive 針對 Google 雲端硬碟與 Windows 規格差異的處理清單">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Google 雲端硬碟端狀態</th>
+            <th scope="col">Windows 端顯示與處理</th>
+            <th scope="col">可預防的問題</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">含禁用字元的檔名<br>例：<code>會議:紀錄.txt</code></th>
+            <td>依循 <code>rclone</code> 定石的可逆轉換（禁用字元 &rarr; 全形；原有全形符號與 <code>CON</code> 等保留名加上 <code>‛</code>（U+201B）前綴；結尾空白 &rarr; <code>␠</code>（U+2420）；結尾句點 &rarr; <code>．</code>；顯示名稱進行 Unicode NFC 正規化）<br>例：<code>會議：紀錄.txt</code></td>
+            <td>無法開啟錯誤、名稱落差導致的無限重新上傳或同步迴圈</td>
+          </tr>
+          <tr>
+            <th scope="row">同一資料夾內的同名重複<br>例：<code>封面稿.png</code> &times; 2</th>
+            <td>建立時間（<code>CreatedTime</code>）最早的正本（同時間則依 <code>fileId</code> 字典序）保留原名，第 2 筆起加上不變 <code>fileId</code> 前 8 碼（前綴衝突時延伸或編號）<br>例：<code>封面稿 (~1a2b3c4d).png</code></td>
+            <td>部分檔案消失、誤覆寫或誤刪其他檔案</td>
+          </tr>
+          <tr>
+            <th scope="row">Google 文件 /<br>試算表 / 簡報</th>
+            <td>預設隱藏；僅於設定開啟時顯示為唯讀 <code>.url</code> 捷徑（僅允許 <code>https://</code>）</td>
+            <td>0 位元組損毀複製、防止啟動不安全的 URL 協定</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>為何可逆映射（Bijective Mapping）至關重要</h3>
+    <p>若將所有禁用字元一律簡化為底線 <code>_</code>，便無法還原原本究竟是 <code>:</code>、<code>?</code> 還是 <code>_</code>，容易造成名稱衝突或每次同步都被誤判為不同檔案。PlainDrive 採用經 <code>rclone</code> 長期驗證的一對一對應表：將禁用符號轉為全形，對原本即存在的全形符號與 Windows 保留裝置名稱（<code>CON</code>、<code>NUL</code> 等）加上轉義前綴 <code>‛</code>（U+201B），結尾空白轉為 <code>␠</code>（U+2420）、結尾句點轉為 <code>．</code>，並對顯示名稱套用 Unicode NFC 正規化，維持嚴謹一致的可逆名稱對應。</p>
+
+    <h3>使用不變 <code>fileId</code> 分離重複檔名的優勢</h3>
+    <p>若改用單純流水號 <code>(1)</code>、<code>(2)</code> 區分，一旦刪除其中一筆，其餘檔案編號立刻位移，可能讓已開啟的應用程式指錯目標。PlainDrive 讓 <code>CreatedTime</code> 最早的正本（同時刻依 <code>fileId</code> 字典序）維持原名，第 2 筆起附加 Google 雲端硬碟固定不變的 <code>fileId</code> 前 8 碼（前綴衝突時延伸或編號），即使刪除或移動其他重複檔案也不會造成識別碼錯位；若原名正本本身遭刪除、移動或改名，剩下的檔案則會在下次重新整理目錄時自動回復原本檔名。</p>
+
+    <h2>3. Google 文件等 <code>.url</code> 捷徑顯示開關</h2>
+    <p>若您只想整理大量照片、PDF 與影片，清單中夾雜大量 Google 文件與表單反而會讓畫面雜亂。因此 PlainDrive <strong>預設僅顯示二進位實體檔案</strong>。</p>
+    <p>如果想從檔案總管直接開啟 Google 文件或試算表，只需於設定「一般」中開啟<strong>「顯示 Google 文件等捷徑」</strong>，即會以唯讀 <code>.url</code> 捷徑列出，點兩下即可於預設瀏覽器安全開啟 <code>https://</code> 網址。</p>
+
+    <h2>常見問題</h2>
+    <h3>在 Windows 端編輯並儲存經過全形轉換的檔案，Google 雲端硬碟上的原始檔名也會被改掉嗎？</h3>
+    <p>不會。檔案更新是以內部 <code>fileId</code> 為單位進行，一般的編輯與覆寫儲存不會擅自變更雲端上的原始檔名。</p>
+    <h3>可以在檔案總管中將帶有 (~1a2b3c4d) 的重複檔案重新命名來解除重複嗎？</h3>
+    <p>可以。只要把其中一個改成不同且好辨識的名稱即可解除重複，下次重新整理清單時就會以一般檔名顯示。</p>
+    <h3>將 .url 捷徑複製到本機電腦後，Google 文件本體也會一起離線儲存嗎？</h3>
+    <p>不會。<code>.url</code> 檔案只是用來開啟網頁版 Google 文件的網址捷徑；若需要離線 Word / Excel 格式，請從網頁版匯出。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下載免費試用版親自體驗</h2>
+    <p>從 Microsoft Store 免費下載 PlainDrive，在初次精靈點擊「免設定試用展示磁碟」，無須 OAuth 金鑰 JSON 或 Google 登入，就能透過內建唯讀展示磁碟即刻感受操作手感與速度。完成購前簡易連線測試後，即可透過應用程式內買斷授權（無月費訂閱）無限制使用自己的 Google 雲端硬碟。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（試用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">電腦版 Google 雲端硬碟、rclone mount 與 PlainDrive 差異與選擇</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">防止雲端直連誤刪與未存檔關閉的安全設計</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">同時常駐掛載多個 Google 帳戶並在單一介面管理</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KOREAN ================= -->
+  <div data-pane="ko" lang="ko">
+  <nav class="breadcrumb" aria-label="탐색 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드</a> &gt; <span aria-current="page">개발 비화: 원본 마운트 개발에서 마주한 사양 차이</span>
+  </nav>
+  <article>
+    <h1>[개발 비화] 암호화 드라이브 엔진으로 ‘비암호화 원본 마운트 앱’을 만들었더니 생각보다 훨씬 험난했던 이야기</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 예상 읽기 시간: 약 5분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>개발 비화 요약 (일반 사용 시에는 전혀 신경 쓰지 않아도 되는 내부 이야기입니다)</strong>
+      <ul>
+        <li>먼저 만든 암호화 보관함 자매 프로젝트에서는 클라우드의 모든 파일명이 안전한 영숫자 암호명으로 저장되므로, Google 드라이브의 파일명 규칙 때문에 고민할 일이 없었습니다.</li>
+        <li>그런데 “암호화만 빼고 그대로 마운트하면 간단하겠지”라며 PlainDrive 개발에 착수하자마자, 평소 아무도 의식하지 않는 <strong>Google 드라이브와 Windows 파일 시스템 간의 사양 격차</strong>(동일 폴더 내 중복 파일명, Windows 금지 문자, 0바이트 웹 문서)가 한꺼번에 터져 나왔습니다.</li>
+        <li>사용자가 이런 뒷사정을 전혀 의식하지 않고 일반 폴더처럼 쓸 수 있도록 <code>rclone</code> 정석의 가역 전각 변환과 불변 <code>fileId</code> 분리로 뒤편에 봉인한 기술 기록입니다(무료 체험판 내장 개발 비화 폴더에도 수록되어 있습니다).</li>
+      </ul>
+    </div>
+
+    <h2>1. “암호화만 빼면 간단하지 않을까?” 개발 초기의 함정</h2>
+    <p>평소 브라우저나 스마트폰으로 Google 드라이브를 쓸 때 “파일명에 콜론이 들어 있나?”라든가 “같은 이름의 파일이 두 개 있나?”를 신경 쓰는 사람은 거의 없습니다. 사실 개발자인 저 역시 평소에는 전혀 의식하지 않았습니다.</p>
+    <p>게다가 먼저 개발한 암호화 드라이브 자매 프로젝트에서는 클라우드에 올리기 전에 PC 측에서 파일명까지 영숫자 안전 형식으로 암호화해 저장했기 때문에, Google 드라이브와 Windows 간의 파일명 규칙 충돌 자체가 발생하지 않았습니다.</p>
+    <p>하지만 그 가상 드라이브 엔진을 기반으로 <strong>“암호화 없이 원본 Google 드라이브를 그대로 Windows <code>Z:</code> 드라이브나 파일 탐색기에 연결”</strong>하는 PlainDrive 구현에 들어가자마자 다음 3가지 사양 차이가 앞을 가로막았습니다.</p>
+    <ul>
+      <li><strong>함정 1 — 같은 폴더에 ‘똑같은 이름의 파일’이 여러 개 공존 가능:</strong> Windows 폴더에는 <code>청구서.pdf</code>를 하나만 둘 수 있지만, Google 드라이브는 이름이 아니라 내부 고유 ID(<code>fileId</code>)로 관리하므로 같은 폴더에 <code>청구서.pdf</code>가 두세 개씩 나란히 존재할 수 있습니다. 대책 없이 Windows에 마운트하면 한쪽이 사라져 보이거나 덮어쓰기 저장 시 다른 파일을 망가뜨리는 사고가 발생합니다.</li>
+      <li><strong>함정 2 — Mac·모바일·웹에서 들어오는 ‘Windows 금지 문자’:</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>나 끝부분 마침표·공백, <code>CON</code> / <code>NUL</code> 같은 예약어는 Google 드라이브에서는 멀쩡한 이름이지만 Windows NTFS 및 파일 시스템 API에서는 그대로 열 수 없습니다.</li>
+      <li><strong>함정 3 — 바이트 실체가 없는 Google 문서:</strong> Google 문서·스프레드시트·프레젠테이션은 클라우드 웹 앱 데이터여서 실제 바이트 크기가 없습니다. 일반 파일처럼 노출하면 복사 시 0바이트 손상이나 오류가 발생합니다.</li>
+    </ul>
+
+    <h2>2. 사용자가 전혀 의식하지 않도록 막아둔 3가지 내부 처리</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Google 드라이브와 Windows 사양 차이에 대한 PlainDrive 대응 표">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Google 드라이브 측 상태</th>
+            <th scope="col">Windows 상의 표시 및 처리</th>
+            <th scope="col">방지되는 문제</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">금지 문자가 포함된 이름<br>예: <code>회의:회의록.txt</code></th>
+            <td><code>rclone</code> 정석 준거 가역 변환(금지 문자 &rarr; 전각, 기존 전각 기호나 <code>CON</code> 등 예약어에는 <code>‛</code>(U+201B) 접두사, 끝 공백 &rarr; <code>␠</code>(U+2420), 끝 마침표 &rarr; <code>．</code>, 표시 이름은 Unicode NFC 정규화)<br>예: <code>회의：회의록.txt</code></td>
+            <td>열기 실패 오류, 이름 불일치로 인한 무한 재업로드 및 동기화 루프</td>
+          </tr>
+          <tr>
+            <th scope="row">동일 폴더 내 중복 파일명<br>예: <code>표지안.png</code> &times; 2</th>
+            <td>생성 시각(<code>CreatedTime</code>)이 가장 오래된 원본(동일 시각 시 <code>fileId</code> 사전순)은 원래 이름 유지, 2번째 이후에는 불변 <code>fileId</code> 앞 8자리 부여(충돌 시 확장/순번)<br>예: <code>표지안 (~1a2b3c4d).png</code></td>
+            <td>일부 파일 숨김 현상, 다른 파일로의 오덮어쓰기 및 오삭제</td>
+          </tr>
+          <tr>
+            <th scope="row">Google 문서 /<br>스프레드시트 / 슬라이드</th>
+            <td>기본값은 숨김. 설정을 켠 경우에만 읽기 전용 <code>.url</code> 바로 가기로 표시(<code>https://</code>만 허용)</td>
+            <td>0바이트 손상 복사, 위험한 URI 스킴 실행 방지</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>가역 변환(Bijective Mapping)이 중요한 이유</h3>
+    <p>금지 문자를 전부 단순하게 <code>_</code>(밑줄)로 바꿔 버리면 원래 이름이 <code>:</code>였는지 <code>?</code>였는지 <code>_</code>였는지 복원할 수 없어 다른 파일과 이름이 충돌하거나 동기화할 때마다 새 파일로 오인됩니다. PlainDrive는 <code>rclone</code>에서 오래 검증된 대응표에 따라 금지 문자를 전각 기호로 변환하고, 원래 들어 있던 전각 기호와 Windows 예약 장치명(<code>CON</code>·<code>NUL</code> 등)에는 이스케이프 접두사 <code>‛</code>(U+201B)를 붙이며, 끝 공백은 <code>␠</code>(U+2420)·끝 마침표는 <code>．</code>로 변환(표시명은 Unicode NFC 정규화)하는 1:1 결정적 매핑으로 일관된 이름 대응을 유지합니다.</p>
+
+    <h3>불변 <code>fileId</code> 기반 중복 분리의 장점</h3>
+    <p>단순 순번(<code>(1)</code>, <code>(2)</code>)으로 구분하면 하나를 삭제하는 순간 나머지 파일의 번호가 밀려 열려 있던 앱의 참조 대상이 뒤바뀔 위험이 있습니다. PlainDrive는 생성 시각(<code>CreatedTime</code>)이 가장 오래된 원본(동일 시각 시 <code>fileId</code> 사전순)을 원래 이름으로 남기고, 2번째 이후에는 클라우드에서 변하지 않는 <code>fileId</code> 앞 8자리(접두사 충돌 시 확장/연번)를 부여하므로 다른 중복 파일을 삭제하거나 이동해도 식별자가 어긋나지 않습니다. 원래 이름의 원본 자체가 삭제·이동·이름 변경되면 다음 목록 새로고침 시 남은 중복 파일이 원래 이름으로 복귀합니다.</p>
+
+    <h2>3. Google 문서 등 <code>.url</code> 바로 가기 표시 토글</h2>
+    <p>수많은 사진·PDF·동영상만 정리하고 싶을 때 Google 문서나 설문지가 섞여 있으면 목록이 번잡해질 수 있습니다. 그래서 PlainDrive는 <strong>기본적으로 바이너리 파일만 표시</strong>하도록 설정되어 있습니다.</p>
+    <p>파일 탐색기에서 Google 문서나 스프레드시트도 함께 열고 싶다면 설정의 ‘일반’에서 <strong>‘Google 문서 등의 바로 가기 표시’</strong>를 켜 주세요. 읽기 전용 <code>.url</code> 바로 가기로 나타나며 더블 클릭 시 기본 브라우저에서 안전한 <code>https://</code> URL만 엽니다.</p>
+
+    <h2>자주 묻는 질문</h2>
+    <h3>Windows에서 전각 변환된 파일을 편집·저장하면 Google 드라이브의 원본 파일명도 바뀌나요?</h3>
+    <p>아니요. 파일 업데이트는 내부 <code>fileId</code> 단위로 수행되므로 일반적인 편집 및 덮어쓰기 저장으로 클라우드의 원본 파일명이 임의로 바뀌지 않습니다.</p>
+    <h3>중복 파일에 붙는 (~1a2b3c4d)를 파일 탐색기에서 이름 변경하여 해소할 수 있나요?</h3>
+    <p>네. 한쪽을 구분하기 쉬운 다른 이름으로 변경하면 중복이 해소되며 다음 목록 갱신부터 일반 파일명으로 표시됩니다.</p>
+    <h3>.url 바로 가기를 로컬 PC로 복사하면 Google 문서 본문도 오프라인으로 저장되나요?</h3>
+    <p>아니요. <code>.url</code> 파일은 웹 버전 Google 문서를 열기 위한 URL 바로 가기일 뿐입니다. 오프라인 Word/Excel 파일이 필요하면 웹 버전에서 내보내기해 주세요.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 무료 체험판으로 직접 써보세요</h2>
+    <p>Microsoft Store에서 무료 다운로드 후 첫 마법사의 ‘설정 없이 데모 드라이브 체험’을 누르면, OAuth 키(JSON)도 Google 로그인도 필요 없는 앱 내장 읽기 전용 데모 드라이브로 조작감과 속도를 바로 확인할 수 있습니다. 구매 전 간편 연결 확인 후 앱 내 일회성 라이선스(구독 없음)로 내 Google 드라이브를 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">데스크톱용 Google 드라이브 · rclone mount · PlainDrive 비교 및 선택법</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">클라우드 직결 드라이브의 실수 삭제·저장 전 종료를 막는 안전 설계</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">여러 Google 계정을 동시에 상시 마운트해 한 화면에서 다루는 방법</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SPANISH ================= -->
+  <div data-pane="es" lang="es">
+  <nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guías</a> &gt; <span aria-current="page">Entre bastidores: brechas entre Google Drive y Windows</span>
+  </nav>
+  <article>
+    <h1>[Entre bastidores] Por qué crear una app de montaje directo de Google Drive desde un motor cifrado fue mucho más difícil de lo esperado</h1>
+    <div class="meta">Actualizado: 21 de diciembre de 2026 &middot; Lectura: ~5 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen de esta historia de ingeniería (detalles internos de los que no tendrás que preocuparte)</strong>
+      <ul>
+        <li>En nuestro proyecto hermano de bóveda cifrada, todos los nombres de archivo en la nube se almacenaban como cadenas cifradas alfanuméricas seguras, por lo que las peculiaridades de nombres de Google Drive nunca nos afectaron.</li>
+        <li>En cuanto empezamos a crear PlainDrive pensando «quitar el cifrado y montar en bruto será fácil», surgieron de golpe tres <strong>diferencias entre Google Drive y el sistema de archivos de Windows</strong>: nombres duplicados en la misma carpeta, caracteres prohibidos en Windows y documentos web sin bytes físicos.</li>
+        <li>Aquí contamos cómo resolvimos todo entre bastidores con el escape reversible de ancho completo estilo <code>rclone</code> y la separación por <code>fileId</code> inmutable para que el usuario opere como en cualquier carpeta normal (también incluido en la carpeta de curiosidades de la versión de prueba).</li>
+      </ul>
+    </div>
+
+    <h2>1. La trampa inicial: «¿Solo quitar el cifrado? Qué fácil»</h2>
+    <p>Al usar Google Drive desde el navegador o el teléfono, casi nadie se fija en si un nombre tiene dos puntos o si existen dos archivos idénticos en la misma carpeta. Como desarrollador, yo tampoco lo pensaba en el día a día.</p>
+    <p>Además, en nuestra arquitectura hermana de unidad cifrada, tanto el contenido como los nombres de archivo se cifraban localmente en un formato alfanumérico seguro antes de subirlos, de modo que nunca aparecía ningún conflicto con las reglas de Windows.</p>
+    <p>Pero al reutilizar ese motor virtual para construir PlainDrive —<strong>montar Google Drive sin cifrar directamente como una unidad <code>Z:</code> o en el Explorador de Windows</strong>—, aparecieron de inmediato tres obstáculos:</p>
+    <ul>
+      <li><strong>Trampa 1 — Varios archivos con el mismo nombre en una carpeta:</strong> Windows solo permite un <code>factura.pdf</code> por carpeta, pero Google Drive identifica elementos por su ID interno (<code>fileId</code>), así que pueden coexistir dos o tres <code>factura.pdf</code>. Sin protección, uno queda oculto o se sobrescribe el archivo equivocado.</li>
+      <li><strong>Trampa 2 — Caracteres prohibidos en Windows creados desde Mac, móvil o Web:</strong> Caracteres como <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, espacios o puntos finales y nombres reservados como <code>CON</code> o <code>NUL</code> son válidos en Google Drive, pero las API NTFS/Win32 de Windows no pueden abrirlos directamente.</li>
+      <li><strong>Trampa 3 — Documentos de Google de 0 bytes físicos:</strong> Google Docs, Hojas de cálculo y Presentaciones son datos web sin flujo de bytes real; exponerlos como archivos comunes produce copias corruptas de 0 bytes o errores.</li>
+    </ul>
+
+    <h2>2. Tres defensas invisibles para que todo funcione sin esfuerzo</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Cómo gestiona PlainDrive las diferencias entre Google Drive y Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Estado en Google Drive</th>
+            <th scope="col">Visualización y manejo en Windows</th>
+            <th scope="col">Problemas evitados</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Nombre con caracteres prohibidos<br>Ej.: <code>Reunión:Acta.txt</code></th>
+            <td>Mapeo reversible estándar de <code>rclone</code> (prohibidos &rarr; ancho completo; símbolos de ancho completo preexistentes o nombres reservados como <code>CON</code> con prefijo <code>‛</code> (U+201B); espacio final &rarr; <code>␠</code> (U+2420); punto final &rarr; <code>．</code>; normalización Unicode NFC)<br>Ej.: <code>Reunión：Acta.txt</code></td>
+            <td>Errores al abrir, re-subidas infinitas o bucles de sincronización por desvío de nombres</td>
+          </tr>
+          <tr>
+            <th scope="row">Nombres duplicados en la misma carpeta<br>Ej.: <code>Portada.png</code> &times; 2</th>
+            <td>El archivo canónico más antiguo según <code>CreatedTime</code> (desempate por orden léxico de <code>fileId</code>) conserva el nombre original; a partir del segundo se añade el prefijo de 8 caracteres del <code>fileId</code> inmutable (ampliado/numerado en caso de colisión)<br>Ej.: <code>Portada (~1a2b3c4d).png</code></td>
+            <td>Archivos ocultos, sobrescrituras o eliminaciones accidentales del archivo equivocado</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>Ocultos de forma predeterminada. Al activarlos en Ajustes, se muestran como accesos directos <code>.url</code> de solo lectura (solo <code>https://</code>)</td>
+            <td>Copias corruptas de 0 bytes y ejecución de esquemas URI inseguros</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Por qué importa el mapeo reversible (biyectivo)</h3>
+    <p>Si todos los caracteres prohibidos se reemplazaran sin más por <code>_</code>, sería imposible saber si el nombre original tenía <code>:</code>, <code>?</code> o <code>_</code>, generando colisiones y subidas duplicadas. PlainDrive sigue la tabla biyectiva probada de <code>rclone</code>: convierte los símbolos ASCII prohibidos a ancho completo, antepone el prefijo de escape <code>‛</code> (U+201B) a símbolos de ancho completo originales y nombres reservados de Windows (<code>CON</code>, <code>NUL</code>, etc.), transforma espacios finales en <code>␠</code> (U+2420) y puntos finales en <code>．</code> con normalización Unicode NFC, preservando una correspondencia 1 a 1 determinista.</p>
+
+    <h3>Ventajas de separar duplicados con <code>fileId</code> inmutable</h3>
+    <p>Con una numeración simple como <code>(1)</code> y <code>(2)</code>, al borrar un archivo cambian los números de los demás y una aplicación abierta podría apuntar al archivo incorrecto. PlainDrive mantiene el nombre simple en el archivo más antiguo por <code>CreatedTime</code> (desempatando por orden ordinal de <code>fileId</code>) y añade los primeros 8 caracteres del <code>fileId</code> inmutable de Google Drive al resto (ampliando o numerando solo ante colisión de prefijo), por lo que borrar o mover otros duplicados nunca altera identificadores. Si se elimina, mueve o renombra el archivo canónico, el duplicado restante vuelve automáticamente al nombre simple en la siguiente actualización.</p>
+
+    <h2>3. Interruptor opcional de accesos directos <code>.url</code> para Google Docs</h2>
+    <p>Cuando organizas miles de fotos, PDF o vídeos, mezclar Documentos o Formularios de Google puede ensuciar la lista. Por ello, PlainDrive <strong>muestra solo archivos binarios de forma predeterminada</strong>.</p>
+    <p>Si también quieres abrir Google Docs u Hojas de cálculo desde el Explorador, activa <strong>«Mostrar accesos directos de Google Docs, etc.»</strong> en Ajustes generales. Aparecerán como accesos directos <code>.url</code> de solo lectura que abren únicamente enlaces <code>https://</code> seguros en tu navegador predeterminado.</p>
+
+    <h2>Preguntas frecuentes</h2>
+    <h3>Si edito y guardo en Windows un archivo convertido a ancho completo, ¿cambia también su nombre original en Google Drive?</h3>
+    <p>No. Las actualizaciones de contenido se realizan por <code>fileId</code> interno, por lo que editar y guardar normalmente nunca modifica el nombre original en la nube.</p>
+    <h3>¿Puedo quitar el sufijo (~1a2b3c4d) de un duplicado renombrándolo en el Explorador?</h3>
+    <p>Sí. Basta con renombrar uno de los archivos con un nombre distinto para resolver el conflicto; tras actualizar la vista, volverá a mostrarse con su nombre normal.</p>
+    <h3>Si copio un acceso directo .url a mi PC local, ¿se guarda sin conexión el contenido del documento de Google?</h3>
+    <p>No. Un archivo <code>.url</code> es solo un enlace web al documento. Si necesitas una copia sin conexión en Word o Excel, expórtalo desde Google Drive en la web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Pruébalo gratis con la versión de demostración</h2>
+    <p>Descarga PlainDrive gratis desde Microsoft Store y pulsa «Probar la unidad demo sin configuración» en el asistente inicial para explorar la unidad demo de solo lectura integrada en la app, sin JSON de OAuth ni inicio de sesión de Google. Luego verifica tu propia conexión y desbloquea uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Descargar prueba gratuita</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver a las guías de PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive para escritorio vs. rclone mount vs. PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Diseño de seguridad contra borrados accidentales y cierres sin guardar</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cómo montar varias cuentas de Google a la vez en una sola pantalla</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PORTUGUESE (BRAZIL) ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+  <nav class="breadcrumb" aria-label="Navegação estrutural">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guias</a> &gt; <span aria-current="page">Bastidores: diferenças entre Google Drive e Windows</span>
+  </nav>
+  <article>
+    <h1>[Bastidores] Por que criar um app de montagem direta do Google Drive a partir de um motor criptografado foi muito mais difícil que o esperado</h1>
+    <div class="meta">Atualizado em: 21 de dezembro de 2026 &middot; Leitura: ~5 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo destes bastidores de engenharia (detalhes internos que você não precisa notar no dia a dia)</strong>
+      <ul>
+        <li>Em nosso projeto irmão de cofre criptografado, todos os nomes de arquivo na nuvem viravam nomes cifrados alfanuméricos seguros, então as peculiaridades de nomes do Google Drive nunca causavam problemas.</li>
+        <li>Mas assim que começamos o PlainDrive pensando “é só tirar a criptografia e montar direto”, três <strong>diferenças entre o Google Drive e o sistema de arquivos do Windows</strong> apareceram de uma vez: arquivos duplicados na mesma pasta, caracteres proibidos no Windows e documentos web de 0 byte.</li>
+        <li>Este é o registro técnico de como isolamos tudo nos bastidores com o escape reversível de largura total no padrão <code>rclone</code> e a separação por <code>fileId</code> imutável, para que você use tudo como pastas normais (também incluído na pasta de curiosidades da versão de avaliação gratuita).</li>
+      </ul>
+    </div>
+
+    <h2>1. A armadilha inicial: “Só tirar a criptografia deve ser simples, certo?”</h2>
+    <p>Ao usar o Google Drive no navegador ou no celular, quase ninguém repara se um nome contém dois-pontos ou se há dois arquivos com o mesmo nome na mesma pasta. Na prática, eu mesmo como desenvolvedor nunca pensava nisso no uso cotidiano.</p>
+    <p>Além disso, em nossa arquitetura irmã de unidade criptografada, tanto o conteúdo quanto o nome dos arquivos eram cifrados localmente em caracteres alfanuméricos seguros antes de ir para a nuvem, evitando qualquer conflito com o Windows.</p>
+    <p>Porém, ao reutilizar esse motor virtual no PlainDrive —<strong>montando o Google Drive puro, sem criptografia, direto como unidade <code>Z:</code> ou no Explorador de Arquivos do Windows</strong>—, surgiram três grandes obstáculos:</p>
+    <ul>
+      <li><strong>Armadilha 1 — Vários arquivos com o mesmo nome na mesma pasta:</strong> O Windows permite apenas um <code>fatura.pdf</code> por pasta, mas o Google Drive controla itens por ID único interno (<code>fileId</code>), aceitando dois ou três <code>fatura.pdf</code> juntos. Sem proteção, um arquivo some da lista ou uma gravação sobrescreve o arquivo errado.</li>
+      <li><strong>Armadilha 2 — Caracteres proibidos no Windows vindos de Mac, celular ou Web:</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, pontos ou espaços no final e nomes reservados como <code>CON</code> / <code>NUL</code> são aceitos no Google Drive, mas as APIs NTFS/Win32 do Windows não conseguem abri-los diretamente.</li>
+      <li><strong>Armadilha 3 — Documentos Google sem corpo em bytes:</strong> Google Docs, Planilhas e Apresentações são dados de aplicativos web sem conteúdo binário; exibi-los como arquivos comuns gera cópias corrompidas de 0 byte ou erros.</li>
+    </ul>
+
+    <h2>2. Três proteções nos bastidores para um uso sem atrito</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Como o PlainDrive trata diferenças entre Google Drive e Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Estado no Google Drive</th>
+            <th scope="col">Exibição e tratamento no Windows</th>
+            <th scope="col">Problemas evitados</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Nome com caracteres proibidos<br>Ex.: <code>Reunião:Ata.txt</code></th>
+            <td>Mapeamento reversível padrão <code>rclone</code> (proibidos &rarr; largura total; símbolos de largura total preexistentes ou nomes reservados como <code>CON</code> com prefixo <code>‛</code> (U+201B); espaço final &rarr; <code>␠</code> (U+2420); ponto final &rarr; <code>．</code>; normalização Unicode NFC)<br>Ex.: <code>Reunião：Ata.txt</code></td>
+            <td>Erros ao abrir, reenvios infinitos ou loops de sincronização por divergência de nome</td>
+          </tr>
+          <tr>
+            <th scope="row">Nomes duplicados na mesma pasta<br>Ex.: <code>Capa.png</code> &times; 2</th>
+            <td>O item canônico mais antigo por <code>CreatedTime</code> (desempate pela ordem léxica do <code>fileId</code>) mantém o nome simples; do 2º em diante recebe os 8 primeiros caracteres do <code>fileId</code> imutável (estendido/numerado em caso de colisão)<br>Ex.: <code>Capa (~1a2b3c4d).png</code></td>
+            <td>Arquivos ocultos, sobrescrita acidental ou exclusão do arquivo errado</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Planilhas / Apresentações</th>
+            <td>Ocultos por padrão. Quando ativados nas Configurações, aparecem como atalhos <code>.url</code> somente leitura (somente <code>https://</code>)</td>
+            <td>Cópias corrompidas de 0 byte e execução de esquemas URI inseguros</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Por que o mapeamento reversível (bijetivo) é essencial</h3>
+    <p>Se todos os caracteres proibidos fossem trocados por <code>_</code>, não daria mais para saber se o original tinha <code>:</code>, <code>?</code> ou <code>_</code>, causando colisões e uploads duplicados. O PlainDrive usa o mapeamento 1 para 1 validado pelo <code>rclone</code>: converte símbolos ASCII proibidos para largura total, adiciona o prefixo de escape <code>‛</code> (U+201B) a símbolos de largura total já existentes e nomes reservados do Windows (<code>CON</code>, <code>NUL</code>, etc.), mapeia espaços finais para <code>␠</code> (U+2420) e pontos finais para <code>．</code> com normalização Unicode NFC, mantendo correspondência exata e determinística.</p>
+
+    <h3>Vantagens da separação por <code>fileId</code> imutável</h3>
+    <p>Com numeração simples <code>(1)</code> e <code>(2)</code>, apagar um arquivo deslocaria os números dos demais, arriscando trocar a referência de apps abertos. O PlainDrive mantém o nome original no item mais antigo por <code>CreatedTime</code> (desempate por ordem ordinal do <code>fileId</code>) e anexa os 8 primeiros caracteres do <code>fileId</code> imutável nos demais (estendendo ou numerando só em colisão de prefixo), de modo que excluir ou mover outra cópia nunca muda os identificadores. Se o arquivo canônico original for excluído, movido ou renomeado, o duplicado restante volta automaticamente ao nome simples na próxima atualização.</p>
+
+    <h2>3. Alternância opcional de atalhos <code>.url</code> para Google Docs</h2>
+    <p>Ao organizar milhares de fotos, PDFs e vídeos, misturar Documentos e Formulários Google pode poluir a lista. Por isso, o PlainDrive <strong>exibe apenas arquivos binários por padrão</strong>.</p>
+    <p>Para abrir Google Docs ou Planilhas pelo Explorador, ative <strong>“Mostrar atalhos para Google Docs, etc.”</strong> em Configurações &rarr; Geral. Eles aparecem como atalhos <code>.url</code> somente leitura que abrem apenas endereços <code>https://</code> seguros no navegador padrão.</p>
+
+    <h2>Perguntas frequentes</h2>
+    <h3>Se eu editar e salvar no Windows um arquivo com caracteres convertidos para largura total, o nome original no Google Drive muda?</h3>
+    <p>Não. As atualizações de conteúdo usam o <code>fileId</code> interno diretamente, portanto edições e salvamentos normais nunca alteram o nome original na nuvem.</p>
+    <h3>Posso remover o sufixo (~1a2b3c4d) renomeando o arquivo duplicado no Explorador?</h3>
+    <p>Sim. Basta renomear um dos arquivos para um nome distinto para eliminar a duplicidade; na próxima atualização, o nome normal será exibido.</p>
+    <h3>Se eu copiar um atalho .url para o PC local, o conteúdo do Google Docs também é salvo offline?</h3>
+    <p>Não. O arquivo <code>.url</code> é apenas um link web para abrir o documento no Google Drive. Para cópias offline em Word ou Excel, exporte pela versão web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe o PlainDrive gratuitamente na Microsoft Store e clique em “Testar a unidade de demonstração sem configurar” no assistente inicial para explorar a unidade demo somente leitura integrada ao app — sem JSON de OAuth nem login Google. Depois verifique sua própria conexão e desbloqueie o uso ilimitado com uma licença única no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar aos guias do PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive para desktop vs. rclone mount vs. PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Arquitetura de segurança contra exclusão acidental e saída sem salvar</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Como montar várias contas Google ao mesmo tempo em uma só tela</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FRENCH ================= -->
+  <div data-pane="fr" lang="fr">
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Coulisses : écarts de système de fichiers Google Drive / Windows</span>
+  </nav>
+  <article>
+    <h1>[Coulisses du dev] Pourquoi créer une app de montage brut Google Drive à partir d’un moteur chiffré s’est révélé bien plus complexe que prévu</h1>
+    <div class="meta">Mis à jour : 21 décembre 2026 &middot; Lecture : ~5 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Résumé de cette chronique technique (détails internes transparents au quotidien)</strong>
+      <ul>
+        <li>Dans notre projet sœur de coffre-fort chiffré, tous les noms de fichiers dans le cloud étaient convertis en chaînes chiffrées alphanumériques sûres, si bien que les règles de nommage de Google Drive ne posaient jamais problème.</li>
+        <li>Mais dès que nous avons lancé PlainDrive en pensant « retirer le chiffrement pour monter en brut sera rapide », trois <strong>écarts entre Google Drive et le système de fichiers Windows</strong> ont surgi d’un coup : doublons dans un même dossier, caractères interdits sous Windows et documents web de 0 octet.</li>
+        <li>Voici comment nous avons masqué toute cette complexité grâce à l’échappement réversible pleine chasse façon <code>rclone</code> et à la séparation par <code>fileId</code> immuable pour une utilisation totalement transparente (également inclus dans le dossier d’anecdotes de la version d’essai gratuite).</li>
+      </ul>
+    </div>
+
+    <h2>1. Le piège du début : « Retirer le chiffrement, c’est facile non ? »</h2>
+    <p>En utilisant Google Drive dans un navigateur ou sur mobile, presque personne ne vérifie si un nom contient deux-points ou si deux fichiers portent le même nom dans un dossier. En tant que développeur, je n’y pensais pas non plus au quotidien.</p>
+    <p>De plus, notre architecture sœur de lecteur chiffré chiffrait localement les noms et le contenu en caractères alphanumériques sûrs avant l’envoi vers le cloud, rendant tout conflit Windows impossible.</p>
+    <p>Mais dès que nous avons repris ce moteur virtuel pour PlainDrive —<strong>monter Google Drive en clair directement comme lecteur <code>Z:</code> ou dans l’Explorateur Windows</strong>—, trois obstacles majeurs sont apparus :</p>
+    <ul>
+      <li><strong>Piège 1 — Plusieurs fichiers portant le même nom dans un dossier :</strong> Windows n’autorise qu’un seul <code>facture.pdf</code> par dossier, tandis que Google Drive identifie chaque élément par son ID interne (<code>fileId</code>) et tolère plusieurs <code>facture.pdf</code> côte à côte. Sans garde-fou, un fichier disparaît ou l’enregistrement écrase le mauvais doublon.</li>
+      <li><strong>Piège 2 — Caractères interdits sous Windows créés sur Mac, mobile ou Web :</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, points ou espaces finaux et noms réservés comme <code>CON</code> / <code>NUL</code> sont valides sur Google Drive mais refusés par les API NTFS/Win32 de Windows.</li>
+      <li><strong>Piège 3 — Google Docs sans octets physiques :</strong> Google Docs, Sheets et Slides sont des applications web sans flux d’octets réel ; les exposer comme fichiers ordinaires provoque des copies corrompues de 0 octet ou des erreurs.</li>
+    </ul>
+
+    <h2>2. Trois traitements invisibles pour un usage sans souci</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Traitement par PlainDrive des écarts entre Google Drive et Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">État sur Google Drive</th>
+            <th scope="col">Affichage et traitement sous Windows</th>
+            <th scope="col">Problèmes évités</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Nom avec caractères interdits<br>Ex. : <code>Réunion:Notes.txt</code></th>
+            <td>Correspondance réversible standard <code>rclone</code> (interdits &rarr; pleine chasse ; symboles pleine chasse existants ou noms réservés comme <code>CON</code> préfixés par <code>‛</code> (U+201B) ; espace final &rarr; <code>␠</code> (U+2420) ; point final &rarr; <code>．</code> ; normalisation Unicode NFC)<br>Ex. : <code>Réunion：Notes.txt</code></td>
+            <td>Erreurs d’ouverture, renvois infinis ou boucles de synchronisation</td>
+          </tr>
+          <tr>
+            <th scope="row">Doublons dans un même dossier<br>Ex. : <code>Couverture.png</code> &times; 2</th>
+            <td>L’élément canonique le plus ancien selon <code>CreatedTime</code> (départagé par ordre ordinal du <code>fileId</code>) garde son nom simple ; à partir du 2e, ajout des 8 premiers caractères du <code>fileId</code> immuable (étendu/numéroté si collision)<br>Ex. : <code>Couverture (~1a2b3c4d).png</code></td>
+            <td>Fichiers masqués, écrasement ou suppression du mauvais fichier</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>Masqués par défaut. Si l’option est activée, affichés en raccourcis <code>.url</code> en lecture seule (<code>https://</code> uniquement)</td>
+            <td>Copies corrompues de 0 octet et lancement de schémas URI dangereux</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Pourquoi une correspondance réversible (bijective) est indispensable</h3>
+    <p>Remplacer tous les caractères interdits par <code>_</code> empêche de savoir si le nom d’origine contenait <code>:</code>, <code>?</code> ou <code>_</code>, créant collisions et renvois en boucle. PlainDrive suit la bijection éprouvée de <code>rclone</code> : symboles ASCII interdits en pleine chasse, préfixe d’échappement <code>‛</code> (U+201B) devant les symboles pleine chasse préexistants et noms réservés Windows (<code>CON</code>, <code>NUL</code>, etc.), espace final en <code>␠</code> (U+2420), point final en <code>．</code> et normalisation Unicode NFC, garantissant une correspondance 1-à-1 déterministe.</p>
+
+    <h3>L’avantage de la séparation par <code>fileId</code> immuable</h3>
+    <p>Une numérotation simple <code>(1)</code> et <code>(2)</code> se décale dès qu’un doublon est supprimé, risquant de faire pointer une application ouverte vers un autre fichier. PlainDrive conserve le nom simple sur le fichier le plus ancien par <code>CreatedTime</code> (départage ordinal sur <code>fileId</code>) et ajoute les 8 premiers caractères du <code>fileId</code> immuable aux autres (extension ou numéro uniquement en cas de collision), évitant tout décalage d’identifiant. Si le fichier canonique est supprimé, déplacé ou renommé, le doublon restant retrouve automatiquement le nom simple au rafraîchissement suivant.</p>
+
+    <h2>3. Option d’affichage des raccourcis <code>.url</code> Google Docs</h2>
+    <p>Pour trier facilement des milliers de photos, PDF et vidéos sans encombrer la vue avec des formulaires ou documents web, PlainDrive <strong>n’affiche que les fichiers binaires par défaut</strong>.</p>
+    <p>Pour ouvrir aussi Google Docs ou Sheets depuis l’Explorateur, activez <strong>« Afficher les raccourcis Google Docs, etc. »</strong> dans Paramètres &rarr; Général. Ils s’affichent en raccourcis <code>.url</code> en lecture seule n’ouvrant que des liens <code>https://</code> sûrs dans votre navigateur par défaut.</p>
+
+    <h2>Foire aux questions</h2>
+    <h3>Si je modifie sous Windows un fichier dont le nom a été converti en pleine chasse, son nom d’origine sur Google Drive change-t-il ?</h3>
+    <p>Non. Les mises à jour ciblent directement le <code>fileId</code> interne, si bien qu’une édition et un enregistrement normaux ne modifient jamais le nom d’origine dans le cloud.</p>
+    <h3>Puis-je supprimer le suffixe (~1a2b3c4d) d’un doublon en le renommant dans l’Explorateur ?</h3>
+    <p>Oui. Renommer l’un des fichiers avec un nom distinct lève le conflit, et il s’affichera sous son nom normal au rafraîchissement suivant.</p>
+    <h3>Copier un raccourci .url sur mon PC enregistre-t-il le contenu Google Docs hors ligne ?</h3>
+    <p>Non. Un fichier <code>.url</code> n’est qu’un lien web ouvrant le document dans Google Drive. Pour un fichier Word ou Excel hors ligne, exportez-le depuis la version web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez PlainDrive gratuitement sur le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant initial pour explorer le lecteur démo intégré en lecture seule, sans JSON OAuth ni connexion Google. Après une rapide vérification de connexion, débloquez l’usage illimité de votre Google Drive par licence unique dans l’app (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive pour ordinateur vs rclone mount vs PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Architecture de sécurité contre les suppressions accidentelles</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Monter plusieurs comptes Google en permanence dans un seul écran</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= GERMAN ================= -->
+  <div data-pane="de" lang="de">
+  <nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber</a> &gt; <span aria-current="page">Entwickler-Einblick: Dateisystem-Unterschiede bei Roh-Mounts</span>
+  </nav>
+  <article>
+    <h1>[Entwickler-Einblick] Warum eine unverschlüsselte Google-Drive-Mount-App auf Basis einer verschlüsselten Engine unerwartet knifflig war</h1>
+    <div class="meta">Aktualisiert: 21. Dezember 2026 &middot; Lesezeit: ca. 5 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Kurzfassung dieser Entwickler-Geschichte (Hintergrunddetails, um die Sie sich im Alltag nie kümmern müssen)</strong>
+      <ul>
+        <li>In unserem früheren Schwesterprojekt für verschlüsselte Tresore wurden alle Cloud-Dateinamen in sichere alphanumerische Chiffrenamen umgewandelt, sodass Dateinamen-Eigenheiten von Google Drive gar nicht erst auftraten.</li>
+        <li>Sobald wir jedoch PlainDrive mit dem Gedanken „Verschlüsselung weglassen und direkt einbinden sollte einfach sein“ starteten, prallten drei kaum beachtete <strong>Unterschiede zwischen Google Drive und dem Windows-Dateisystem</strong> aufeinander: doppelte Dateinamen im selben Ordner, Windows-verbotene Zeichen und 0-Byte-Webdokumente.</li>
+        <li>Dieser technische Rückblick zeigt, wie wir diese Hürden mit dem <code>rclone</code>-bewährten umkehrbaren Vollbreiten-Escaping und unveränderlicher <code>fileId</code>-Trennung unsichtbar abfangen (ebenfalls im integrierten Hintergrund-Ordner der kostenlosen Testversion enthalten).</li>
+      </ul>
+    </div>
+
+    <h2>1. Die frühe Falle: „Einfach die Verschlüsselung weglassen – wie schwer kann das sein?“</h2>
+    <p>Wer Google Drive im Browser oder auf dem Smartphone nutzt, denkt kaum je darüber nach, ob ein Dateiname einen Doppelpunkt enthält oder ob zwei Dateien identisch heißen. Ehrlich gesagt habe auch ich als Entwickler im Alltag nie darauf geachtet.</p>
+    <p>Zudem verschlüsselte unsere Schwesterarchitektur für verschlüsselte Laufwerke sowohl Inhalte als auch Dateinamen lokal in sichere ASCII-Zeichen, bevor sie die Cloud erreichten – Konflikte mit Windows-Regeln konnten gar nicht entstehen.</p>
+    <p>Als wir diese virtuelle Laufwerks-Engine für PlainDrive wiederverwendeten – <strong>unverschlüsseltes Google Drive direkt als Windows-Laufwerk <code>Z:</code> oder im Explorer einbinden</strong> –, traten sofort drei Probleme zutage:</p>
+    <ul>
+      <li><strong>Falle 1 — Mehrere Dateien mit demselben Namen in einem Ordner:</strong> Windows erlaubt nur eine <code>Rechnung.pdf</code> pro Ordner, während Google Drive Objekte per eindeutiger interner ID (<code>fileId</code>) verwaltet und mehrere gleichnamige Dateien nebeneinander zulässt. Ohne Schutz verschwindet eine Datei oder beim Speichern wird das falsche Exemplar überschrieben.</li>
+      <li><strong>Falle 2 — Windows-verbotene Zeichen von Mac, Mobilgeräten oder Web:</strong> Zeichen wie <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, abschließende Punkte oder Leerzeichen sowie reservierte Gerätenamen wie <code>CON</code> / <code>NUL</code> sind in Google Drive zulässig, lassen sich aber über Windows-NTFS-/Win32-APIs nicht direkt öffnen.</li>
+      <li><strong>Falle 3 — Google Docs ohne Byte-Körper:</strong> Google Docs, Tabellen und Präsentationen sind Web-App-Daten ohne eigene Dateibytes; als normale Dateien dargestellt führen sie zu 0-Byte-Kopien oder Fehlern.</li>
+    </ul>
+
+    <h2>2. Drei unsichtbare Schutzschichten im Hintergrund</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Wie PlainDrive Unterschiede zwischen Google Drive und Windows behandelt">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Zustand in Google Drive</th>
+            <th scope="col">Darstellung &amp; Verarbeitung unter Windows</th>
+            <th scope="col">Verhinderte Probleme</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Name mit verbotenen Zeichen<br>Bsp.: <code>Meeting:Notizen.txt</code></th>
+            <td>Umkehrbare Zuordnung nach <code>rclone</code>-Standard (verbotene Zeichen &rarr; Vollbreite; bereits vorhandene Vollbreitenzeichen oder reservierte Namen wie <code>CON</code> mit Präfix <code>‛</code> (U+201B); End-Leerzeichen &rarr; <code>␠</code> (U+2420); End-Punkt &rarr; <code>．</code>; Unicode-NFC-Normalisierung)<br>Bsp.: <code>Meeting：Notizen.txt</code></td>
+            <td>Öffnungsfehler, endlose Neu-Uploads oder Sync-Schleifen durch Namensabweichungen</td>
+          </tr>
+          <tr>
+            <th scope="row">Doppelte Namen im selben Ordner<br>Bsp.: <code>Entwurf.png</code> &times; 2</th>
+            <td>Das älteste Original nach <code>CreatedTime</code> (bei Gleichstand lexikalische <code>fileId</code>-Reihenfolge) behält den Klarnamen; ab dem 2. Exemplar werden die ersten 8 Zeichen der unveränderlichen <code>fileId</code> angehängt (bei Präfix-Kollision erweitert/nummeriert)<br>Bsp.: <code>Entwurf (~1a2b3c4d).png</code></td>
+            <td>Versteckte Dateien, versehentliches Überschreiben oder Löschen der falschen Datei</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Tabellen / Präsentationen</th>
+            <td>Standardmäßig ausgeblendet. Nach Aktivierung in den Einstellungen schreibgeschützte <code>.url</code>-Verknüpfungen (nur <code>https://</code> zulässig)</td>
+            <td>Beschädigte 0-Byte-Kopien und unsichere URI-Schemas</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Warum umkehrbares (bijektives) Mapping entscheidend ist</h3>
+    <p>Würde man jedes verbotene Zeichen pauschal durch <code>_</code> ersetzen, ließe sich nicht mehr erkennen, ob ursprünglich <code>:</code>, <code>?</code> oder <code>_</code> im Namen stand – Namenskollisionen und wiederholte Uploads wären die Folge. PlainDrive nutzt das langjährig in <code>rclone</code> erprobte 1:1-Mapping: Verbotene ASCII-Zeichen werden in Vollbreitenzeichen überführt, bereits vorhandene Vollbreitenzeichen sowie Windows-reservierte Gerätenamen (<code>CON</code>, <code>NUL</code> usw.) erhalten das Escape-Präfix <code>‛</code> (U+201B), abschließende Leerzeichen werden zu <code>␠</code> (U+2420) und Punkte zu <code>．</code>, ergänzt um Unicode-NFC-Normalisierung.</p>
+
+    <h3>Vorteile der Trennung per unveränderlicher <code>fileId</code></h3>
+    <p>Bei einfacher Durchnummerierung mit <code>(1)</code> und <code>(2)</code> verschieben sich alle Nummern, sobald eine Datei gelöscht wird – geöffnete Programme könnten plötzlich auf eine andere Datei zeigen. PlainDrive belässt den Originalnamen bei der ältesten Datei nach <code>CreatedTime</code> (Gleichstand nach ordinaler <code>fileId</code>-Reihenfolge) und hängt den übrigen Duplikaten die ersten 8 Zeichen der unveränderlichen Google-Drive-<code>fileId</code> an (Erweiterung/Zähler nur bei Präfix-Kollision). Wird die kanonische Originaldatei selbst gelöscht, verschoben oder umbenannt, rückt das verbleibende Duplikat beim nächsten Aktualisieren sauber auf den Originalnamen nach.</p>
+
+    <h2>3. Optionaler Schalter für <code>.url</code>-Verknüpfungen zu Google Docs</h2>
+    <p>Beim Sortieren großer Foto-, PDF- und Videosammlungen stören dazwischenliegende Google Docs oder Formulare oft die Übersicht. Daher zeigt PlainDrive <strong>standardmäßig nur Binärdateien</strong> an.</p>
+    <p>Möchten Sie Google Docs oder Tabellen direkt im Explorer öffnen, aktivieren Sie unter Einstellungen &rarr; Allgemein die Option <strong>„Verknüpfungen für Google Docs usw. anzeigen“</strong>. Sie erscheinen als schreibgeschützte <code>.url</code>-Verknüpfungen und öffnen beim Doppelklick ausschließlich sichere <code>https://</code>-Links im Standardbrowser.</p>
+
+    <h2>Häufig gestellte Fragen</h2>
+    <h3>Ändert sich der Originalname in Google Drive, wenn ich eine unter Windows vollbreiten-konvertierte Datei bearbeite und speichere?</h3>
+    <p>Nein. Datei-Updates erfolgen gezielt über die interne <code>fileId</code>, sodass normales Bearbeiten und Speichern den Cloud-Originalnamen nicht verändert.</p>
+    <h3>Kann ich das Duplikat-Suffix (~1a2b3c4d) durch Umbenennen im Explorer auflösen?</h3>
+    <p>Ja. Sobald Sie eine der Dateien eindeutig umbenennen, verschwindet der Konflikt und sie wird beim nächsten Aktualisieren wieder regulär angezeigt.</p>
+    <h3>Wird beim Kopieren einer .url-Verknüpfung auf meinen PC auch der Google-Docs-Inhalt offline gespeichert?</h3>
+    <p>Nein. Eine <code>.url</code>-Datei ist lediglich eine Web-Verknüpfung. Für Offline-Word- oder Excel-Dateien exportieren Sie das Dokument bitte über die Webversion.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Zuerst kostenlos mit der Testversion ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos aus dem Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demolaufwerk ohne Einrichtung testen“, um das integrierte schreibgeschützte Demolaufwerk ganz ohne OAuth-JSON oder Google-Anmeldung auszuprobieren. Nach einem kurzen Verbindungstest schalten Sie Ihr eigenes Google Drive per Einmalkauf-Lizenz in der App (ohne Abo) frei.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos testen</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Verwandte Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive-Ratgeberübersicht</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive für Desktop vs. rclone mount vs. PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Sicherheitsarchitektur gegen versehentliches Löschen &amp; ungespeichertes Beenden</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Mehrere Google-Konten dauerhaft gleichzeitig einbinden</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= INDONESIAN ================= -->
+  <div data-pane="id" lang="id">
+  <nav class="breadcrumb" aria-label="Navigasi breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Panduan</a> &gt; <span aria-current="page">Di Balik Layar: Perbedaan Sistem File Google Drive &amp; Windows</span>
+  </nav>
+  <article>
+    <h1>[Di Balik Layar] Mengapa Membangun Aplikasi Mount Langsung Google Drive dari Mesin Drive Terenkripsi Jauh Lebih Rumit dari Perkiraan</h1>
+    <div class="meta">Diperbarui: 21 Desember 2026 &middot; Waktu baca: ~5 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Ringkasan kisah rekayasa ini (detail internal yang tak perlu Anda pusingkan sehari-hari)</strong>
+      <ul>
+        <li>Pada proyek saudara brankas terenkripsi kami sebelumnya, semua nama file di cloud diubah menjadi nama sandi alfanumerik yang aman, sehingga keunikan aturan penamaan Google Drive tidak pernah menjadi masalah.</li>
+        <li>Namun begitu kami mulai membuat PlainDrive dengan pikiran “tinggal lepas enkripsi lalu mount mentah pasti mudah”, tiga <strong>perbedaan spesifikasi antara Google Drive dan sistem file Windows</strong> langsung bermunculan: nama file kembar dalam satu folder, karakter terlarang Windows, dan dokumen web 0 byte.</li>
+        <li>Artikel ini mencatat bagaimana kami menangani semuanya di balik layar dengan escape fullwidth reversibel standar <code>rclone</code> dan pemisahan <code>fileId</code> tetap agar pengguna bisa memakai folder seperti biasa (juga tersedia di folder bacaan balik layar versi uji coba gratis).</li>
+      </ul>
+    </div>
+
+    <h2>1. Jebakan Awal: “Bukannya Tinggal Menghapus Enkripsi?”</h2>
+    <p>Saat memakai Google Drive di browser atau ponsel, hampir tidak ada yang memperhatikan apakah nama file mengandung tanda titik dua atau apakah ada dua file bernama sama di satu folder. Jujur saja, saya sendiri sebagai pengembang juga tak pernah memikirkannya dalam pemakaian harian.</p>
+    <p>Terlebih lagi, arsitektur drive terenkripsi saudara kami mengenkripsi isi sekaligus nama file ke karakter alfanumerik aman sebelum diunggah, sehingga perbedaan aturan penamaan Windows tidak pernah muncul.</p>
+    <p>Namun saat mesin drive virtual tersebut dipakai ulang untuk PlainDrive —<strong>memasang Google Drive mentah tanpa enkripsi langsung sebagai drive <code>Z:</code> Windows atau di File Explorer</strong>—, tiga hambatan besar langsung menghadang:</p>
+    <ul>
+      <li><strong>Jebakan 1 — Banyak file bernama identik dalam satu folder:</strong> Windows hanya mengizinkan satu <code>tagihan.pdf</code> per folder, sedangkan Google Drive melacak item lewat ID unik internal (<code>fileId</code>), sehingga dua atau tiga <code>tagihan.pdf</code> bisa berdampingan. Tanpa perlindungan, salah satu file menghilang atau menimpa file yang salah saat disimpan.</li>
+      <li><strong>Jebakan 2 — Karakter terlarang Windows dari Mac, ponsel, atau Web:</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, titik/spasi di akhir nama, serta nama khusus seperti <code>CON</code> / <code>NUL</code> sah di Google Drive tetapi tidak bisa dibuka langsung oleh API NTFS/Win32 Windows.</li>
+      <li><strong>Jebakan 3 — Google Docs tanpa ukuran byte fisik:</strong> Google Docs, Sheets, dan Slides adalah data aplikasi web tanpa payload byte; menampilkannya sebagai file biasa menimbulkan salinan rusak 0 byte atau galat.</li>
+    </ul>
+
+    <h2>2. Tiga Perlindungan di Balik Layar Agar Penggunaan Tetap Mulus</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Cara PlainDrive menangani perbedaan spesifikasi Google Drive dan Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Kondisi di Google Drive</th>
+            <th scope="col">Tampilan &amp; Penanganan di Windows</th>
+            <th scope="col">Masalah yang Dicegah</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Nama dengan karakter terlarang<br>Cth.: <code>Rapat:Catatan.txt</code></th>
+            <td>Pemetaan reversibel standar <code>rclone</code> (terlarang &rarr; fullwidth; simbol fullwidth asli atau nama khusus seperti <code>CON</code> diawali <code>‛</code> (U+201B); spasi akhir &rarr; <code>␠</code> (U+2420); titik akhir &rarr; <code>．</code>; normalisasi Unicode NFC)<br>Cth.: <code>Rapat：Catatan.txt</code></td>
+            <td>Galat gagal buka, unggah ulang tanpa henti, atau loop sinkronisasi akibat selisih nama</td>
+          </tr>
+          <tr>
+            <th scope="row">Nama ganda dalam satu folder<br>Cth.: <code>Sampul.png</code> &times; 2</th>
+            <td>File kanonis tertua berdasarkan <code>CreatedTime</code> (seri dipecah urutan leksikal <code>fileId</code>) mempertahankan nama asli; file ke-2 dan seterusnya diberi 8 karakter awal <code>fileId</code> tetap (diperpanjang/dinomori jika tabrakan)<br>Cth.: <code>Sampul (~1a2b3c4d).png</code></td>
+            <td>File tersembunyi, salah timpa, atau salah hapus file lain</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>Tersembunyi secara bawaan. Jika diaktifkan di Pengaturan, tampil sebagai pintasan <code>.url</code> baca-saja (hanya <code>https://</code>)</td>
+            <td>Salinan rusak 0 byte dan peluncuran skema URI tidak aman</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Mengapa Pemetaan Reversibel (Bijektif) Penting</h3>
+    <p>Jika semua karakter terlarang diganti begitu saja menjadi <code>_</code>, kita tidak lagi bisa membedakan apakah aslinya <code>:</code>, <code>?</code>, atau <code>_</code>, memicu bentrok nama dan unggahan ganda. PlainDrive mengikuti pemetaan 1-ke-1 teruji dari <code>rclone</code>: simbol ASCII terlarang diubah ke fullwidth, simbol fullwidth asli dan nama perangkat khusus Windows (<code>CON</code>, <code>NUL</code>, dll.) diberi awalan escape <code>‛</code> (U+201B), spasi akhir ke <code>␠</code> (U+2420), titik akhir ke <code>．</code>, disertai normalisasi Unicode NFC agar pemetaan nama selalu deterministik.</p>
+
+    <h3>Keunggulan Pemisahan Duplikat dengan <code>fileId</code> Tetap</h3>
+    <p>Penomoran sederhana <code>(1)</code> dan <code>(2)</code> akan bergeser saat satu file dihapus, berisiko membuat aplikasi yang sedang terbuka menunjuk file yang keliru. PlainDrive mempertahankan nama asli pada file tertua menurut <code>CreatedTime</code> (urutan ordinal <code>fileId</code> bila sama) dan menyematkan 8 karakter awal <code>fileId</code> tetap Google Drive pada salinan lain (diperpanjang/bernomor hanya jika awalan bentrok). Bila file asli kanonis dihapus, dipindah, atau diganti namanya, duplikat tersisa otomatis kembali ke nama asli pada penyegaran berikutnya.</p>
+
+    <h2>3. Sakelar Opsional Pintasan <code>.url</code> untuk Google Docs</h2>
+    <p>Saat merapikan ribuan foto, PDF, atau video, keberadaan Google Docs dan Forms dapat membuat daftar terasa penuh. Karena itu, PlainDrive <strong>secara bawaan hanya menampilkan file biner</strong>.</p>
+    <p>Jika ingin membuka Google Docs atau Sheets dari File Explorer, aktifkan <strong>“Tampilkan pintasan untuk Google Docs, dll.”</strong> di Pengaturan &rarr; Umum. Semuanya tampil sebagai pintasan <code>.url</code> baca-saja yang hanya membuka tautan <code>https://</code> aman di browser bawaan.</p>
+
+    <h2>Pertanyaan Umum</h2>
+    <h3>Jika saya mengedit dan menyimpan file yang namanya diubah ke fullwidth di Windows, apakah nama aslinya di Google Drive ikut berubah?</h3>
+    <p>Tidak. Pembaruan isi file menargetkan <code>fileId</code> internal secara langsung, sehingga pengeditan dan penyimpanan biasa tidak pernah mengubah nama file asli di cloud.</p>
+    <h3>Bisakah saya menghilangkan akhiran (~1a2b3c4d) dengan mengganti nama file di File Explorer?</h3>
+    <p>Ya. Mengganti nama salah satu file menjadi nama berbeda akan menyelesaikan duplikasi, dan pada pembaruan daftar berikutnya file tampil dengan nama normal.</p>
+    <h3>Jika saya menyalin pintasan .url ke PC lokal, apakah isi Google Docs juga tersimpan offline?</h3>
+    <p>Tidak. File <code>.url</code> hanyalah tautan web untuk membuka dokumen di Google Drive. Untuk salinan offline Word atau Excel, ekspor dari versi web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba Versi Uji Coba Gratis Terlebih Dahulu</h2>
+    <p>Unduh PlainDrive gratis dari Microsoft Store lalu klik “Coba drive demo tanpa pengaturan” di wizard awal untuk menjajal drive demo baca-saja bawaan aplikasi—tanpa JSON OAuth maupun login Google. Setelah uji koneksi singkat, buka penggunaan tanpa batas untuk Google Drive Anda sendiri lewat lisensi sekali beli di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Unduh Gratis (Uji Coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke daftar Panduan PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive untuk Desktop vs. rclone mount vs. PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Desain Keamanan Pencegah Hapus Tak Sengaja &amp; Tutup Sebelum Simpan</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cara Memasang Beberapa Akun Google Secara Permanen Bersamaan</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= THAI ================= -->
+  <div data-pane="th" lang="th">
+  <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">คู่มือใช้งาน</a> &gt; <span aria-current="page">เบื้องหลังการพัฒนา: ความต่างระหว่าง Google Drive กับ Windows</span>
+  </nav>
+  <article>
+    <h1>[เบื้องหลังการพัฒนา] ทำไมการสร้างแอปเมาต์ Google Drive แบบไม่เข้ารหัสจากเอนจินไดรฟ์เข้ารหัสถึงยากกว่าที่คิดไว้มาก</h1>
+    <div class="meta">อัปเดต: 21 ธันวาคม 2026 &middot; เวลาอ่าน: ประมาณ 5 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปเรื่องเล่าเบื้องหลัง (รายละเอียดเทคนิคที่ผู้ใช้ทั่วไปไม่ต้องกังวล)</strong>
+      <ul>
+        <li>ในโปรเจกต์พี่น้องแบบตู้นิรภัยเข้ารหัสก่อนหน้า ชื่อไฟล์บนคลาวด์ทั้งหมดถูกเข้ารหัสเป็นตัวอักษรภาษาอังกฤษและตัวเลขที่ปลอดภัย จึงไม่เคยเจอกับความจุกจิกของชื่อไฟล์บน Google Drive</li>
+        <li>แต่พอเริ่มพัฒนา PlainDrive ด้วยความคิดว่า “แค่ถอดการเข้ารหัสออกแล้วเมาต์ตรง ๆ ก็น่าจะง่าย” <strong>ช่องว่างด้านข้อกำหนดระหว่าง Google Drive กับระบบไฟล์ของ Windows</strong> 3 เรื่องก็โผล่มาพร้อมกันทันที ได้แก่ ไฟล์ชื่อซ้ำในโฟลเดอร์เดียวกัน อักขระต้องห้ามบน Windows และเอกสารเว็บขนาด 0 ไบต์</li>
+        <li>บทความนี้บันทึกวิธีแก้ปัญหาทั้งหมดไว้เบื้องหลังด้วยการแปลงอักขระเต็มความกว้างแบบย้อนกลับได้ตามแนวทาง <code>rclone</code> และการแยกชื่อซ้ำด้วย <code>fileId</code> ที่ไม่เปลี่ยนแปลง เพื่อให้ใช้งานได้เหมือนโฟลเดอร์ปกติทุกประการ (รวมอยู่ในโฟลเดอร์อ่านเล่นเบื้องหลังของเวอร์ชันทดลองฟรีด้วย)</li>
+      </ul>
+    </div>
+
+    <h2>1. กับดักช่วงแรก: “แค่เอาการเข้ารหัสออก น่าจะง่ายนิดเดียว?”</h2>
+    <p>เวลาใช้งาน Google Drive ผ่านเบราว์เซอร์หรือมือถือ แทบไม่มีใครสังเกตว่าชื่อไฟล์มีเครื่องหมายโคลอนหรือไม่ หรือมีไฟล์ชื่อเดียวกันสองไฟล์อยู่ในโฟลเดอร์เดียวหรือเปล่า ในฐานะผู้พัฒนา ผมเองก็ไม่เคยใส่ใจเรื่องนี้ในชีวิตประจำวันเช่นกัน</p>
+    <p>ยิ่งไปกว่านั้น สถาปัตยกรรมไดรฟ์เข้ารหัสพี่น้องของเรามีการเข้ารหัสทั้งเนื้อหาและชื่อไฟล์เป็นรูปแบบตัวอักษรปลอดภัยก่อนส่งขึ้นคลาวด์ ความขัดแย้งระหว่างกฎชื่อไฟล์ของ Google Drive กับ Windows จึงไม่เคยเกิดขึ้น</p>
+    <p>แต่ทันทีที่นำเอนจินไดรฟ์เสมือนนั้นมาสร้าง PlainDrive —<strong>เมาต์ Google Drive แบบดิบไม่เข้ารหัสเป็นไดรฟ์ <code>Z:</code> หรือใน File Explorer ของ Windows โดยตรง</strong>— 3 กับดักใหญ่ก็ปรากฏขึ้นทันที:</p>
+    <ul>
+      <li><strong>กับดักที่ 1 — มีไฟล์ชื่อเดียวกันหลายไฟล์ในโฟลเดอร์เดียวได้:</strong> Windows อนุญาตให้มี <code>invoice.pdf</code> เพียงไฟล์เดียวต่อโฟลเดอร์ แต่ Google Drive จัดการด้วยรหัสเฉพาะภายใน (<code>fileId</code>) จึงมี <code>invoice.pdf</code> 2–3 ไฟล์พร้อมกันได้ หากไม่ป้องกัน ไฟล์หนึ่งจะหายไปจากรายการหรือเผลอเขียนทับผิดไฟล์</li>
+      <li><strong>กับดักที่ 2 — อักขระต้องห้ามบน Windows ที่สร้างจาก Mac มือถือ หรือเว็บ:</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code> จุดหรือช่องว่างท้ายชื่อ และชื่อสงวนอย่าง <code>CON</code> / <code>NUL</code> ใช้ได้บน Google Drive แต่ API ของ NTFS/Win32 บน Windows เปิดโดยตรงไม่ได้</li>
+      <li><strong>กับดักที่ 3 — Google Docs ที่ไม่มีขนาดไบต์จริง:</strong> Google Docs, Sheets และ Slides เป็นข้อมูลเว็บแอปที่ไม่มีเนื้อหาเป็นไบต์ หากแสดงเป็นไฟล์ธรรมดาจะทำให้คัดลอกแล้วได้ไฟล์เสียขนาด 0 ไบต์หรือเกิดข้อผิดพลาด</li>
+    </ul>
+
+    <h2>2. ระบบป้องกันเบื้องหลัง 3 ชั้นที่ทำให้ใช้งานได้อย่างไร้รอยต่อ</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="วิธีจัดการความแตกต่างระหว่าง Google Drive และ Windows ของ PlainDrive">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">สถานะฝั่ง Google Drive</th>
+            <th scope="col">การแสดงผลและจัดการบน Windows</th>
+            <th scope="col">ปัญหาที่ป้องกันได้</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">ชื่อที่มีอักขระต้องห้าม<br>เช่น <code>ประชุม:บันทึก.txt</code></th>
+            <td>แปลงแบบย้อนกลับได้ตามมาตรฐาน <code>rclone</code> (อักขระต้องห้าม &rarr; เต็มความกว้าง; สัญลักษณ์เต็มความกว้างเดิมหรือชื่อสงวนอย่าง <code>CON</code> เติมคำนำหน้า <code>‛</code> (U+201B); ช่องว่างท้ายชื่อ &rarr; <code>␠</code> (U+2420); จุดท้ายชื่อ &rarr; <code>．</code>; ปรับชื่อแสดงผลเป็น Unicode NFC)<br>เช่น <code>ประชุม：บันทึก.txt</code></td>
+            <td>ข้อผิดพลาดเปิดไฟล์ไม่ได้ การอัปโหลดซ้ำไม่รู้จบ หรือวงจรซิงก์ค้าง</td>
+          </tr>
+          <tr>
+            <th scope="row">ไฟล์ชื่อซ้ำในโฟลเดอร์เดียวกัน<br>เช่น <code>หน้าปก.png</code> &times; 2</th>
+            <td>ไฟล์ต้นฉบับที่เก่าที่สุดตาม <code>CreatedTime</code> (หากเท่ากันเรียงตามลำดับอักขระของ <code>fileId</code>) คงชื่อเดิมไว้ ส่วนไฟล์ที่ 2 เป็นต้นไปต่อท้ายด้วย 8 ตัวอักษรแรกของ <code>fileId</code> ที่ไม่เปลี่ยนแปลง (ขยายหรือใส่ลำดับเมื่อชนกัน)<br>เช่น <code>หน้าปก (~1a2b3c4d).png</code></td>
+            <td>ไฟล์หายจากรายการ การเขียนทับหรือลบผิดไฟล์</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>ซ่อนไว้เป็นค่าเริ่มต้น เมื่อเปิดในการตั้งค่าจะแสดงเป็นทางลัด <code>.url</code> แบบอ่านอย่างเดียว (อนุญาตเฉพาะ <code>https://</code>)</td>
+            <td>การคัดลอกไฟล์เสีย 0 ไบต์ และป้องกันการเปิด URI สกีมที่ไม่ปลอดภัย</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>ทำไมการจับคู่แบบย้อนกลับได้ (Bijective Mapping) จึงสำคัญ</h3>
+    <p>หากแทนที่อักขระต้องห้ามทุกตัวด้วย <code>_</code> ง่าย ๆ จะไม่สามารถแยกออกได้เลยว่าเดิมคือ <code>:</code>, <code>?</code> หรือ <code>_</code> จนเกิดชื่อชนกันหรือซิงก์ซ้ำไม่หยุด PlainDrive จึงใช้ตารางจับคู่ 1 ต่อ 1 ที่พิสูจน์แล้วใน <code>rclone</code>: แปลงอักขระ ASCII ต้องห้ามเป็นสัญลักษณ์เต็มความกว้าง เติมคำนำหน้า <code>‛</code> (U+201B) ให้สัญลักษณ์เต็มความกว้างเดิมและชื่ออุปกรณ์สงวนของ Windows (<code>CON</code>, <code>NUL</code> ฯลฯ) แปลงช่องว่างท้ายชื่อเป็น <code>␠</code> (U+2420) และจุดท้ายชื่อเป็น <code>．</code> พร้อมปรับเป็น Unicode NFC เพื่อความแม่นยำ 100%</p>
+
+    <h3>ข้อดีของการแยกชื่อซ้ำด้วย <code>fileId</code> ที่ไม่เปลี่ยนแปลง</h3>
+    <p>หากใช้เลขลำดับธรรมดาอย่าง <code>(1)</code>, <code>(2)</code> ทันทีที่ลบไฟล์หนึ่ง หมายเลขของไฟล์อื่นจะเลื่อนทั้งหมด เสี่ยงให้แอปที่เปิดอยู่ชี้ไปผิดไฟล์ PlainDrive คงชื่อเดิมไว้กับไฟล์ที่เก่าที่สุดตาม <code>CreatedTime</code> (กรณีเวลาตรงกันใช้ลำดับอักขระ <code>fileId</code>) และต่อท้าย 8 ตัวอักษรแรกของ <code>fileId</code> ที่ไม่เปลี่ยนบน Google Drive ให้ไฟล์ซ้ำอื่น ๆ (ขยายหรือเติมเลขเฉพาะเมื่อชนกัน) หากต้นฉบับชื่อเดิมถูกลบ ย้าย หรือเปลี่ยนชื่อ ไฟล์ที่เหลือจะเลื่อนกลับมาใช้ชื่อเดิมโดยอัตโนมัติเมื่อรีเฟรชรายการครั้งถัดไป</p>
+
+    <h2>3. สวิตช์เปิด-ปิดทางลัด <code>.url</code> สำหรับ Google Docs</h2>
+    <p>เวลาจัดระเบียบรูปภาพ PDF หรือวิดีโอจำนวนมาก การมี Google Docs หรือฟอร์มปะปนอาจทำให้รายการดูรก PlainDrive จึง<strong>แสดงเฉพาะไฟล์ไบนารีเป็นค่าเริ่มต้น</strong></p>
+    <p>หากต้องการเปิด Google Docs หรือ Sheets จาก File Explorer ด้วย ให้เปิด <strong>“แสดงทางลัดสำหรับ Google Docs ฯลฯ”</strong> ในการตั้งค่า &rarr; ทั่วไป โดยจะแสดงเป็นทางลัด <code>.url</code> แบบอ่านอย่างเดียวที่เปิดเฉพาะลิงก์ <code>https://</code> ที่ปลอดภัยในเบราว์เซอร์เริ่มต้น</p>
+
+    <h2>คำถามที่พบบ่อย</h2>
+    <h3>ถ้าแก้ไขและบันทึกไฟล์ที่ถูกแปลงอักขระเต็มความกว้างบน Windows ชื่อไฟล์ต้นฉบับบน Google Drive จะเปลี่ยนไปด้วยไหม?</h3>
+    <p>ไม่เปลี่ยนครับ การอัปเดตเนื้อหาไฟล์อ้างอิงผ่าน <code>fileId</code> ภายในโดยตรง การแก้ไขและบันทึกตามปกติจะไม่เปลี่ยนชื่อไฟล์เดิมบนคลาวด์</p>
+    <h3>สามารถเปลี่ยนชื่อไฟล์ซ้ำที่มี (~1a2b3c4d) ใน File Explorer เพื่อแก้ปัญหาชื่อซ้ำได้หรือไม่?</h3>
+    <p>ได้ครับ เพียงเปลี่ยนชื่อไฟล์ใดไฟล์หนึ่งให้แตกต่างกัน ความซ้ำซ้อนจะหมดไปและแสดงเป็นชื่อปกติในการรีเฟรชครั้งถัดไป</p>
+    <h3>ถ้าคัดลอกทางลัด .url มาไว้ในเครื่อง เนื้อหา Google Docs จะถูกเก็บแบบออฟไลน์ด้วยไหม?</h3>
+    <p>ไม่ครับ ไฟล์ <code>.url</code> เป็นเพียงลิงก์สำหรับเปิดเอกสารบนเว็บ หากต้องการไฟล์ Word หรือ Excel แบบออฟไลน์ กรุณาส่งออกจาก Google Drive บนเว็บ</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้งานเวอร์ชันทดลองฟรีก่อนได้เลย</h2>
+    <p>ดาวน์โหลด PlainDrive ฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้น เพื่อสัมผัสไดรฟ์เดโมแบบอ่านอย่างเดียวในตัวแอปได้ทันทีโดยไม่ต้องใช้ไฟล์ JSON ของ OAuth หรือลงชื่อเข้าใช้ Google หลังจากทดสอบการเชื่อมต่อแล้ว สามารถปลดล็อกใช้งาน Google Drive ของคุณได้ไม่จำกัดด้วยสิทธิ์ซื้อขาดในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (ทดลองใช้)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังหน้ารวมคู่มือ PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">เปรียบเทียบ Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">การออกแบบความปลอดภัยป้องกันการลบพลาดและปิดก่อนบันทึก</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">วิธีเมาต์หลายบัญชี Google พร้อมกันถาวรในหน้าจอเดียว</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VIETNAMESE ================= -->
+  <div data-pane="vi" lang="vi">
+  <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Hướng dẫn</a> &gt; <span aria-current="page">Hậu trường phát triển: khác biệt hệ thống tệp Google Drive &amp; Windows</span>
+  </nav>
+  <article>
+    <h1>[Hậu trường phát triển] Vì sao xây dựng ứng dụng gắn kết Google Drive thô từ nền tảng ổ đĩa mã hóa lại khó hơn tưởng tượng</h1>
+    <div class="meta">Cập nhật: 21 tháng 12, 2026 &middot; Thời gian đọc: ~5 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt câu chuyện kỹ thuật (những chi tiết ngầm bạn không cần bận tâm khi dùng hằng ngày)</strong>
+      <ul>
+        <li>Ở dự án kho lưu trữ mã hóa anh em trước đó, mọi tên tệp trên đám mây đều được mã hóa thành chuỗi chữ và số an toàn nên các đặc thù đặt tên của Google Drive chưa từng gây rắc rối.</li>
+        <li>Thế nhưng ngay khi bắt tay vào PlainDrive với suy nghĩ “chỉ cần bỏ mã hóa rồi gắn kết trực tiếp chắc đơn giản”, ba <strong>khác biệt giữa Google Drive và hệ thống tệp Windows</strong> lập tức lộ rõ: tệp trùng tên trong cùng thư mục, ký tự cấm trên Windows và tài liệu web 0 byte.</li>
+        <li>Bài viết này ghi lại cách chúng tôi xử lý kín đáo toàn bộ các vấn đề đó bằng chuyển đổi toàn chiều rộng có thể đảo ngược chuẩn <code>rclone</code> và tách trùng bằng <code>fileId</code> bất biến để bạn sử dụng như thư mục bình thường (cũng có trong thư mục chuyện hậu trường của bản dùng thử miễn phí).</li>
+      </ul>
+    </div>
+
+    <h2>1. Cái bẫy ban đầu: “Chỉ bỏ mã hóa đi thôi, khó gì đâu?”</h2>
+    <p>Khi dùng Google Drive trên trình duyệt hoặc điện thoại, hầu như chẳng ai để ý tên tệp có dấu hai chấm hay không, hay trong một thư mục có hai tệp trùng tên hay không. Thú thật, chính tôi với tư cách nhà phát triển cũng chưa từng để ý trong sinh hoạt hằng ngày.</p>
+    <p>Hơn nữa, kiến trúc ổ đĩa mã hóa anh em trước đó đã mã hóa cả nội dung lẫn tên tệp sang định dạng chữ số an toàn trước khi gửi lên đám mây, nên xung đột quy tắc tên tệp với Windows chưa bao giờ xảy ra.</p>
+    <p>Nhưng ngay khi tái sử dụng động cơ ổ đĩa ảo đó cho PlainDrive —<strong>gắn kết thẳng Google Drive không mã hóa làm ổ <code>Z:</code> Windows hoặc trong File Explorer</strong>—, ba rào cản lớn lập tức xuất hiện:</p>
+    <ul>
+      <li><strong>Bẫy 1 — Nhiều tệp trùng tên tồn tại song song trong một thư mục:</strong> Windows chỉ cho phép một <code>hoadon.pdf</code> mỗi thư mục, còn Google Drive quản lý theo mã định danh nội bộ (<code>fileId</code>) nên hai ba tệp <code>hoadon.pdf</code> có thể nằm cạnh nhau. Nếu không xử lý, một tệp sẽ biến mất hoặc ghi đè nhầm tệp khác khi lưu.</li>
+      <li><strong>Bẫy 2 — Ký tự cấm trên Windows tạo từ Mac, điện thoại hoặc Web:</strong> <code>:</code> <code>/</code> <code>\</code> <code>*</code> <code>?</code> <code>"</code> <code>&lt;</code> <code>&gt;</code> <code>|</code>, dấu chấm hoặc khoảng trắng ở cuối tên, cùng tên thiết bị dành riêng như <code>CON</code> / <code>NUL</code> đều hợp lệ trên Google Drive nhưng API NTFS/Win32 của Windows không mở trực tiếp được.</li>
+      <li><strong>Bẫy 3 — Google Docs không có byte dữ liệu thật:</strong> Google Docs, Sheets và Slides là dữ liệu ứng dụng web không có phần thân byte; hiển thị như tệp thường sẽ gây bản sao hỏng 0 byte hoặc lỗi.</li>
+    </ul>
+
+    <h2>2. Ba lớp xử lý hậu trường để người dùng không cần lo nghĩ</h2>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Cách PlainDrive xử lý khác biệt giữa Google Drive và Windows">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Trạng thái trên Google Drive</th>
+            <th scope="col">Hiển thị &amp; xử lý trên Windows</th>
+            <th scope="col">Sự cố được ngăn chặn</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Tên chứa ký tự cấm<br>VD: <code>Hop:BienBan.txt</code></th>
+            <td>Ánh xạ đảo ngược chuẩn <code>rclone</code> (ký tự cấm &rarr; toàn chiều rộng; ký hiệu toàn chiều rộng sẵn có hoặc tên dành riêng như <code>CON</code> thêm tiền tố <code>‛</code> (U+201B); khoảng trắng cuối &rarr; <code>␠</code> (U+2420); dấu chấm cuối &rarr; <code>．</code>; chuẩn hóa Unicode NFC)<br>VD: <code>Hop：BienBan.txt</code></td>
+            <td>Lỗi không mở được tệp, tải lên lặp vô hạn hoặc vòng lặp đồng bộ do lệch tên</td>
+          </tr>
+          <tr>
+            <th scope="row">Tệp trùng tên trong cùng thư mục<br>VD: <code>Bia.png</code> &times; 2</th>
+            <td>Bản gốc lâu đời nhất theo <code>CreatedTime</code> (bằng nhau thì xét thứ tự từ điển <code>fileId</code>) giữ nguyên tên gốc; từ tệp thứ 2 gắn 8 ký tự đầu của <code>fileId</code> bất biến (mở rộng/đánh số nếu trùng tiền tố)<br>VD: <code>Bia (~1a2b3c4d).png</code></td>
+            <td>Tệp bị ẩn, ghi đè nhầm hoặc xóa nhầm tệp khác</td>
+          </tr>
+          <tr>
+            <th scope="row">Google Docs /<br>Sheets / Slides</th>
+            <td>Ẩn mặc định. Khi bật trong Cài đặt, hiển thị dưới dạng lối tắt <code>.url</code> chỉ đọc (chỉ cho phép <code>https://</code>)</td>
+            <td>Bản sao hỏng 0 byte và nguy cơ mở giao thức URI không an toàn</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>Vì sao ánh xạ đảo ngược (song ánh) rất quan trọng</h3>
+    <p>Nếu đơn giản đổi hết ký tự cấm thành <code>_</code>, ta sẽ không thể biết tên gốc từng chứa <code>:</code>, <code>?</code> hay <code>_</code>, gây xung đột tên và tải trùng lặp. PlainDrive tuân theo bảng song ánh 1-1 đã được kiểm chứng lâu năm của <code>rclone</code>: đổi ký hiệu ASCII cấm sang toàn chiều rộng, gắn tiền tố thoát <code>‛</code> (U+201B) cho ký hiệu toàn chiều rộng có sẵn và tên thiết bị dành riêng của Windows (<code>CON</code>, <code>NUL</code>, v.v.), đổi khoảng trắng cuối thành <code>␠</code> (U+2420), dấu chấm cuối thành <code>．</code> và chuẩn hóa Unicode NFC để đảm bảo ánh xạ tên nhất quán tuyệt đối.</p>
+
+    <h3>Lợi thế của tách trùng tên bằng <code>fileId</code> bất biến</h3>
+    <p>Nếu đánh số đơn giản <code>(1)</code>, <code>(2)</code>, chỉ cần xóa một tệp là số thứ tự các tệp còn lại bị trượt, có nguy cơ làm ứng dụng đang mở trỏ nhầm tệp. PlainDrive giữ tên gốc cho tệp cũ nhất theo <code>CreatedTime</code> (phá hòa theo thứ tự từ điển <code>fileId</code>) và gắn 8 ký tự đầu của <code>fileId</code> không đổi trên Google Drive cho các bản trùng khác (chỉ mở rộng/đánh số khi trùng tiền tố). Nếu chính tệp gốc mang tên thường bị xóa, di chuyển hoặc đổi tên, tệp trùng còn lại sẽ tự động quay về tên gốc ở lần làm mới tiếp theo.</p>
+
+    <h2>3. Công tắc tùy chọn hiển thị lối tắt <code>.url</code> cho Google Docs</h2>
+    <p>Khi sắp xếp hàng nghìn ảnh, PDF và video, việc lẫn thêm Google Docs hay Biểu mẫu có thể làm rối danh sách. Vì vậy PlainDrive <strong>mặc định chỉ hiển thị các tệp nhị phân</strong>.</p>
+    <p>Nếu muốn mở cả Google Docs hoặc Sheets từ File Explorer, hãy bật <strong>“Hiển thị lối tắt Google Docs, v.v.”</strong> trong Cài đặt &rarr; Chung. Chúng sẽ hiện dưới dạng lối tắt <code>.url</code> chỉ đọc và nhấp đúp sẽ chỉ mở đường dẫn <code>https://</code> an toàn trên trình duyệt mặc định.</p>
+
+    <h2>Câu hỏi thường gặp</h2>
+    <h3>Nếu tôi chỉnh sửa và lưu tệp đã chuyển sang ký tự toàn chiều rộng trên Windows, tên tệp gốc trên Google Drive có đổi không?</h3>
+    <p>Không. Việc cập nhật nội dung tệp thực hiện trực tiếp theo <code>fileId</code> nội bộ, nên chỉnh sửa và lưu bình thường không bao giờ làm thay đổi tên tệp gốc trên đám mây.</p>
+    <h3>Tôi có thể đổi tên tệp có hậu tố (~1a2b3c4d) ngay trong File Explorer để hết trùng tên không?</h3>
+    <p>Có. Chỉ cần đổi tên một trong các tệp sang tên rõ ràng khác, xung đột sẽ hết và tệp hiển thị bình thường ở lần cập nhật danh sách tiếp theo.</p>
+    <h3>Nếu tôi sao chép lối tắt .url về máy tính, nội dung Google Docs có được lưu ngoại tuyến không?</h3>
+    <p>Không. Tệp <code>.url</code> chỉ là liên kết web mở tài liệu trên Google Drive. Nếu cần bản Word hoặc Excel ngoại tuyến, hãy xuất từ phiên bản web.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Trải nghiệm trước với bản dùng thử miễn phí</h2>
+    <p>Tải PlainDrive miễn phí từ Microsoft Store và nhấn “Dùng thử ổ đĩa demo không cần thiết lập” trong trình hướng dẫn đầu tiên để trải nghiệm ngay ổ đĩa demo chỉ đọc tích hợp sẵn—không cần JSON OAuth hay đăng nhập Google. Sau khi kiểm tra kết nối nhanh, mở khóa sử dụng không giới hạn với Google Drive của bạn bằng giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách Hướng dẫn PlainDrive</a></li>
+      <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">So sánh Google Drive cho máy tính, rclone mount và PlainDrive</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Thiết kế an toàn chống xóa nhầm và thoát trước khi lưu</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cách gắn kết thường trực nhiều tài khoản Google cùng lúc</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
+    <form method="dialog" class="store-dialog-body">
+      <h2 id="store-pending-title" data-i18n="dlgTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dlgP1Prefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dlgP1Suffix">）。</span></p>
+      <p data-i18n="dlgP2">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <div class="store-dialog-actions">
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dlgGitHub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dlgClose">閉じる</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -714,20 +1905,156 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
 
+  var TITLES = {
+    ja: '【開発よもやま話】暗号化ドライブ基盤から「生マウント専用アプリ」を作ったら想像以上に大変だった話｜PlainDrive',
+    en: '[Dev Behind-the-Scenes] Building a Raw Google Drive Mount App from an Encrypted Drive Engine — PlainDrive',
+    'zh-Hans': '【开发幕后】基于加密网盘引擎打造原生挂载应用的真实挑战 — PlainDrive',
+    'zh-Hant': '【開發幕後】從加密磁碟引擎打造原生掛載應用的真實挑戰 — PlainDrive',
+    ko: '[개발 비화] 암호화 드라이브 엔진으로 원본 마운트 앱을 만든 이야기 — PlainDrive',
+    es: '[Entre bastidores] Por qué montar Google Drive en bruto fue más difícil de lo esperado — PlainDrive',
+    'pt-BR': '[Bastidores] Por que montar o Google Drive puro foi mais difícil que o esperado — PlainDrive',
+    fr: '[Coulisses du dev] Pourquoi monter Google Drive en brut a été plus complexe que prévu — PlainDrive',
+    de: '[Entwickler-Einblick] Warum ein unverschlüsselter Google-Drive-Mount so knifflig war — PlainDrive',
+    id: '[Di Balik Layar] Tantangan Membangun Aplikasi Mount Langsung Google Drive — PlainDrive',
+    th: '[เบื้องหลังการพัฒนา] ทำไมการสร้างแอปเมาต์ Google Drive แบบไม่เข้ารหัสถึงยากกว่าที่คิด — PlainDrive',
+    vi: '[Hậu trường phát triển] Vì sao xây dựng ứng dụng gắn kết Google Drive thô lại khó hơn tưởng tượng — PlainDrive'
+  };
+
+  var UI = {
+    ja: {
+      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navPricing: '価格', navFaq: 'よくある質問', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート',
+      themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語',
+      footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード',
+      dlgTitle: 'Microsoft Store 公開審査中', dlgP1Prefix: '現在 Microsoft Store の公開審査中です（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。',
+      dlgGitHub: 'GitHub でソースコードを見る', dlgClose: '閉じる'
+    },
+    en: {
+      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navPricing: 'Pricing', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support',
+      themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language',
+      footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store',
+      dlgTitle: 'Microsoft Store Certification in Progress', dlgP1Prefix: 'PlainDrive is currently undergoing Microsoft Store publication review (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Once published, you can download the free app (including the setup-free built-in demo drive) and unlock the one-time in-app license from the Microsoft Store. Source code and design docs are already public on GitHub.',
+      dlgGitHub: 'View Source on GitHub', dlgClose: 'Close'
+    },
+    'zh-Hans': {
+      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navPricing: '价格', navFaq: '常见问题', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持',
+      themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言',
+      footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载',
+      dlgTitle: 'Microsoft Store 正在审核上架', dlgP1Prefix: '当前正在进行 Microsoft Store 上架审核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '审核通过后，即可通过 Microsoft Store 免费下载本体（含免配置内置演示驱动器）并购买应用内一次性买断许可。源代码和设计文档已在 GitHub 抢先公开。',
+      dlgGitHub: '在 GitHub 查看源代码', dlgClose: '关闭'
+    },
+    'zh-Hant': {
+      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navPricing: '價格', navFaq: '常見問題', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援',
+      themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言',
+      footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載',
+      dlgTitle: 'Microsoft Store 上架審核中', dlgP1Prefix: '目前正於 Microsoft Store 進行公開審核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '審核完成後，即可從 Microsoft Store 免費下載本體（附免設定內建展示磁碟）並購買應用程式內買斷授權。原始碼與設計文件已於 GitHub 搶先公開。',
+      dlgGitHub: '在 GitHub 查看原始碼', dlgClose: '關閉'
+    },
+    ko: {
+      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navPricing: '가격', navFaq: '자주 묻는 질문', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원',
+      themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어',
+      footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드',
+      dlgTitle: 'Microsoft Store 게시 심사 중', dlgP1Prefix: '현재 Microsoft Store 게시 심사가 진행 중입니다(Store ID: ', dlgP1Suffix: ').',
+      dlgP2: '게시가 완료되는 대로 Microsoft Store에서 무료 다운로드(설정 불필요 내장 데모 드라이브 포함) 및 앱 내 일회성 라이선스를 이용하실 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.',
+      dlgGitHub: 'GitHub에서 소스 코드 보기', dlgClose: '닫기'
+    },
+    es: {
+      skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navPricing: 'Precio', navFaq: 'Preguntas frecuentes', navArticles: 'Guías', navGuide: 'Guía de API', navSupport: 'Soporte',
+      themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store',
+      dlgTitle: 'Revisión de Microsoft Store en curso', dlgP1Prefix: 'PlainDrive está actualmente en revisión de publicación en Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'En cuanto se publique, podrás descargar la app gratuita (con unidad demo integrada sin configuración) y la licencia de pago único en Microsoft Store. El código fuente y la documentación ya están disponibles en GitHub.',
+      dlgGitHub: 'Ver código fuente en GitHub', dlgClose: 'Cerrar'
+    },
+    'pt-BR': {
+      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navPricing: 'Preço', navFaq: 'Perguntas frequentes', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte',
+      themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', storeAlt: 'Baixar na Microsoft Store',
+      dlgTitle: 'Certificação da Microsoft Store em andamento', dlgP1Prefix: 'O PlainDrive está em análise de publicação na Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Assim que for publicado, você poderá baixar o aplicativo gratuitamente (com unidade demo integrada sem configuração) e adquirir a licença única no app pela Microsoft Store. O código-fonte e os documentos já estão públicos no GitHub.',
+      dlgGitHub: 'Ver código-fonte no GitHub', dlgClose: 'Fechar'
+    },
+    fr: {
+      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navPricing: 'Tarif', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance',
+      themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', langLabel: 'Langue',
+      footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store',
+      dlgTitle: 'Certification Microsoft Store en cours', dlgP1Prefix: 'PlainDrive est actuellement en cours de validation sur le Microsoft Store (Store ID : ', dlgP1Suffix: ').',
+      dlgP2: 'Dès la publication, vous pourrez télécharger l’application gratuitement (avec lecteur démo intégré sans configuration) et activer la licence unique dans l’app. Le code source et la documentation sont déjà publics sur GitHub.',
+      dlgGitHub: 'Voir le code source sur GitHub', dlgClose: 'Fermer'
+    },
+    de: {
+      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navPricing: 'Preis', navFaq: 'FAQ', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support',
+      themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache',
+      footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen',
+      dlgTitle: 'Microsoft Store-Prüfung läuft', dlgP1Prefix: 'PlainDrive befindet sich derzeit in der Veröffentlichungsprüfung des Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Sobald die Freigabe erfolgt ist, stehen der kostenlose Download (mit integriertem Demolaufwerk ohne Einrichtung) und die Einmalkauf-Lizenz im Microsoft Store bereit. Quellcode und Designdokumente sind bereits auf GitHub öffentlich.',
+      dlgGitHub: 'Quellcode auf GitHub ansehen', dlgClose: 'Schließen'
+    },
+    id: {
+      skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navPricing: 'Harga', navFaq: 'FAQ', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan',
+      themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', langLabel: 'Bahasa',
+      footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store',
+      dlgTitle: 'Peninjauan Microsoft Store Sedang Berlangsung', dlgP1Prefix: 'PlainDrive saat ini sedang dalam proses peninjauan publikasi Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Segera setelah terbit, Anda dapat mengunduh aplikasi gratis (dengan drive demo bawaan tanpa konfigurasi) dan lisensi sekali beli di Microsoft Store. Kode sumber dan dokumen desain sudah tersedia di GitHub.',
+      dlgGitHub: 'Lihat Kode Sumber di GitHub', dlgClose: 'Tutup'
+    },
+    th: {
+      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navPricing: 'ราคา', navFaq: 'คำถามที่พบบ่อย', navArticles: 'คู่มือใช้งาน', navGuide: 'คู่มือตั้งค่า API', navSupport: 'ความช่วยเหลือ',
+      themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา',
+      footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store',
+      dlgTitle: 'กำลังอยู่ระหว่างการตรวจสอบของ Microsoft Store', dlgP1Prefix: 'ขณะนี้ PlainDrive กำลังอยู่ระหว่างการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ', dlgP1Suffix: ')',
+      dlgP2: 'เมื่อเผยแพร่เรียบร้อยแล้ว คุณสามารถดาวน์โหลดแอปฟรี (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และซื้อสิทธิ์ใช้งานแบบครั้งเดียวในแอปได้จาก Microsoft Store ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub',
+      dlgGitHub: 'ดูซอร์สโค้ดบน GitHub', dlgClose: 'ปิด'
+    },
+    vi: {
+      skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navPricing: 'Giá', navFaq: 'Câu hỏi thường gặp', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ',
+      themeGroup: 'Giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', langLabel: 'Ngôn ngữ',
+      footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store',
+      dlgTitle: 'Đang chờ Microsoft Store phê duyệt', dlgP1Prefix: 'PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Ngay khi phát hành, bạn có thể tải miễn phí ứng dụng (kèm ổ đĩa demo tích hợp không cần thiết lập) và mở khóa giấy phép mua một lần trên Microsoft Store. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.',
+      dlgGitHub: 'Xem mã nguồn trên GitHub', dlgClose: 'Đóng'
+    }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = normLang(root.getAttribute('data-lang')) || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -750,24 +2077,78 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var page = a.getAttribute('data-nav-page');
+      if (page) { a.setAttribute('href', page + '?lang=' + encodeURIComponent(code) + (a.hash || '')); }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive' : '\u00A9 hinatamaxxx \u00B7 PlainDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
+        ev.preventDefault();
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
         }

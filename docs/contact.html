@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>お問い合わせ・要望フォーム — PlainDrive</title>
 <meta name="description" content="PlainDrive お問い合わせ・要望フォーム。外部 iframe の自動読み込みを一切行わず、明示的な別タブボタンから Google フォームまたは GitHub Issues へアクセスできます。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/contact.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/contact.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/contact.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
@@ -30,6 +43,53 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  function detectBrowserLang() {
+    var list = navigator.languages;
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++) {
+        var matched = normLang(list[i]);
+        if (matched) { return matched; }
+      }
+    }
+    return normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    lang = detectBrowserLang();
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <style>
@@ -160,6 +220,22 @@
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
   }
+
+  [data-pane] { display: none; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: block; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
 
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -354,7 +430,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
@@ -382,35 +458,48 @@
 
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="./index.html">
+    <a class="brand" href="./index.html" data-nav-page="index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="./index.html#how-it-works">仕組み</a>
-      <a href="./index.html#pricing">価格</a>
-      <a href="./index.html#faq">よくある質問</a>
-      <a href="./guides/index.html">活用ガイド</a>
-      <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="./support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
+      <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
   <h1>お問い合わせ・要望フォーム</h1>
-  <div class="warn" id="diag-banner" hidden>
+  <div class="warn" id="diag-banner" data-diag hidden>
     <p><strong>匿名化済みの診断ログをクリップボードにコピーしました。</strong>下のボタンから Google フォームを別タブで開き、質問欄に <kbd>Ctrl+V</kbd> で貼り付けてください。</p>
   </div>
 
@@ -419,7 +508,7 @@
 
   <div class="note">
     <p><strong>外部サイト（Google LLC）への接続について（GDPR・外部送信規律対応）：</strong></p>
-    <p>プライバシー保護のため、このページでは Google フォームの自動埋め込みを行っておらず、閲覧しただけでは Google サーバーへの通信は発生しません。下の「別タブでお問い合わせフォーム（Google フォーム）を開く」ボタンをクリックしたときにのみ、外部サービスである <strong>Google LLC（Google フォーム）</strong>へ接続されます（詳しくは <a href="./privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a> をご覧ください）。</p>
+    <p>プライバシー保護のため、このページでは Google フォームの自動埋め込みを行っておらず、閲覧しただけでは Google サーバーへの通信は発生しません。下の「別タブでお問い合わせフォーム（Google フォーム）を開く」ボタンをクリックしたときにのみ、外部サービスである <strong>Google LLC（Google フォーム）</strong>へ接続されます（詳しくは <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a> をご覧ください）。</p>
   </div>
 
   <div class="warn">
@@ -429,32 +518,369 @@
 
   <div class="actions">
     <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">別タブでお問い合わせフォーム（Google フォーム）を開く</a>
-    <a class="btn" href="./support.html">サポート＆トラブル解決ガイド</a>
+    <a class="btn" href="./support.html" data-nav-page="support.html">サポート＆トラブル解決ガイド</a>
     <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues を開く</a>
+  </div>
+  </div>
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+    <h1>Contact &amp; Feedback Form</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Your anonymized diagnostic log has been copied to the clipboard.</strong> Click the button below to open Google Forms in a new tab and press <kbd>Ctrl+V</kbd> to paste it into the question field.</p>
+    </div>
+
+    <p class="lead">Send feature requests, usability feedback, or bug reports even if you do not have a GitHub account. Solo developer <strong>hinatamaxxx</strong> reviews every message and uses it for fixes and future updates (individual replies cannot be guaranteed).</p>
+    <p>Purchases, billing, receipts, and refunds are handled exclusively by Microsoft Store, not the developer. Please contact Microsoft Store Support via <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft Account Order History</a>.</p>
+
+    <div class="note">
+      <p><strong>Connection to an external service (Google LLC) (GDPR &amp; external transmission compliance):</strong></p>
+      <p>To protect your privacy, this page does not automatically embed Google Forms; simply viewing this page sends no requests to Google servers. A connection to the external service <strong>Google LLC (Google Forms)</strong> is made only when you click the button below to open the form in a new tab (see the <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Privacy Policy</a> for details).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Security notice before submitting:</strong> Never enter your Google API client secret, OAuth tokens, or personal information (such as your name, address, or private file names).</p>
+      <p>When reporting a bug, open PlainDrive → <strong>About</strong> → <strong>Support &amp; Logs</strong> and click <strong>Copy Diagnostic Log Only</strong> (file names and paths are anonymized with <code>AppLog.Redacted</code>, and email addresses, OAuth tokens, Windows SIDs, and user profile paths are additionally masked on copy by <code>SanitizeDiagnosticLine</code>), then paste it into the form to speed up investigation (do not attach raw <code>.log</code> files directly).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Open Contact Form (Google Forms) in New Tab</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Support &amp; Troubleshooting Guide</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Open GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+    <h1>联系与反馈表单</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>匿名化后的诊断日志已复制到剪贴板。</strong>请点击下方按钮在新标签页打开 Google 表单，然后按 <kbd>Ctrl+V</kbd> 粘贴到问题栏中。</p>
+    </div>
+
+    <p class="lead">欢迎提交功能建议、使用体验反馈，或无需 GitHub 账号直接反馈问题。独立开发者 <strong>hinatamaxxx</strong> 会逐条查看并用于修复问题与后续更新（由于为个人开发，无法保证逐一回复）。</p>
+    <p>购买、付款、收据与退款事宜均由 Microsoft Store 负责处理，而非开发者。请通过 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 账户订单历史记录</a> 联系 Microsoft Store 支持。</p>
+
+    <div class="note">
+      <p><strong>关于连接至外部网站（Google LLC）（符合 GDPR 与外部传输规范）：</strong></p>
+      <p>为保护隐私，本页面不会自动嵌入 Google 表单，仅浏览本页面不会向 Google 服务器发送任何请求。仅当您主动点击下方按钮在新标签页打开表单时，才会连接至外部服务 <strong>Google LLC（Google 表单）</strong>（详见 <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">隐私政策</a>）。</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>提交前安全提示：</strong>切勿填写 Google API 客户端密钥（Client Secret）、OAuth 令牌或任何个人信息（姓名、地址、私密文件名等）。</p>
+      <p>反馈故障时，请在 PlainDrive 中进入<strong>“关于此应用”→“支持与日志”</strong>，一键点击<strong>“仅复制诊断日志”</strong>（文件名和路径已通过 <code>AppLog.Redacted</code> 匿名化，复制时还会由 <code>SanitizeDiagnosticLine</code> 额外遮罩邮箱地址、OAuth 令牌、Windows SID 与用户配置文件路径）并粘贴到表单中，可大幅加快排查速度（请勿直接附上原始 <code>.log</code> 文件）。</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">在新标签页打开联系表单（Google 表单）</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">支持与故障排查指南</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">打开 GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+    <h1>聯繫與意見回饋表單</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>已完成匿名化的診斷日誌已複製到剪貼簿。</strong>請點擊下方按鈕在新分頁開啟 Google 表單，再按 <kbd>Ctrl+V</kbd> 貼上至問題欄位。</p>
+    </div>
+
+    <p class="lead">歡迎提供功能建議、使用體驗意見，或無需 GitHub 帳號直接回報問題。獨立開發者 <strong>hinatamaxxx</strong> 會檢視每一則訊息並用於修正與後續更新（因屬個人開發，無法保證逐一回覆）。</p>
+    <p>購買、付款、收據與退款均由 Microsoft Store 負責處理，而非開發者。請透過 <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 帳戶訂單記錄</a> 聯繫 Microsoft Store 支援。</p>
+
+    <div class="note">
+      <p><strong>關於連線至外部網站（Google LLC）（符合 GDPR 與外部傳送規範）：</strong></p>
+      <p>為保護隱私，本頁面不會自動嵌入 Google 表單，單純瀏覽本頁面不會向 Google 伺服器發送任何連線。僅當您主動點擊下方按鈕在新分頁開啟表單時，才會連線至外部服務 <strong>Google LLC（Google 表單）</strong>（詳情請見 <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">隱私權政策</a>）。</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>送出前安全提醒：</strong>請絕對不要輸入 Google API 用戶端密碼（Client Secret）、OAuth 權杖或個人資訊（姓名、地址、私密檔案名稱等）。</p>
+      <p>回報問題時，請在 PlainDrive 中前往<strong>「關於此應用程式」→「支援與日誌」</strong>，一鍵點擊<strong>「僅複製診斷日誌」</strong>（檔案名稱與路徑已由 <code>AppLog.Redacted</code> 匿名化，複製時也會由 <code>SanitizeDiagnosticLine</code> 額外遮罩電子郵件、OAuth 權杖、Windows SID 與使用者設定檔路徑）再貼到表單中，能大幅加快查明原因的速度（請勿直接附加原始 <code>.log</code> 檔案）。</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">在新分頁開啟聯繫表單（Google 表單）</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">支援與疑難排解指南</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">開啟 GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+    <h1>문의 및 의견 양식</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>익명화된 진단 로그가 클립보드에 복사되었습니다.</strong> 아래 버튼으로 새 탭에서 Google 양식을 연 뒤 질문란에 <kbd>Ctrl+V</kbd>로 붙여 넣어 주세요.</p>
+    </div>
+
+    <p class="lead">기능 요청, 사용감 의견 또는 GitHub 계정 없이 버그를 제보할 수 있습니다. 1인 개발자 <strong>hinatamaxxx</strong>가 모든 내용을 확인해 오류 수정과 향후 업데이트에 반영합니다(개인 개발 특성상 개별 회신은 보장하기 어렵습니다).</p>
+    <p>구매, 결제, 영수증, 환불 관련 문의는 개발자가 아닌 Microsoft Store에서 담당합니다. <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 계정 주문 내역</a>에서 Microsoft Store 지원에 문의해 주세요.</p>
+
+    <div class="note">
+      <p><strong>외부 서비스(Google LLC) 연결 안내(GDPR 및 외부 전송 규율 준수):</strong></p>
+      <p>개인정보 보호를 위해 이 페이지에는 Google 양식을 자동 삽입하지 않으며, 페이지를 열람하는 것만으로는 Google 서버와 통신하지 않습니다. 아래 버튼을 클릭해 새 탭으로 양식을 열 때만 외부 서비스인 <strong>Google LLC(Google 양식)</strong>에 연결됩니다(자세한 내용은 <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">개인정보 처리방침</a>을 참고하세요).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>전송 전 보안 주의:</strong> Google API 클라이언트 보안 비밀번호(Client Secret), OAuth 토큰, 개인정보(성명, 주소, 개인 파일 이름 등)는 절대 입력하지 마세요.</p>
+      <p>오류 제보 시 PlainDrive의 <strong>「앱 정보」→「지원 및 로그」</strong>에서 <strong>「진단 로그만 복사」</strong>(파일 이름·경로는 <code>AppLog.Redacted</code>로 익명화되며, 복사 시 <code>SanitizeDiagnosticLine</code>이 이메일 주소·OAuth 토큰·Windows SID·사용자 프로필 경로를 추가로 마스킹함)를 클릭해 붙여 넣어 주시면 원인 파악이 훨씬 빠릅니다(원본 <code>.log</code> 파일을 직접 첨부하지 마세요).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">새 탭에서 문의 양식(Google 양식) 열기</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">지원 및 문제 해결 가이드</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues 열기</a>
+    </div>
+  </div>
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+    <h1>Formulario de contacto y comentarios</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Tu registro de diagnóstico anonimizado se ha copiado al portapapeles.</strong> Haz clic en el botón de abajo para abrir Google Forms en una nueva pestaña y pulsa <kbd>Ctrl+V</kbd> para pegarlo en el campo de consulta.</p>
+    </div>
+
+    <p class="lead">Envía sugerencias de funciones, comentarios sobre la experiencia de uso o informes de errores sin necesidad de tener una cuenta de GitHub. El desarrollador independiente <strong>hinatamaxxx</strong> revisa todos los mensajes para corregir fallos y mejorar futuras actualizaciones (no se pueden garantizar respuestas individuales).</p>
+    <p>Las consultas sobre compras, pagos, recibos o reembolsos las gestiona exclusivamente Microsoft Store, no el desarrollador. Contacta con el soporte de Microsoft Store desde el <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historial de pedidos de tu cuenta de Microsoft</a>.</p>
+
+    <div class="note">
+      <p><strong>Conexión con un servicio externo (Google LLC) (cumplimiento de RGPD y transmisiones externas):</strong></p>
+      <p>Para proteger tu privacidad, esta página no incrusta automáticamente Google Forms; simplemente visitarla no envía ninguna solicitud a los servidores de Google. Solo se establece conexión con el servicio externo <strong>Google LLC (Google Forms)</strong> cuando haces clic en el botón inferior para abrir el formulario en una nueva pestaña (consulta la <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Política de privacidad</a> para más detalles).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Aviso de seguridad antes de enviar:</strong> No incluyas nunca tu secreto de cliente de Google API, tokens OAuth ni datos personales (nombre, dirección, nombres de archivos privados, etc.).</p>
+      <p>Al informar de un error, abre PlainDrive → <strong>Acerca de</strong> → <strong>Soporte y registros</strong> y pulsa <strong>Copiar solo registro de diagnóstico</strong> (los nombres y rutas de archivos se anonimizan mediante <code>AppLog.Redacted</code> y, al copiar, <code>SanitizeDiagnosticLine</code> enmascara además correos electrónicos, tokens OAuth, SID de Windows y rutas del perfil de usuario) para pegarlo en el formulario y agilizar el diagnóstico (no adjuntes archivos <code>.log</code> sin procesar directamente).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Abrir formulario de contacto (Google Forms) en nueva pestaña</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Guía de soporte y solución de problemas</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Abrir GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+    <h1>Formulário de contato e feedback</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>O registro de diagnóstico anonimizado foi copiado para a área de transferência.</strong> Clique no botão abaixo para abrir o Google Forms em uma nova guia e pressione <kbd>Ctrl+V</kbd> para colá-lo no campo de mensagem.</p>
+    </div>
+
+    <p class="lead">Envie pedidos de recursos, comentários sobre a experiência de uso ou relatórios de erro mesmo sem conta no GitHub. O desenvolvedor independente <strong>hinatamaxxx</strong> analisa todas as mensagens para correções e futuras atualizações (não é possível garantir respostas individuais).</p>
+    <p>Compras, faturamento, recibos e reembolsos são tratados exclusivamente pela Microsoft Store, não pelo desenvolvedor. Entre em contato com o suporte da Microsoft Store pelo <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Histórico de pedidos da conta Microsoft</a>.</p>
+
+    <div class="note">
+      <p><strong>Conexão com serviço externo (Google LLC) (conformidade com GDPR e transmissão externa):</strong></p>
+      <p>Para proteger sua privacidade, esta página não incorpora automaticamente o Google Forms; apenas visualizar esta página não envia dados aos servidores do Google. A conexão com o serviço externo <strong>Google LLC (Google Forms)</strong> ocorre somente quando você clica no botão abaixo para abrir o formulário em uma nova guia (veja a <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Política de Privacidade</a> para mais detalhes).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Aviso de segurança antes de enviar:</strong> Nunca insira seu Client Secret da Google API, tokens OAuth ou dados pessoais (nome, endereço, nomes de arquivos privados etc.).</p>
+      <p>Ao relatar um erro, abra o PlainDrive → <strong>Sobre</strong> → <strong>Suporte e registros</strong> e clique em <strong>Copiar apenas log de diagnóstico</strong> (nomes e caminhos de arquivos são anonimizados via <code>AppLog.Redacted</code> e, ao copiar, <code>SanitizeDiagnosticLine</code> mascara ainda endereços de e-mail, tokens OAuth, SIDs do Windows e caminhos do perfil de usuário) e cole o texto no formulário para agilizar a análise (não anexe arquivos <code>.log</code> brutos diretamente).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Abrir formulário de contato (Google Forms) em nova guia</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Guia de suporte e solução de problemas</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Abrir GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+    <h1>Formulaire de contact et commentaires</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Votre journal de diagnostic anonymisé a été copié dans le presse-papiers.</strong> Cliquez sur le bouton ci-dessous pour ouvrir Google Forms dans un nouvel onglet, puis appuyez sur <kbd>Ctrl+V</kbd> pour le coller dans le champ de message.</p>
+    </div>
+
+    <p class="lead">Envoyez vos demandes de fonctionnalités, vos retours d’expérience ou vos rapports de bogue, même sans compte GitHub. Le développeur indépendant <strong>hinatamaxxx</strong> lit chaque message afin de corriger les problèmes et d’améliorer les prochaines versions (les réponses individuelles ne peuvent pas être garanties).</p>
+    <p>Les achats, la facturation, les reçus et les remboursements sont gérés exclusivement par le Microsoft Store, et non par le développeur. Veuillez contacter l’assistance Microsoft Store via l’<a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historique des commandes du compte Microsoft</a>.</p>
+
+    <div class="note">
+      <p><strong>Connexion à un service externe (Google LLC) (conformité RGPD et transmissions externes) :</strong></p>
+      <p>Pour protéger votre vie privée, cette page n’intègre aucun formulaire Google automatiquement ; la simple consultation de cette page n’envoie aucune requête aux serveurs de Google. La connexion au service externe <strong>Google LLC (Google Forms)</strong> n’a lieu que lorsque vous cliquez sur le bouton ci-dessous pour ouvrir le formulaire dans un nouvel onglet (voir la <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Politique de confidentialité</a>).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Avertissement de sécurité avant envoi :</strong> N’indiquez jamais votre code secret client Google API, vos jetons OAuth ni aucune donnée personnelle (nom, adresse, noms de fichiers privés, etc.).</p>
+      <p>Pour signaler un bogue, ouvrez PlainDrive → <strong>À propos</strong> → <strong>Assistance et journaux</strong> et cliquez sur <strong>Copier uniquement le journal de diagnostic</strong> (les noms et chemins de fichiers sont anonymisés par <code>AppLog.Redacted</code> et, lors de la copie, <code>SanitizeDiagnosticLine</code> masque en plus les adresses e-mail, jetons OAuth, SID Windows et chemins de profil utilisateur), puis collez-le dans le formulaire pour accélérer l’analyse (n’envoyez pas de fichiers <code>.log</code> bruts directement).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Ouvrir le formulaire (Google Forms) dans un nouvel onglet</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Guide d’assistance et de dépannage</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Ouvrir GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+    <h1>Kontakt- &amp; Feedback-Formular</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Ihr anonymisiertes Diagnoseprotokoll wurde in die Zwischenablage kopiert.</strong> Klicken Sie unten, um Google Forms in einem neuen Tab zu öffnen, und fügen Sie es mit <kbd>Strg+V</kbd> in das Eingabefeld ein.</p>
+    </div>
+
+    <p class="lead">Senden Sie Funktionswünsche, Feedback zur Bedienung oder Fehlerberichte – auch ohne GitHub-Konto. Der Einzelentwickler <strong>hinatamaxxx</strong> liest jede Nachricht und nutzt sie für Fehlerbehebungen und künftige Updates (individuelle Antworten können nicht garantiert werden).</p>
+    <p>Käufe, Abrechnung, Belege und Rückerstattungen werden ausschließlich vom Microsoft Store abgewickelt, nicht vom Entwickler. Bitte wenden Sie sich über den <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Bestellverlauf Ihres Microsoft-Kontos</a> an den Microsoft Store Support.</p>
+
+    <div class="note">
+      <p><strong>Verbindung zu einem externen Dienst (Google LLC) (DSGVO- &amp; Übermittlungshinweis):</strong></p>
+      <p>Zum Schutz Ihrer Privatsphäre bettet diese Seite Google Forms nicht automatisch ein; beim bloßen Aufruf dieser Seite findet keine Verbindung zu Google-Servern statt. Eine Verbindung zum externen Dienst <strong>Google LLC (Google Forms)</strong> wird erst hergestellt, wenn Sie unten auf die Schaltfläche zum Öffnen in einem neuen Tab klicken (Details in der <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Datenschutzerklärung</a>).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Sicherheitshinweis vor dem Absenden:</strong> Geben Sie niemals Ihren Google-API-Clientschlüssel (Client Secret), OAuth-Tokens oder personenbezogene Daten (Name, Adresse, private Dateinamen usw.) ein.</p>
+      <p>Klicken Sie bei Fehlerberichten in PlainDrive unter <strong>Über</strong> → <strong>Support &amp; Protokolle</strong> auf <strong>Nur Diagnoseprotokoll kopieren</strong> (Dateinamen und Pfade werden per <code>AppLog.Redacted</code> anonymisiert, und beim Kopieren maskiert <code>SanitizeDiagnosticLine</code> zusätzlich E-Mail-Adressen, OAuth-Tokens, Windows-SIDs und Benutzerprofilpfade) und fügen Sie den Text in das Formular ein (hängen Sie keine unverarbeiteten <code>.log</code>-Dateien direkt an).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Kontaktformular (Google Forms) in neuem Tab öffnen</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Support &amp; Fehlerbehebung</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues öffnen</a>
+    </div>
+  </div>
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+    <h1>Formulir Kontak &amp; Masukan</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Log diagnostik yang telah dianonimkan sudah disalin ke papan klip.</strong> Klik tombol di bawah untuk membuka Google Formulir di tab baru, lalu tekan <kbd>Ctrl+V</kbd> untuk menempelkannya pada kolom pertanyaan.</p>
+    </div>
+
+    <p class="lead">Kirim permintaan fitur, masukan pengalaman penggunaan, atau laporan bug tanpa perlu akun GitHub. Pengembang independen <strong>hinatamaxxx</strong> membaca setiap pesan untuk perbaikan dan pembaruan berikutnya (balasan individual tidak dapat dijamin).</p>
+    <p>Pembelian, penagihan, tanda terima, dan pengembalian dana ditangani sepenuhnya oleh Microsoft Store, bukan oleh pengembang. Hubungi Dukungan Microsoft Store melalui <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Riwayat Pesanan Akun Microsoft</a>.</p>
+
+    <div class="note">
+      <p><strong>Tentang koneksi ke layanan eksternal (Google LLC) (kepatuhan GDPR &amp; transmisi eksternal):</strong></p>
+      <p>Untuk melindungi privasi Anda, halaman ini tidak menyematkan Google Formulir secara otomatis; sekadar membuka halaman ini tidak mengirim permintaan apa pun ke server Google. Koneksi ke layanan eksternal <strong>Google LLC (Google Formulir)</strong> hanya terjadi saat Anda mengeklik tombol di bawah untuk membuka formulir di tab baru (lihat <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a> untuk detailnya).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Peringatan keamanan sebelum mengirim:</strong> Jangan pernah memasukkan Client Secret Google API, token OAuth, atau informasi pribadi (nama, alamat, nama file pribadi, dll.).</p>
+      <p>Saat melaporkan bug, buka PlainDrive → <strong>Tentang</strong> → <strong>Dukungan &amp; Log</strong> lalu klik <strong>Salin Log Diagnostik Saja</strong> (nama file dan jalur telah dianonimkan oleh <code>AppLog.Redacted</code>, dan saat disalin <code>SanitizeDiagnosticLine</code> juga menyamarkan alamat email, token OAuth, Windows SID, dan jalur profil pengguna) lalu tempelkan ke formulir agar investigasi jauh lebih cepat (hindari melampirkan file <code>.log</code> mentah secara langsung).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Buka Formulir Kontak (Google Formulir) di Tab Baru</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Panduan Dukungan &amp; Pemecahan Masalah</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Buka GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+    <h1>แบบฟอร์มติดต่อและข้อเสนอแนะ</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>คัดลอกบันทึกการวินิจฉัยที่ปกปิดข้อมูลส่วนบุคคลไปยังคลิปบอร์ดแล้ว</strong> กดปุ่มด้านล่างเพื่อเปิด Google ฟอร์มในแท็บใหม่ แล้วกด <kbd>Ctrl+V</kbd> เพื่อวางลงในช่องคำถาม</p>
+    </div>
+
+    <p class="lead">ส่งคำขอฟีเจอร์ ความคิดเห็นด้านการใช้งาน หรือรายงานข้อบกพร่องได้โดยไม่ต้องมีบัญชี GitHub นักพัฒนาอิสระ <strong>hinatamaxxx</strong> อ่านทุกข้อความเพื่อนำไปแก้ไขและพัฒนาอัปเดตต่อไป (เนื่องจากพัฒนาเพียงคนเดียว จึงไม่สามารถรับประกันการตอบกลับรายบุคคลได้)</p>
+    <p>เรื่องการซื้อ การชำระเงิน ใบเสร็จ และการคืนเงินดำเนินการโดย Microsoft Store เท่านั้น ไม่ใช่นักพัฒนา โปรดติดต่อฝ่ายสนับสนุนของ Microsoft Store ผ่าน <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">ประวัติการสั่งซื้อบัญชี Microsoft</a></p>
+
+    <div class="note">
+      <p><strong>เกี่ยวกับการเชื่อมต่อไปยังบริการภายนอก (Google LLC) (สอดคล้องกับ GDPR และหลักเกณฑ์การส่งข้อมูลภายนอก):</strong></p>
+      <p>เพื่อคุ้มครองความเป็นส่วนตัว หน้านี้ไม่ฝัง Google ฟอร์มโดยอัตโนมัติ การเปิดดูหน้านี้เพียงอย่างเดียวจะไม่ส่งข้อมูลไปยังเซิร์ฟเวอร์ของ Google ระบบจะเชื่อมต่อไปยังบริการภายนอก <strong>Google LLC (Google ฟอร์ม)</strong> เฉพาะเมื่อคุณคลิกปุ่มด้านล่างเพื่อเปิดแบบฟอร์มในแท็บใหม่เท่านั้น (ดูรายละเอียดเพิ่มเติมใน <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">นโยบายความเป็นส่วนตัว</a>)</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>คำเตือนด้านความปลอดภัยก่อนส่ง:</strong> ห้ามกรอก Client Secret ของ Google API โทเค็น OAuth หรือข้อมูลส่วนบุคคล (เช่น ชื่อ ที่อยู่ ชื่อไฟล์ส่วนตัว) เด็ดขาด</p>
+      <p>เมื่อรายงานข้อบกพร่อง ให้เปิด PlainDrive → <strong>เกี่ยวกับ</strong> → <strong>การสนับสนุนและบันทึก</strong> แล้วกด <strong>คัดลอกเฉพาะบันทึกการวินิจฉัย</strong> (ชื่อไฟล์และพาธถูกปกปิดด้วย <code>AppLog.Redacted</code> และขณะคัดลอก <code>SanitizeDiagnosticLine</code> จะปิดบังอีเมล โทเค็น OAuth Windows SID และพาธโปรไฟล์ผู้ใช้เพิ่มเติม) แล้ววางลงในแบบฟอร์มเพื่อให้ตรวจสอบสาเหตุได้รวดเร็วขึ้น (หลีกเลี่ยงการแนบไฟล์ <code>.log</code> ดิบโดยตรง)</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">เปิดแบบฟอร์มติดต่อ (Google ฟอร์ม) ในแท็บใหม่</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">คู่มือการสนับสนุนและการแก้ปัญหา</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">เปิด GitHub Issues</a>
+    </div>
+  </div>
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+    <h1>Biểu mẫu liên hệ &amp; góp ý</h1>
+    <div class="warn" data-diag hidden>
+      <p><strong>Nhật ký chẩn đoán đã ẩn danh đã được sao chép vào bảng nhớ tạm.</strong> Nhấn nút bên dưới để mở Google Biểu mẫu trong tab mới rồi nhấn <kbd>Ctrl+V</kbd> để dán vào ô nội dung.</p>
+    </div>
+
+    <p class="lead">Gửi yêu cầu tính năng, góp ý trải nghiệm sử dụng hoặc báo lỗi mà không cần tài khoản GitHub. Nhà phát triển độc lập <strong>hinatamaxxx</strong> đọc tất cả tin nhắn để sửa lỗi và cải tiến các bản cập nhật sau (không thể cam kết trả lời riêng từng tin nhắn).</p>
+    <p>Việc mua hàng, thanh toán, hóa đơn và hoàn tiền hoàn toàn do Microsoft Store xử lý, không phải nhà phát triển. Vui lòng liên hệ Hỗ trợ Microsoft Store qua <a href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Lịch sử đơn hàng Tài khoản Microsoft</a>.</p>
+
+    <div class="note">
+      <p><strong>Về kết nối tới dịch vụ bên ngoài (Google LLC) (tuân thủ GDPR &amp; quy định truyền dữ liệu ngoài):</strong></p>
+      <p>Để bảo vệ quyền riêng tư, trang này không tự động nhúng Google Biểu mẫu; việc chỉ mở xem trang này không gửi bất kỳ yêu cầu nào tới máy chủ Google. Kết nối tới dịch vụ bên ngoài <strong>Google LLC (Google Biểu mẫu)</strong> chỉ được thực hiện khi bạn bấm nút bên dưới để mở biểu mẫu trong tab mới (xem <a href="./privacy.html" data-nav-page="privacy.html" target="_blank" rel="noopener noreferrer">Chính sách quyền riêng tư</a> để biết chi tiết).</p>
+    </div>
+
+    <div class="warn">
+      <p><strong>Lưu ý bảo mật trước khi gửi:</strong> Tuyệt đối không nhập Client Secret của Google API, token OAuth hoặc thông tin cá nhân (họ tên, địa chỉ, tên tệp riêng tư, v.v.).</p>
+      <p>Khi báo lỗi, hãy mở PlainDrive → <strong>Giới thiệu</strong> → <strong>Hỗ trợ và nhật ký</strong> rồi nhấn <strong>Chỉ sao chép nhật ký chẩn đoán</strong> (tên tệp và đường dẫn đã được ẩn danh bằng <code>AppLog.Redacted</code>, và khi sao chép <code>SanitizeDiagnosticLine</code> tiếp tục che địa chỉ email, token OAuth, Windows SID và đường dẫn hồ sơ người dùng) rồi dán vào biểu mẫu để tìm nguyên nhân nhanh hơn (tránh đính kèm trực tiếp tệp <code>.log</code> thô).</p>
+    </div>
+
+    <div class="actions">
+      <a class="btn btn-primary" href="https://forms.gle/TPs9FR4PQVHrJYfE9" target="_blank" rel="noopener noreferrer">Mở biểu mẫu liên hệ (Google Biểu mẫu) trong tab mới</a>
+      <a class="btn" href="./support.html" data-nav-page="support.html">Hướng dẫn hỗ trợ &amp; khắc phục sự cố</a>
+      <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Mở GitHub Issues</a>
+    </div>
   </div>
 </main>
 
 <footer class="site-footer">
-  <nav class="footer-nav" aria-label="フッター">
-    <a href="./index.html">ホーム</a>
-    <a href="./guides/index.html">活用ガイド</a>
-    <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-    <a href="./support.html">サポート</a>
-    <a href="./contact.html" aria-current="page">お問い合わせ</a>
-    <a href="./privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+  <nav class="footer-nav" data-i18n-aria="footerAria" aria-label="フッター">
+    <a href="./index.html" data-nav-page="index.html" data-i18n="footHome">ホーム</a>
+    <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="footArticles">活用ガイド</a>
+    <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./support.html" data-nav-page="support.html" data-i18n="footSupport">サポート</a>
+    <a href="./contact.html" data-nav-page="contact.html" data-i18n="footContact" aria-current="page">お問い合わせ</a>
+    <a href="./privacy.html" data-nav-page="privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
     <a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
-    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="footGithub">GitHub</a>
   </nav>
-  <p class="footer-legal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
+  <p class="footer-legal" data-i18n="footLegal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
 </footer>
 
 <script>
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
-  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var LANG_KEY = 'plaindrive-lang';
+  var TITLES = {
+    ja: "お問い合わせ・要望フォーム — PlainDrive",
+    en: "Contact & Feedback Form — PlainDrive",
+    'zh-Hans': "联系与反馈表单 — PlainDrive",
+    'zh-Hant': "聯繫與意見回饋表單 — PlainDrive",
+    ko: "문의 및 의견 양식 — PlainDrive",
+    es: "Formulario de contacto y comentarios — PlainDrive",
+    'pt-BR': "Formulário de contato e feedback — PlainDrive",
+    fr: "Formulaire de contact et commentaires — PlainDrive",
+    de: "Kontakt- & Feedback-Formular — PlainDrive",
+    id: "Formulir Kontak & Masukan — PlainDrive",
+    th: "แบบฟอร์มติดต่อและข้อเสนอแนะ — PlainDrive",
+    vi: "Biểu mẫu liên hệ & góp ý — PlainDrive"
+  };
+  var UI = {
+    ja: { skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navPricing: '価格', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語', footerAria: 'フッター', footHome: 'ホーム', footArticles: '活用ガイド', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', footGithub: 'GitHub', footLegal: '© ひなたMAX@hinatamaxxx. All rights reserved.' },
+    en: { skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navPricing: 'Pricing', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language', footerAria: 'Footer', footHome: 'Home', footArticles: 'Guides', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hans': { skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navPricing: '价格', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言', footerAria: '页脚', footHome: '首页', footArticles: '使用指南', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hant': { skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navPricing: '價格', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言', footerAria: '頁尾', footHome: '首頁', footArticles: '活用指南', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    ko: { skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navPricing: '가격', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어', footerAria: '푸터', footHome: '홈', footArticles: '활용 가이드', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    es: { skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'Preguntas frecuentes', navPricing: 'Precio', navArticles: 'Guías', navGuide: 'Guía API', navSupport: 'Soporte', themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Pie de página', footHome: 'Inicio', footArticles: 'Guías', footGuide: 'Guía de configuración de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'pt-BR': { skip: 'Ir para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'Perguntas frequentes', navPricing: 'Preço', navArticles: 'Guias', navGuide: 'Guia API', navSupport: 'Suporte', themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Rodapé', footHome: 'Início', footArticles: 'Guias', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    fr: { skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navPricing: 'Tarif', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance', themeGroup: 'Thème de couleur', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (système)', langLabel: 'Langue', footerAria: 'Pied de page', footHome: 'Accueil', footArticles: 'Guides', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    de: { skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navPricing: 'Preis', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache', footerAria: 'Fußzeile', footHome: 'Start', footArticles: 'Ratgeber', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    id: { skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navPricing: 'Harga', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (sistem)', langLabel: 'Bahasa', footerAria: 'Footer', footHome: 'Beranda', footArticles: 'Panduan', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    th: { skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navFaq: 'คำถามที่พบบ่อย', navPricing: 'ราคา', navArticles: 'คู่มือใช้งาน', navGuide: 'ตั้งค่า API', navSupport: 'การสนับสนุน', themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา', footerAria: 'ส่วนท้าย', footHome: 'หน้าแรก', footArticles: 'คู่มือใช้งาน', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'การสนับสนุน', footContact: 'ติดต่อสอบถาม', footPrivacy: 'นโยบายความเป็นส่วนตัว', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    vi: { skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang', navHow: 'Cách hoạt động', navFaq: 'Hỏi đáp', navPricing: 'Giá', navArticles: 'Hướng dẫn', navGuide: 'Cài đặt API', navSupport: 'Hỗ trợ', themeGroup: 'Giao diện màu', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (hệ thống)', langLabel: 'Ngôn ngữ', footerAria: 'Chân trang', footHome: 'Trang chủ', footArticles: 'Hướng dẫn', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
@@ -477,23 +903,77 @@
     var mt = document.getElementById('meta-theme-color');
     if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
   }
-  each('[data-set-theme]', function (btn) {
-    btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
-  });
-  if (mq && mq.addEventListener) {
-    mq.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var target = a.getAttribute('data-nav-page');
+      if (target) {
+        a.setAttribute('href', ['.', target].join('/') + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
   }
-  window.addEventListener('storage', function (ev) {
-    if (ev.key === THEME_KEY) { applyTheme(storedMode(), false); }
-  });
-  applyTheme(storedMode(), false);
 
   // Show diagnostic hint banner strictly via allowlist query param check.
   var params = new URLSearchParams(location.search);
   if (params.get('diag') === '1') {
-    var banner = document.getElementById('diag-banner');
-    if (banner) { banner.hidden = false; }
+    each('[data-diag]', function (banner) { banner.hidden = false; });
   }
+
+  each('[data-set-theme]', function (btn) {
+    btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
+  });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
+  applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
+
+  if (mq && mq.addEventListener) {
+    mq.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
+  }
+  window.addEventListener('storage', function (ev) {
+    if (ev.key === THEME_KEY) {
+      applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
+    }
+  });
 })();
 </script>
 </body>

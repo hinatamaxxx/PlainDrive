@@ -7,7 +7,7 @@
 - Product Name: PlainDrive
 - Developer / Publisher: hinatamaxxx (ひなたMAX@hinatamaxxx)
 - Platform: Windows 11 (64-bit x64, Build 22000+)
-- Distribution: Microsoft Store — currently undergoing initial Store certification (MSIX packages signed by Microsoft only; no standalone installers outside the Store). Free download with offline built-in read-only Demo Drive + one-time durable add-on `FullLicense` (Store ID `9NVXQS885BFS`). Before OAuth key verification, the app shows "接続設定ウィザードを開く…" (Open Connection Setup Wizard…); once the OAuth token-endpoint key check succeeds, "製品版を購入…" (Purchase Full Edition…) appears.
+- Distribution: Microsoft Store — currently undergoing initial Store certification (MSIX packages signed by Microsoft only; no standalone installers outside the Store). Free download with offline built-in read-only Demo Drive + one-time durable add-on `FullLicense` (`¥2,980 JPY` / `$19.99 USD`; parent app Store ID `9NVXQS885BFS`). Before OAuth key verification, the app shows "接続設定ウィザードを開く…" (Open Connection Setup Wizard…); once the OAuth token-endpoint key check succeeds, "製品版を購入…" (Purchase Full Edition…) appears.
 - Non-Affiliation: Independent Windows application by hinatamaxxx; unaffiliated with Google LLC, Microsoft Corporation, Dokan Project, or rclone.
 
 ## Key Architecture & Features
@@ -28,15 +28,15 @@
 
 ## Official Links
 
-- Official Website: https://hinatamaxxx.github.io/PlainDrive/
-- Usage Guides Index (Japanese): https://hinatamaxxx.github.io/PlainDrive/guides/index.html
+- Official Website (12 languages: `ja`, `en`, `zh-Hans`, `zh-Hant`, `ko`, `es`, `pt-BR`, `fr`, `de`, `id`, `th`, `vi`): https://hinatamaxxx.github.io/PlainDrive/
+- Usage Guides Index (12 languages): https://hinatamaxxx.github.io/PlainDrive/guides/index.html
 - Google Drive API Setup Guide: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
 - Support & Troubleshooting: https://hinatamaxxx.github.io/PlainDrive/support.html
 - Contact Form: https://hinatamaxxx.github.io/PlainDrive/contact.html
 - Privacy Policy: https://hinatamaxxx.github.io/PlainDrive/privacy.html
 - GitHub Repository: https://github.com/hinatamaxxx/PlainDrive
 
-## Usage Guides (Japanese)
+## Usage Guides (12 Languages via `?lang=<code>`)
 
 - Guides Hub: https://hinatamaxxx.github.io/PlainDrive/guides/index.html
 - Mount Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:): https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html

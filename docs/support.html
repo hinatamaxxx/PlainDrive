@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>サポート＆トラブル解決ガイド — PlainDrive</title>
 <meta name="description" content="PlainDrive サポート＆トラブル解決ガイド。OAuth 認証エラー、Dokan Library v2 の検出、16 MiB 超の直接上書き制約、750 GB 上限、ファイル使用中保護、診断ログの確認方法、各種お問い合わせ窓口をまとめています。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/support.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/support.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/support.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
@@ -30,6 +43,53 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  function detectBrowserLang() {
+    var list = navigator.languages;
+    if (list && list.length) {
+      for (var i = 0; i < list.length; i++) {
+        var matched = normLang(list[i]);
+        if (matched) { return matched; }
+      }
+    }
+    return normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    lang = detectBrowserLang();
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <style>
@@ -160,6 +220,22 @@
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
   }
+
+  [data-pane] { display: none; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: block; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
 
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -375,7 +451,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
@@ -403,33 +479,46 @@
 
 <header class="site-header">
   <div class="header-inner">
-    <a class="brand" href="./index.html">
+    <a class="brand" href="./index.html" data-nav-page="index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="./index.html#how-it-works">仕組み</a>
-      <a href="./index.html#pricing">価格</a>
-      <a href="./index.html#faq">よくある質問</a>
-      <a href="./guides/index.html">活用ガイド</a>
-      <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="./support.html" aria-current="page">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="./index.html#how-it-works" data-nav-page="index.html" data-i18n="navHow">仕組み</a>
+      <a href="./index.html#pricing" data-nav-page="index.html" data-i18n="navPricing">価格</a>
+      <a href="./index.html#faq" data-nav-page="index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport" aria-current="page">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
   <h1>サポート＆トラブル解決ガイド</h1>
   <p class="lead">個人開発者（<strong>ひなたMAX@hinatamaxxx</strong>）による PlainDrive のサポート窓口です。定番のトラブル解決チェック表、診断ログを使った AI 相談手順、不具合報告先をまとめています。</p>
 
@@ -447,7 +536,7 @@
         <tbody>
           <tr>
             <th scope="row"><code>redirect_uri_mismatch</code></th>
-            <td>Google Cloud の OAuth クライアント種類が「ウェブ アプリケーション」等になっています。種類を<strong>「デスクトップ アプリ」</strong>として新規作成し、ダウンロードした OAuth 接続キー（JSON）を再登録してください（<a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>）。</td>
+            <td>Google Cloud の OAuth クライアント種類が「ウェブ アプリケーション」等になっています。種類を<strong>「デスクトップ アプリ」</strong>として新規作成し、ダウンロードした OAuth 接続キー（JSON）を再登録してください（<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>）。</td>
           </tr>
           <tr>
             <th scope="row"><code>access_denied</code> ／ 約 7 日でログイン失効</th>
@@ -477,6 +566,10 @@
             <th scope="row">Google ドキュメントやスプレッドシートが見えない</th>
             <td>既定ではバイナリファイルのみをスッキリ表示しています。設定の<strong>「全般」→「Google ドキュメント等のショートカットを表示」</strong>をオンにすると、読み取り専用の <code>.url</code> ショートカットとして表示されます。</td>
           </tr>
+          <tr>
+            <th scope="row">Microsoft アカウントの注文履歴からアドオン（<code>FullLicense</code>）を押すと「ページが存在しない」と表示される</th>
+            <td><strong>Microsoft Store の正常な仕様です（ライセンス異常ではありません）。</strong>アプリ内課金専用の買い切りライセンス（Durable アドオン）は、アプリ内での購入前 OAuth 接続キー確認を経ずに Web 上から誤購入されることを防ぐため、単体のストア詳細 Web ページを持たない設計になっています。注文履歴画面の商品リンクを開くとページなしと表示されますが、購入したライセンス自体は正常に有効です（再インストール時や複数台の Windows 11 PC でもアプリ内の<strong>「購入を復元」</strong>からそのまま有効化できます）。なお、同じ開発者の姉妹アプリ向けに作成済みの Google Cloud デスクトップ OAuth 接続キー（JSON）をお持ちの場合は、Google Cloud の新規作成は不要で同じ JSON をそのまま登録して利用できます。</td>
+          </tr>
         </tbody>
       </table>
     </div>
@@ -493,7 +586,7 @@
     <p>手動でログファイルを確認する場合の保存先：<code>%LOCALAPPDATA%\PlainDrive\logs</code>（Microsoft Store パッケージ版では <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>）。</p>
     <div class="actions">
       <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt を開く</a>
-      <a class="btn" href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
       <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
     </div>
     <div class="note">ボタンを押すまでクリップボードは変更されません。診断ログや利用統計が外部サーバーへ自動送信されることはありません。</div>
@@ -505,7 +598,7 @@
       <div class="channel-item">
         <h3>お問い合わせ・要望フォーム（Google フォーム／GitHub アカウント不要）</h3>
         <p>機能要望やご意見、GitHub アカウントをお持ちでない方の不具合報告を別タブの Google フォームから送信できます。個人開発のため個別返信はお約束できませんが、すべて確認して今後のアップデートに活かします。</p>
-        <a class="btn btn-primary" href="./contact.html">お問い合わせページへ</a>
+        <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">お問い合わせページへ</a>
       </div>
       <div class="channel-item">
         <h3>不具合・バグ報告（GitHub Issues・公開）</h3>
@@ -525,29 +618,1162 @@
     </div>
     <div class="warn"><strong>公開ページへの投稿注意：</strong>GitHub Issues は公開されます。個人情報、メールアドレス、Google API のクライアント シークレットや OAuth トークンは絶対に投稿しないでください。</div>
   </section>
+  </div>
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+    <h1>Support &amp; Troubleshooting Guide</h1>
+    <p class="lead">Official support hub for PlainDrive by solo developer <strong>hinatamaxxx</strong>. Includes common issue fixes, AI-assisted troubleshooting with anonymized diagnostic logs, and contact channels.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-en">
+      <h2 id="chk-title-en">1. Common Symptoms &amp; Fixes</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-en">
+        <table>
+          <caption class="visually-hidden">Common PlainDrive symptoms and fixes</caption>
+          <thead>
+            <tr>
+              <th scope="col">Symptom / Error</th>
+              <th scope="col">Cause &amp; Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Your Google Cloud OAuth client type is set to "Web application" or another non-desktop type. Create a new client with type <strong>"Desktop app"</strong> and re-register the downloaded OAuth JSON key (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API Setup Guide</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Sign-in expires after ~7 days</th>
+              <td>Under Google Auth Platform → "Audience", publishing status is still <strong>"Testing"</strong>. Click <strong>"Publish app"</strong> to switch to <strong>"In production"</strong> (no verification, billing, or new JSON required).</td>
+            </tr>
+            <tr>
+              <th scope="row">Sign-in does not complete / Drive not shown after sign-in</th>
+              <td>Sign-in cannot complete unless you check "See, edit, create, and delete all of your Google Drive files" on the Google consent screen—re-sign in with that box checked. If your drive is missing from the list after signing in, check or add it via <strong>"+ Add Drive"</strong> on the Drives screen. PlainDrive always mounts the entire My Drive for each signed-in Google account. To sign out or remove an account, use the <code>⋯</code> menu at the top right of each account card under Settings → <strong>Accounts</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Virtual USB Drive Mode cannot be selected</th>
+              <td>Open-source <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) is not installed yet. After installing it, no PC reboot is needed—simply return to (activate) the <strong>Drive Settings</strong> or <strong>Add Drive</strong> screen to re-detect it automatically (connected drives already configured for Virtual USB Mode are also automatically re-detected and remounted in the background).</td>
+            </tr>
+            <tr>
+              <th scope="row">Cannot partially overwrite existing files over 16 MiB in Virtual USB Mode</th>
+              <td>This is by design for streaming without local temp files. Creating new files from offset 0 or overwriting an entire file works for any size, whereas <strong>partial/random overwrites or appends on existing files larger than 16 MiB (approx. 16.8 MB)</strong> return <code>NotImplemented</code>. For direct exports from video editors or partial edits over 16 MiB, save locally on your PC first and then copy to the drive or drag-and-drop into PlainDrive Explorer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Cannot remove drive from list, switch mount mode, or exit app</th>
+              <td>Removing a drive from the list, signing out of Google, and switching mount mode are safely blocked while transfers are running, unsent files remain in the sync folder, or another app has files open inside the drive. Exiting the app from the notification area is blocked while another app has files open; if transfers are running, a confirmation dialog ("Active transfers will also be canceled") appears and cancels transfers only when you confirm (Standard Mode and <code>%TEMP%\PlainDrive-open</code> detect open apps via <code>FileShare.None</code> and Windows Restart Manager; Virtual USB Mode detects via Dokan open-handle and write-session tracking). Close the app using the file or wait for transfers to finish, then try again.</td>
+            </tr>
+            <tr>
+              <th scope="row">Large uploads stop around 750 GB per day</th>
+              <td>You have hit Google Drive API's <strong>750 GB per day</strong> upload/copy limit per account. It resets automatically after about 24 hours, after which you can resume.</td>
+            </tr>
+            <tr>
+              <th scope="row">Google Docs or Sheets do not appear</th>
+              <td>By default PlainDrive shows only binary files for a clean view. Enable Settings → <strong>General</strong> → <strong>Show shortcuts for Google Docs, etc.</strong> to display them as read-only <code>.url</code> shortcuts.</td>
+            </tr>
+            <tr>
+              <th scope="row">Clicking the add-on (<code>FullLicense</code>) in Microsoft Account Order History shows “Page not found”</th>
+              <td><strong>This is expected Microsoft Store behavior (your license is completely valid).</strong> Durable in-app license add-ons intentionally have no standalone Microsoft Store web page so customers cannot accidentally purchase before verifying their OAuth client key (JSON) inside the app. Although the order-history link leads to a missing page, your purchased license remains active and can be restored anytime on any Windows 11 PC via <strong>Restore Purchase</strong> inside the app. In addition, if you already created a Google Cloud Desktop OAuth client JSON for our sibling app, you can register and reuse that same JSON file directly without creating a new Google Cloud project.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-en">
+      <h2 id="ai-title-en">2. Ask AI with Diagnostic Logs &amp; Log Location</h2>
+      <p>Because the official specification (<code>llms.txt</code>) and Google API setup steps (<code>google-api-setup-guide.md</code>) are public, pasting the anonymized diagnostic text copied from inside the app into ChatGPT, Claude, or Gemini quickly identifies configuration issues or error causes (on-disk <code>.log</code> files replace Drive item names and paths with <code>[item xxxxxxxx]</code> via <code>AppLog.Redacted</code>, and clicking the in-app copy buttons additionally masks email addresses, OAuth tokens, Windows SIDs, and local user paths via <code>SanitizeDiagnosticLine</code>; always use the in-app copy buttons rather than sharing raw <code>.log</code> files).</p>
+      <ol class="steps">
+        <li>In PlainDrive, open <strong>About</strong> → <strong>Support &amp; Logs</strong> to display the <strong>Troubleshooting &amp; Contact</strong> screen.</li>
+        <li>Verify that the preview contains no personal information (email address, file names, tokens, or Windows username), then click <strong>Copy AI Support Text</strong> or <strong>Copy Diagnostic Log Only</strong>.</li>
+        <li>Paste into your AI assistant with <kbd>Ctrl+V</kbd> and send your question.</li>
+      </ol>
+      <p>Manual log file location: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (Microsoft Store packaged edition: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Open llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API Setup Guide</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Your clipboard is not modified until you press a button. Diagnostic logs and usage statistics are never sent automatically to external servers.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-en">
+      <h2 id="ch-title-en">3. Bug Reports &amp; Contact Channels</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Contact &amp; Feedback Form (Google Forms / No GitHub Account Needed)</h3>
+          <p>Send feature requests, feedback, or bug reports without a GitHub account via Google Forms in a new tab. Solo developer hinatamaxxx reads every submission to guide future updates (individual replies cannot be guaranteed).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Go to Contact Page</a>
+        </div>
+        <div class="channel-item">
+          <h3>Bug Reports (GitHub Issues — Public)</h3>
+          <p>Please include reproduction steps and the output of <strong>Copy Diagnostic Log Only</strong> from the app's Support &amp; Logs screen.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Open GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Private Security Vulnerability Reports (GitHub Security Advisories)</h3>
+          <p>Report security vulnerabilities involving authentication, permissions, or path boundaries privately via Security Advisories rather than public Issues.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Open Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Purchases, Billing, Receipts &amp; Refunds (Microsoft Store Support)</h3>
+          <p>Purchases, license restoration, receipts, and refunds are handled exclusively by Microsoft Store (the developer has no access to order or billing details).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft Account Order History</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Public posting warning:</strong> GitHub Issues are public. Never post personal information, email addresses, Google API client secrets, or OAuth tokens.</div>
+    </section>
+  </div>
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+    <h1>支持与故障排查指南</h1>
+    <p class="lead">独立开发者 <strong>hinatamaxxx</strong> 提供的 PlainDrive 支持中心。汇总了常见故障排查表、附带匿名诊断日志的 AI 咨询步骤以及各类反馈渠道。</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-zh-Hans">
+      <h2 id="chk-title-zh-Hans">1. 常见症状与解决方法</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-zh-Hans">
+        <table>
+          <caption class="visually-hidden">PlainDrive 常见症状与解决方法</caption>
+          <thead>
+            <tr>
+              <th scope="col">症状・错误</th>
+              <th scope="col">原因与解决方法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Google Cloud 中 OAuth 客户端类型选成了“Web 应用”等非桌面类型。请新建类型为<strong>“桌面应用”</strong>的客户端并重新导入下载的 OAuth 密钥 JSON（<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 配置指南</a>）。</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / 约 7 天后登录失效</th>
+              <td>Google Auth Platform 的“目标对象（Audience）”仍停留在<strong>“测试中”</strong>。请点击<strong>“发布应用”</strong>切换为<strong>“正式版”</strong>（无需审核、无需绑定付款、无需重做 JSON）。</td>
+            </tr>
+            <tr>
+              <th scope="row">登录无法完成 / 登录后看不到驱动器</th>
+              <td>在 Google 同意屏幕上必须勾选“查看、修改、创建和删除您的所有 Google 云端硬盘文件”，否则无法完成登录，请勾选后重新登录。若登录后列表未显示驱动器，可在“驱动器”页面点击<strong>“＋ 添加驱动器”</strong>确认或添加。PlainDrive 会为每个已登录的 Google 账号常驻挂载整个“我的云端硬盘”。退出登录或删除账号请使用设置中<strong>“账号”标签页各账号卡片右上角的 <code>⋯</code> 菜单</strong>。</td>
+            </tr>
+            <tr>
+              <th scope="row">无法选择虚拟 USB 驱动器模式</th>
+              <td>尚未安装开源的 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a>（<code>DokanSetup.exe</code>）。安装后无需重启电脑，返回（激活）<strong>“驱动器设置”</strong>或<strong>“添加驱动器”</strong>界面即可自动重新检测（已配置虚拟 USB 模式的连接中驱动器也会在后台自动重新检测并重新挂载）。</td>
+            </tr>
+            <tr>
+              <th scope="row">虚拟 USB 模式下无法对超过 16 MiB 的现有文件执行部分覆盖写入</th>
+              <td>这是不生成本地临时文件的流式架构规格。任意大小的新建或从头完整覆盖写入均正常支持，但<strong>对大于 16 MiB（约 16.8 MB）的现有文件执行局部/随机覆盖或追加写入</strong>会返回 <code>NotImplemented</code>。视频剪辑软件直接导出或超过 16 MiB 的局部写入，请先保存到本地文件夹再复制到驱动器，或拖放到 PlainDrive 专用资源管理器中。</td>
+            </tr>
+            <tr>
+              <th scope="row">无法从列表移除驱动器、切换挂载方式或退出应用</th>
+              <td>在传输进行中、同步文件夹仍有未上传文件或其他应用正占用驱动器内文件时，为保障安全会阻止“从列表移除”、Google 退出登录与挂载方式切换。从系统托盘退出应用时，若有其他应用正在打开文件则会阻止退出；若正在传输则会弹出确认对话框（“正在进行的传输也将被中止”），仅在确认后中止传输（标准模式及 <code>%TEMP%\PlainDrive-open</code> 通过 <code>FileShare.None</code> 和 Windows Restart Manager 检测占用程序，虚拟 USB 模式通过 Dokan 句柄与写入会话跟踪检测）。请先关闭占用程序或等待传输完成后重试。</td>
+            </tr>
+            <tr>
+              <th scope="row">大容量上传在每天约 750 GB 处停止</th>
+              <td>已达到 Google Drive API 单账号<strong>每天 750 GB</strong> 的上传/复制上限。约 24 小时后会自动恢复，届时可继续上传。</td>
+            </tr>
+            <tr>
+              <th scope="row">看不到 Google 文档或表格</th>
+              <td>默认仅显示常规二进制文件以保持清爽。在设置<strong>“常规”→“显示 Google 文档等快捷方式”</strong>开启后，将以只读 <code>.url</code> 快捷方式显示。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-zh-Hans">
+      <h2 id="ai-title-zh-Hans">2. 附带诊断日志向 AI 咨询 ＆ 日志保存位置</h2>
+      <p>我们公开了官方规格文档（<code>llms.txt</code>）和 Google API 配置步骤（<code>google-api-setup-guide.md</code>），将应用内复制按钮生成的匿名化诊断文本粘贴到 ChatGPT、Claude 或 Gemini，即可快速定位配置问题或错误原因（磁盘上的 <code>.log</code> 文件通过 <code>AppLog.Redacted</code> 将云端硬盘项目名和路径替换为 <code>[item xxxxxxxx]</code>，点击应用内复制按钮时还会由 <code>SanitizeDiagnosticLine</code> 额外遮罩邮箱、OAuth 令牌、Windows SID 与本地用户路径；分享时请务必使用应用内复制按钮，勿直接发送原始 <code>.log</code> 文件）。</p>
+      <ol class="steps">
+        <li>在 PlainDrive 中点击<strong>“关于此应用”</strong> → <strong>“支持与日志”</strong>打开<strong>“故障排查与联系”</strong>界面。</li>
+        <li>确认预览中不含个人信息（邮箱、文件名、令牌、Windows 用户名），点击<strong>“复制 AI 咨询文本”</strong>或<strong>“仅复制诊断日志”</strong>。</li>
+        <li>按 <kbd>Ctrl+V</kbd> 粘贴到您常用的 AI 对话中提问。</li>
+      </ol>
+      <p>手动查看日志的位置：<code>%LOCALAPPDATA%\PlainDrive\logs</code>（Microsoft Store 打包版位于 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>）。</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">打开 llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 配置指南</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">在您点击按钮前不会改动剪贴板。诊断日志与使用统计绝不会自动发送到外部服务器。</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-zh-Hans">
+      <h2 id="ch-title-zh-Hans">3. 故障反馈与联系渠道</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>联系与反馈表单（Google 表单 / 无需 GitHub 账号）</h3>
+          <p>可通过新标签页的 Google 表单提交功能建议、使用反馈或故障报告（无需 GitHub 账号）。独立开发者 hinatamaxxx 会全部查看并用于后续更新（无法保证逐一回复）。</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">前往联系页面</a>
+        </div>
+        <div class="channel-item">
+          <h3>故障与 Bug 报告（GitHub Issues・公开）</h3>
+          <p>请附上复现步骤以及应用“支持与日志”中的<strong>“仅复制诊断日志”</strong>内容。</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">打开 GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>安全漏洞私密报告（GitHub Security Advisories）</h3>
+          <p>涉及认证、权限或路径边界的安全漏洞，请勿发布在公开 Issue，请通过私密 Security Advisories 报告。</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">打开 Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>购买、付款、收据与退款（Microsoft Store 支持）</h3>
+          <p>购买、许可证恢复、收据及退款流程均由 Microsoft Store 负责处理（开发者无法访问订单与支付信息）。</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 账户订单历史记录</a>
+        </div>
+      </div>
+      <div class="warn"><strong>公开页面发帖提醒：</strong>GitHub Issues 为公开内容，切勿张贴个人信息、邮箱地址、Google API 客户端密钥或 OAuth 令牌。</div>
+    </section>
+  </div>
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+    <h1>支援與疑難排解指南</h1>
+    <p class="lead">由獨立開發者 <strong>hinatamaxxx</strong> 提供的 PlainDrive 支援窗口。彙整常見症狀對照表、搭配匿名診斷日誌向 AI 諮詢的步驟以及各類聯絡管道。</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-zh-Hant">
+      <h2 id="chk-title-zh-Hant">1. 常見症狀與解決方法</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-zh-Hant">
+        <table>
+          <caption class="visually-hidden">PlainDrive 常見症狀與解決方法</caption>
+          <thead>
+            <tr>
+              <th scope="col">症狀・錯誤</th>
+              <th scope="col">原因與解決方法</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Google Cloud 的 OAuth 用戶端類型誤選為「網頁應用程式」等非電腦版類型。請新建類型為<strong>「電腦版應用程式」</strong>的用戶端，並重新匯入下載的 OAuth 金鑰 JSON（<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定指南</a>）。</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / 約 7 天後登入失效</th>
+              <td>Google Auth Platform 的「目標對象（Audience）」仍處於<strong>「測試中」</strong>。請點擊<strong>「發布應用程式」</strong>切換為<strong>「正式版」</strong>（無需審查、無需綁定付款、無需重做 JSON）。</td>
+            </tr>
+            <tr>
+              <th scope="row">登入無法完成 / 登入後看不到磁碟機</th>
+              <td>在 Google 同意畫面中必須勾選「查看、編輯、建立及刪除您所有的 Google 雲端硬碟檔案」，否則無法完成登入，請勾選後重新登入。若登入後清單未顯示磁碟機，請在「磁碟機」畫面點擊<strong>「＋ 新增磁碟機」</strong>確認或新增。PlainDrive 會為每個登入中的 Google 帳戶常駐掛載整個「我的雲端硬碟」。登出或移除帳戶請使用設定中<strong>「帳戶」分頁各帳戶卡片右上角的 <code>⋯</code> 選單</strong>。</td>
+            </tr>
+            <tr>
+              <th scope="row">無法選擇虛擬 USB 磁碟機模式</th>
+              <td>尚未安裝開源的 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a>（<code>DokanSetup.exe</code>）。安裝後免重開機，只要返回（啟用）<strong>「磁碟機設定」</strong>或<strong>「新增磁碟機」</strong>畫面即會自動重新偵測（已設為虛擬 USB 模式的連線中磁碟機也會於背景自動重新偵測並重新掛載）。</td>
+            </tr>
+            <tr>
+              <th scope="row">虛擬 USB 模式無法對超過 16 MiB 的現有檔案局部覆寫</th>
+              <td>此為不建立本機暫存檔之串流架構規格。任意大小的新增檔案或從頭完整覆寫皆可正常運作，但<strong>對大於 16 MiB（約 16.8 MB）的現有檔案進行局部／隨機覆寫或附加寫入</strong>會回傳 <code>NotImplemented</code>。影片剪輯軟體直接輸出或超過 16 MiB 的局部寫入，請先儲存至本機資料夾再複製到磁碟機，或拖放至 PlainDrive 專用檔案總管。</td>
+            </tr>
+            <tr>
+              <th scope="row">無法自清單移除磁碟機、切換掛載方式或結束應用程式</th>
+              <td>於傳輸執行中、同步資料夾仍有未上傳檔案或其他程式正開啟磁碟機內檔案時，為確保安全會阻擋「自清單移除」、Google 登出與掛載方式切換。從通知區域結束應用程式時，若有其他程式開啟檔案則會阻擋；若正在傳輸則會顯示確認對話方塊（「執行中的傳輸也將中止」），僅於核准後中止傳輸（標準模式與 <code>%TEMP%\PlainDrive-open</code> 透過 <code>FileShare.None</code> 與 Windows Restart Manager 偵測使用中程式，虛擬 USB 模式則透過 Dokan 開啟控制代碼／寫入工作階段追蹤偵測）。請先關閉使用中的程式或等待傳輸完成後再試。</td>
+            </tr>
+            <tr>
+              <th scope="row">大容量上傳於每日約 750 GB 處停止</th>
+              <td>已達 Google Drive API 單一帳戶<strong>每日 750 GB</strong> 的上傳／複製上限。約 24 小時後會自動恢復，屆時可繼續上傳。</td>
+            </tr>
+            <tr>
+              <th scope="row">看不到 Google 文件或試算表</th>
+              <td>預設僅顯示一般二進位檔案以維持簡潔。在設定<strong>「一般」→「顯示 Google 文件等捷徑」</strong>開啟後，將以唯讀 <code>.url</code> 捷徑顯示。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-zh-Hant">
+      <h2 id="ai-title-zh-Hant">2. 附上診斷日誌向 AI 諮詢 ＆ 日誌儲存位置</h2>
+      <p>由於已公開官方規格（<code>llms.txt</code>）與 Google API 設定步驟（<code>google-api-setup-guide.md</code>），將應用程式內複製按鈕取得的匿名化診斷文字貼到 ChatGPT、Claude 或 Gemini，即可快速確認設定錯誤或異常原因（磁碟上的 <code>.log</code> 檔案由 <code>AppLog.Redacted</code> 將雲端硬碟項目名稱與路徑替換為 <code>[item xxxxxxxx]</code>，點擊應用程式內複製按鈕時再由 <code>SanitizeDiagnosticLine</code> 額外遮罩電子郵件、OAuth 權杖、Windows SID 與本機使用者路徑；分享時請務必使用應用程式內的複製按鈕，切勿直接附加原始 <code>.log</code> 檔案）。</p>
+      <ol class="steps">
+        <li>在 PlainDrive 中點擊<strong>「關於此應用程式」</strong> → <strong>「支援與日誌」</strong>開啟<strong>「疑難排解與聯繫」</strong>畫面。</li>
+        <li>確認預覽未含個人資訊（電子郵件、檔名、權杖、Windows 使用者名稱），再點擊<strong>「複製 AI 諮詢文字」</strong>或<strong>「僅複製診斷日誌」</strong>。</li>
+        <li>按 <kbd>Ctrl+V</kbd> 貼上至您使用的 AI 助理即可提問。</li>
+      </ol>
+      <p>手動查看日誌檔案的位置：<code>%LOCALAPPDATA%\PlainDrive\logs</code>（Microsoft Store 封裝版位於 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>）。</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">開啟 llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定指南</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">在您按下按鈕前不會變更剪貼簿。診斷日誌與使用統計絕不會自動傳送至外部伺服器。</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-zh-Hant">
+      <h2 id="ch-title-zh-Hant">3. 錯誤回報與聯繫管道</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>聯繫與意見回饋表單（Google 表單 / 無需 GitHub 帳號）</h3>
+          <p>無需 GitHub 帳號即可透過新分頁的 Google 表單送出功能建議、意見或錯誤回報。獨立開發者 hinatamaxxx 會逐一查看並用於後續更新（無法保證個別回覆）。</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">前往聯繫頁面</a>
+        </div>
+        <div class="channel-item">
+          <h3>問題與錯誤回報（GitHub Issues・公開）</h3>
+          <p>請附上重現步驟與應用程式「支援與日誌」中的<strong>「僅複製診斷日誌」</strong>內容。</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">開啟 GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>安全性弱點私密通報（GitHub Security Advisories）</h3>
+          <p>涉及驗證、權限或路徑邊界的安全弱點，請勿張貼於公開 Issue，請透過私密 Security Advisories 通報。</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">開啟 Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>購買、付款、收據與退款（Microsoft Store 支援）</h3>
+          <p>購買、授權還原、收據與退款手續均由 Microsoft Store 處理（開發者無法存取訂單或付款資訊）。</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 帳戶訂單記錄</a>
+        </div>
+      </div>
+      <div class="warn"><strong>公開頁面張貼注意：</strong>GitHub Issues 為公開內容，切勿張貼個人資訊、電子郵件、Google API 用戶端密碼或 OAuth 權杖。</div>
+    </section>
+  </div>
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+    <h1>지원 및 문제 해결 가이드</h1>
+    <p class="lead">1인 개발자 <strong>hinatamaxxx</strong>가 운영하는 PlainDrive 지원 안내입니다. 자주 발생하는 증상별 해결표, 익명화된 진단 로그를 활용한 AI 상담 절차, 각종 문의 창구를 정리했습니다.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-ko">
+      <h2 id="chk-title-ko">1. 자주 발생하는 증상과 해결 방법</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-ko">
+        <table>
+          <caption class="visually-hidden">PlainDrive 자주 발생하는 증상과 해결 방법</caption>
+          <thead>
+            <tr>
+              <th scope="col">증상・오류</th>
+              <th scope="col">원인 및 해결 방법</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Google Cloud의 OAuth 클라이언트 유형이 「웹 애플리케이션」 등 데스크톱 앱 이외로 설정되어 있습니다. 유형을 <strong>「데스크톱 앱」</strong>으로 새로 만들고 다운로드한 OAuth 연결 키(JSON)를 다시 등록하세요(<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 설정 가이드</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / 약 7일 후 로그인 만료</th>
+              <td>Google Auth Platform의 「대상(Audience)」이 <strong>「테스트」</strong> 상태입니다. <strong>「앱 게시」</strong>를 눌러 <strong>「프로덕션」</strong>으로 전환하세요(심사·결제·JSON 재생성 모두 불필요).</td>
+            </tr>
+            <tr>
+              <th scope="row">로그인이 완료되지 않음 / 로그인 후 드라이브가 보이지 않음</th>
+              <td>Google 동의 화면에서 「모든 Google 드라이브 파일 보기, 수정, 생성 및 삭제」에 체크하지 않으면 로그인이 완료되지 않으므로 체크 후 다시 로그인하세요. 로그인 후 목록에 드라이브가 보이지 않으면 「드라이브」 화면의 <strong>「＋ 드라이브 추가」</strong>에서 확인·추가할 수 있습니다. PlainDrive는 로그인된 각 Google 계정의 내 드라이브 전체를 상시 마운트합니다. 로그아웃 또는 계정 삭제는 설정의 <strong>「계정」 탭 각 계정 카드 오른쪽 위의 <code>⋯</code> 메뉴</strong>에서 수행할 수 있습니다.</td>
+            </tr>
+            <tr>
+              <th scope="row">가상 USB 드라이브 모드를 선택할 수 없음</th>
+              <td>오픈소스 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a>(<code>DokanSetup.exe</code>)가 아직 설치되지 않았습니다. 설치 후 PC 재부팅 없이 <strong>「드라이브 설정」</strong>이나 <strong>「드라이브 추가」</strong> 화면으로 돌아오면(활성화하면) 자동 재감지됩니다(이미 가상 USB 모드로 설정된 연결 드라이브도 백그라운드에서 자동 재감지·재마운트됩니다).</td>
+            </tr>
+            <tr>
+              <th scope="row">가상 USB 모드에서 16 MiB 초과 기존 파일의 부분 덮어쓰기 불가</th>
+              <td>로컬 임시 파일을 만들지 않는 스트리밍 방식의 사양입니다. 크기와 무관하게 처음부터 새 파일 생성이나 전체 일괄 덮어쓰기는 정상 동작하지만, <strong>16 MiB(약 16.8 MB)를 초과하는 기존 파일에 대한 부분·랜덤 덮어쓰기나 추가 쓰기</strong>는 <code>NotImplemented</code>를 반환합니다. 동영상 편집기의 직접 내보내기나 16 MiB 초과 부분 편집은 먼저 PC 로컬 폴더에 저장한 뒤 드라이브로 복사하거나 PlainDrive 전용 탐색기에 드래그 앤 드롭하세요.</td>
+            </tr>
+            <tr>
+              <th scope="row">드라이브 목록 삭제・방식 전환・앱 종료가 되지 않음</th>
+              <td>드라이브 목록 삭제, Google 로그아웃, 마운트 방식 전환은 전송 중이거나 동기화 폴더에 미전송 파일이 있거나 다른 앱이 드라이브 내 파일을 열고 있는 동안 안전을 위해 차단됩니다. 알림 영역에서의 앱 종료는 다른 앱이 파일을 열고 있으면 차단되며, 전송 중일 때는 확인 대화 상자(「진행 중인 전송도 중단됩니다」)가 표시되어 승인한 경우에만 전송을 중단합니다(표준 모드 및 <code>%TEMP%\PlainDrive-open</code>은 <code>FileShare.None</code>과 Windows Restart Manager로 사용 중인 앱을 감지하며, 가상 USB 모드는 Dokan 오픈 핸들·쓰기 세션 추적으로 감지합니다). 사용 중인 앱을 닫거나 전송이 끝난 뒤 다시 시도하세요.</td>
+            </tr>
+            <tr>
+              <th scope="row">대용량 업로드가 하루 약 750 GB 부근에서 멈춤</th>
+              <td>Google Drive API의 계정당 <strong>하루 750 GB</strong> 업로드·복사 한도에 도달했습니다. 약 24시간 후 자동 복구되므로 시간을 두고 이어서 진행하세요.</td>
+            </tr>
+            <tr>
+              <th scope="row">Google 문서나 스프레드시트가 보이지 않음</th>
+              <td>기본값에서는 일반 바이너리 파일만 깔끔하게 표시합니다. 설정의 <strong>「일반」→「Google 문서 등 바로 가기 표시」</strong>를 켜면 읽기 전용 <code>.url</code> 바로 가기로 표시됩니다.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-ko">
+      <h2 id="ai-title-ko">2. 진단 로그와 함께 AI에 상담하기 ＆ 로그 저장 위치</h2>
+      <p>공식 사양서(<code>llms.txt</code>)와 Google API 설정 안내(<code>google-api-setup-guide.md</code>)가 공개되어 있어, 앱 내 복사 버튼으로 얻은 익명화 진단 텍스트를 ChatGPT·Claude·Gemini 등에 붙여 넣으면 설정 오류나 원인을 빠르게 확인할 수 있습니다(디스크의 <code>.log</code> 파일은 <code>AppLog.Redacted</code>로 드라이브 항목 이름·경로를 <code>[item xxxxxxxx]</code>로 치환해 저장하고, 앱 내 복사 버튼 클릭 시 <code>SanitizeDiagnosticLine</code>이 이메일·OAuth 토큰·Windows SID·로컬 사용자 경로를 추가 마스킹합니다. 외부 공유 시 원본 <code>.log</code> 파일 대신 반드시 앱 내 복사 버튼을 사용하세요).</p>
+      <ol class="steps">
+        <li>PlainDrive에서 <strong>「앱 정보」</strong> → <strong>「지원 및 로그」</strong>를 눌러 <strong>「문제 해결 및 문의」</strong> 화면을 엽니다.</li>
+        <li>미리보기에 개인정보(이메일, 파일 이름, 토큰, Windows 사용자 이름)가 포함되지 않았는지 확인한 뒤 <strong>「AI 상담용 텍스트 복사」</strong> 또는 <strong>「진단 로그만 복사」</strong>를 누릅니다.</li>
+        <li>사용 중인 AI에 <kbd>Ctrl+V</kbd>로 붙여 넣어 상황을 질문합니다.</li>
+      </ol>
+      <p>수동으로 로그 파일을 확인할 때의 저장 위치: <code>%LOCALAPPDATA%\PlainDrive\logs</code>(Microsoft Store 패키지 버전은 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt 열기</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 설정 가이드</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">버튼을 누르기 전에는 클립보드가 변경되지 않습니다. 진단 로그나 사용 통계가 외부 서버로 자동 전송되는 일은 없습니다.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-ko">
+      <h2 id="ch-title-ko">3. 버그 제보 및 문의 창구</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>문의 및 요청 양식(Google 양식 / GitHub 계정 불필요)</h3>
+          <p>기능 요청, 의견 또는 GitHub 계정이 없는 분의 오류 제보를 새 탭의 Google 양식으로 보낼 수 있습니다. 1인 개발자 hinatamaxxx가 모두 확인해 업데이트에 반영합니다(개별 회신은 보장하기 어렵습니다).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">문의 페이지로 이동</a>
+        </div>
+        <div class="channel-item">
+          <h3>오류・버그 제보(GitHub Issues・공개)</h3>
+          <p>재현 절차와 함께 앱의 「지원 및 로그」에서 복사한 <strong>「진단 로그만 복사」</strong> 내용을 첨부해 제보해 주세요.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues 열기</a>
+        </div>
+        <div class="channel-item">
+          <h3>보안 취약점 비공개 제보(GitHub Security Advisories)</h3>
+          <p>인증·권한·경로 경계 등 보안 취약점은 공개 Issue가 아닌 비공개 Security Advisories로 제보해 주세요.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Security Advisories 열기</a>
+        </div>
+        <div class="channel-item">
+          <h3>구매・결제・영수증・환불(Microsoft Store 지원)</h3>
+          <p>구매, 라이선스 복원, 영수증, 환불 절차는 모두 Microsoft Store가 담당합니다(개발자는 주문·결제 정보에 접근할 수 없습니다).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft 계정 주문 내역</a>
+        </div>
+      </div>
+      <div class="warn"><strong>공개 페이지 게시 주의:</strong> GitHub Issues는 공개됩니다. 개인정보, 이메일 주소, Google API 클라이언트 보안 비밀번호, OAuth 토큰은 절대 게시하지 마세요.</div>
+    </section>
+  </div>
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+    <h1>Guía de soporte y solución de problemas</h1>
+    <p class="lead">Centro de soporte de PlainDrive por el desarrollador independiente <strong>hinatamaxxx</strong>. Incluye soluciones a errores frecuentes, consulta asistida por IA con registros anonimizados y canales de contacto.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-es">
+      <h2 id="chk-title-es">1. Síntomas frecuentes y soluciones</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-es">
+        <table>
+          <caption class="visually-hidden">Síntomas frecuentes de PlainDrive y soluciones</caption>
+          <thead>
+            <tr>
+              <th scope="col">Síntoma / Error</th>
+              <th scope="col">Causa y solución</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>El tipo de cliente OAuth en Google Cloud está configurado como «Aplicación web» u otro tipo distinto. Crea un nuevo cliente de tipo <strong>«App de escritorio»</strong> y vuelve a registrar el JSON descargado (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guía de configuración de Google API</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / La sesión caduca a los ~7 días</th>
+              <td>En Google Auth Platform → «Público (Audience)», el estado sigue en <strong>«Prueba»</strong>. Pulsa <strong>«Publicar aplicación»</strong> para cambiarlo a <strong>«En producción»</strong> (sin verificación, sin facturación ni nuevo JSON).</td>
+            </tr>
+            <tr>
+              <th scope="row">El inicio de sesión no termina / No aparece la unidad tras iniciar sesión</th>
+              <td>Debes marcar la casilla «Ver, editar, crear y eliminar todos tus archivos de Google Drive» en la pantalla de consentimiento; vuelve a iniciar sesión con esa opción marcada. Si la unidad no aparece en la lista, añádela desde <strong>«＋ Añadir unidad»</strong> en la pantalla Unidades. PlainDrive monta permanentemente todo Mi unidad de cada cuenta de Google con sesión iniciada. Para cerrar sesión o eliminar una cuenta, usa el menú <code>⋯</code> en la esquina superior derecha de cada tarjeta en Configuración → <strong>Cuentas</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">No se puede elegir el modo unidad USB virtual</th>
+              <td>Aún no está instalado <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) de código abierto. Tras instalarlo, sin reiniciar el PC, vuelve a abrir o activar la pantalla <strong>Configuración de unidad</strong> o <strong>Añadir unidad</strong> para detectarlo automáticamente (las unidades ya configuradas en modo USB virtual también se vuelven a detectar y montar en segundo plano).</td>
+            </tr>
+            <tr>
+              <th scope="row">No se pueden sobrescribir parcialmente archivos existentes de más de 16 MiB en modo USB virtual</th>
+              <td>Es una limitación propia del streaming sin archivos temporales locales. Crear archivos nuevos desde el inicio o sobrescribir el archivo completo funciona con cualquier tamaño, pero <strong>la sobrescritura parcial/aleatoria o anexado en archivos existentes mayores de 16 MiB (aprox. 16,8 MB)</strong> devuelve <code>NotImplemented</code>. Para exportaciones directas de editores de vídeo o ediciones parciales de más de 16 MiB, guarda primero en una carpeta local y luego cópialo a la unidad o arrástralo al Explorador de PlainDrive.</td>
+            </tr>
+            <tr>
+              <th scope="row">No se puede quitar la unidad, cambiar el modo o cerrar la app</th>
+              <td>Quitar de la lista, cerrar sesión en Google y cambiar el modo de montaje se bloquean por seguridad mientras haya transferencias en curso, archivos sin subir en la carpeta sincronizada u otra app tenga archivos abiertos en la unidad. Salir desde el área de notificación se bloquea mientras haya archivos abiertos en otra app; si hay transferencias en curso, se muestra un diálogo de confirmación («También se cancelarán las transferencias activas») y solo se cancelan si lo apruebas (el modo estándar y <code>%TEMP%\PlainDrive-open</code> detectan apps abiertas mediante <code>FileShare.None</code> y Windows Restart Manager; el modo USB virtual lo detecta mediante el seguimiento de identificadores abiertos y sesiones de escritura de Dokan). Cierra la app que usa el archivo o espera a que termine la transferencia e inténtalo de nuevo.</td>
+            </tr>
+            <tr>
+              <th scope="row">Las subidas grandes se detienen cerca de 750 GB al día</th>
+              <td>Se ha alcanzado el límite de Google Drive API de <strong>750 GB al día</strong> por cuenta. Se restablece automáticamente tras unas 24 horas.</td>
+            </tr>
+            <tr>
+              <th scope="row">No se ven Documentos ni Hojas de cálculo de Google</th>
+              <td>Por defecto solo se muestran archivos binarios. Activa Configuración → <strong>General</strong> → <strong>Mostrar accesos directos de Google Docs, etc.</strong> para verlos como accesos directos <code>.url</code> de solo lectura.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-es">
+      <h2 id="ai-title-es">2. Consultar a una IA con registros de diagnóstico y ubicación de registros</h2>
+      <p>Como la especificación oficial (<code>llms.txt</code>) y la guía de Google API (<code>google-api-setup-guide.md</code>) son públicas, pegar el texto de diagnóstico anonimizado copiado desde la app en ChatGPT, Claude o Gemini permite detectar rápidamente errores de configuración (los archivos <code>.log</code> en disco sustituyen nombres y rutas de Drive por <code>[item xxxxxxxx]</code> mediante <code>AppLog.Redacted</code> y, al pulsar los botones de copia de la app, <code>SanitizeDiagnosticLine</code> enmascara además correos, tokens OAuth, SID de Windows y rutas locales de usuario; usa siempre los botones de la app en lugar de compartir archivos <code>.log</code> sin procesar).</p>
+      <ol class="steps">
+        <li>En PlainDrive, abre <strong>Acerca de</strong> → <strong>Soporte y registros</strong> para ver <strong>Solución de problemas y contacto</strong>.</li>
+        <li>Comprueba que la vista previa no contenga datos personales y pulsa <strong>Copiar texto para consulta de IA</strong> o <strong>Copiar solo registro de diagnóstico</strong>.</li>
+        <li>Pégalo en tu IA con <kbd>Ctrl+V</kbd> y envía tu consulta.</li>
+      </ol>
+      <p>Ubicación manual de los registros: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (edición empaquetada de Microsoft Store: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Abrir llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guía de configuración de Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">El portapapeles no se modifica hasta que pulses un botón. Ni los registros ni las estadísticas se envían automáticamente a servidores externos.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-es">
+      <h2 id="ch-title-es">3. Informes de errores y canales de contacto</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Formulario de contacto y sugerencias (Google Forms / sin cuenta de GitHub)</h3>
+          <p>Envía solicitudes de funciones, comentarios o informes de errores sin cuenta de GitHub desde Google Forms en una nueva pestaña. El desarrollador hinatamaxxx los lee todos para futuras actualizaciones (sin garantía de respuesta individual).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Ir a la página de contacto</a>
+        </div>
+        <div class="channel-item">
+          <h3>Informes de errores (GitHub Issues — público)</h3>
+          <p>Incluye los pasos para reproducirlo y el resultado de <strong>Copiar solo registro de diagnóstico</strong> desde Soporte y registros.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Abrir GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Informes privados de seguridad (GitHub Security Advisories)</h3>
+          <p>Informa de forma privada mediante Security Advisories sobre vulnerabilidades de autenticación, permisos o rutas.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Abrir Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Compras, pagos, recibos y reembolsos (Soporte de Microsoft Store)</h3>
+          <p>Compras, restauración de licencia, recibos y reembolsos los gestiona íntegramente Microsoft Store (el desarrollador no tiene acceso a pedidos ni pagos).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historial de pedidos de Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Aviso sobre páginas públicas:</strong> GitHub Issues es público. Nunca publiques datos personales, correos electrónicos, secretos de cliente de Google API ni tokens OAuth.</div>
+    </section>
+  </div>
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+    <h1>Guia de suporte e solução de problemas</h1>
+    <p class="lead">Central de suporte do PlainDrive pelo desenvolvedor independente <strong>hinatamaxxx</strong>. Reúne soluções para problemas comuns, consulta a IA com logs anonimizados e canais de atendimento.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-pt-BR">
+      <h2 id="chk-title-pt-BR">1. Sintomas comuns e soluções</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-pt-BR">
+        <table>
+          <caption class="visually-hidden">Sintomas comuns do PlainDrive e soluções</caption>
+          <thead>
+            <tr>
+              <th scope="col">Sintoma / Erro</th>
+              <th scope="col">Causa e solução</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>O cliente OAuth no Google Cloud foi criado como "Aplicativo da Web" ou outro tipo incorreto. Crie um novo cliente do tipo <strong>"App para computador"</strong> e registre novamente o JSON baixado (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guia de configuração da Google API</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Login expira em ~7 dias</th>
+              <td>Em Google Auth Platform → "Público-alvo (Audience)", o status ainda está em <strong>"Em teste"</strong>. Clique em <strong>"Publicar aplicativo"</strong> para mudar para <strong>"Em produção"</strong> (sem verificação, sem faturamento e sem recriar o JSON).</td>
+            </tr>
+            <tr>
+              <th scope="row">Login não conclui / Unidade não aparece após o login</th>
+              <td>Na tela de consentimento do Google, marque a caixa "Ver, editar, criar e excluir todos os seus arquivos do Google Drive" e faça login novamente. Se a unidade não aparecer na lista, adicione-a em <strong>"＋ Adicionar unidade"</strong> na tela Unidades. O PlainDrive monta continuamente todo o Meu Drive de cada conta Google conectada. Para sair ou remover uma conta, use o menu <code>⋯</code> no canto superior direito de cada cartão em Configurações → <strong>Contas</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Não é possível selecionar o modo unidade USB virtual</th>
+              <td>O <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) de código aberto ainda não está instalado. Após instalar, sem reiniciar o PC, volte (ative) a tela <strong>Configurações da unidade</strong> ou <strong>Adicionar unidade</strong> para redetecção automática (unidades conectadas já configuradas para o modo USB virtual também são redetectadas e remontadas em segundo plano).</td>
+            </tr>
+            <tr>
+              <th scope="row">Não é possível sobrescrever parcialmente arquivos existentes acima de 16 MiB no modo USB virtual</th>
+              <td>É uma característica do streaming sem arquivos temporários locais. Criar arquivos novos do início ou sobrescrever o arquivo inteiro funciona para qualquer tamanho, mas <strong>sobrescrita parcial/aleatória ou acréscimo em arquivos existentes maiores que 16 MiB (aprox. 16,8 MB)</strong> retorna <code>NotImplemented</code>. Para exportação direta de editores de vídeo ou edições parciais acima de 16 MiB, salve primeiro localmente no PC e depois copie para a unidade ou arraste para o PlainDrive Explorer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Não é possível remover a unidade, trocar o modo ou encerrar o app</th>
+              <td>Remover da lista, sair do Google e alternar o modo de montagem são bloqueados por segurança enquanto houver transferências ativas, arquivos pendentes na pasta sincronizada ou outro app com arquivos abertos na unidade. Sair pela área de notificação é bloqueado enquanto houver arquivos abertos em outro app; se houver transferências em andamento, surge uma confirmação ("As transferências ativas também serão canceladas") e elas só são canceladas se você aprovar (o modo padrão e <code>%TEMP%\PlainDrive-open</code> detectam apps em uso via <code>FileShare.None</code> e Windows Restart Manager; o modo USB virtual detecta pelo rastreamento de identificadores abertos e sessões de gravação do Dokan). Feche o app que usa o arquivo ou aguarde as transferências e tente novamente.</td>
+            </tr>
+            <tr>
+              <th scope="row">Uploads grandes param perto de 750 GB por dia</th>
+              <td>Você atingiu o limite da Google Drive API de <strong>750 GB por dia</strong> por conta. Ele se restabelece automaticamente após cerca de 24 horas.</td>
+            </tr>
+            <tr>
+              <th scope="row">Documentos ou Planilhas Google não aparecem</th>
+              <td>Por padrão, apenas arquivos binários são exibidos. Ative Configurações → <strong>Geral</strong> → <strong>Mostrar atalhos do Google Docs etc.</strong> para exibi-los como atalhos <code>.url</code> somente leitura.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-pt-BR">
+      <h2 id="ai-title-pt-BR">2. Consultar uma IA com logs de diagnóstico e local dos logs</h2>
+      <p>Com a especificação oficial (<code>llms.txt</code>) e o guia da Google API (<code>google-api-setup-guide.md</code>) públicos, colar o texto de diagnóstico anonimizado copiado do app no ChatGPT, Claude ou Gemini identifica rapidamente erros de configuração (os arquivos <code>.log</code> em disco substituem nomes e caminhos do Drive por <code>[item xxxxxxxx]</code> via <code>AppLog.Redacted</code> e, ao copiar pelos botões do app, <code>SanitizeDiagnosticLine</code> mascara também e-mails, tokens OAuth, SIDs do Windows e caminhos do perfil de usuário; sempre use os botões do app em vez de enviar arquivos <code>.log</code> brutos).</p>
+      <ol class="steps">
+        <li>No PlainDrive, abra <strong>Sobre</strong> → <strong>Suporte e registros</strong> para acessar <strong>Solução de problemas e contato</strong>.</li>
+        <li>Confira que a prévia não contém dados pessoais e clique em <strong>Copiar texto para consulta de IA</strong> ou <strong>Copiar apenas log de diagnóstico</strong>.</li>
+        <li>Cole na sua IA com <kbd>Ctrl+V</kbd> e envie sua dúvida.</li>
+      </ol>
+      <p>Local manual dos arquivos de log: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (edição Microsoft Store empacotada: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Abrir llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guia de configuração da Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Sua área de transferência só muda ao clicar em um botão. Logs e estatísticas nunca são enviados automaticamente a servidores externos.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-pt-BR">
+      <h2 id="ch-title-pt-BR">3. Relatos de erro e canais de contato</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Formulário de contato e feedback (Google Forms / sem conta no GitHub)</h3>
+          <p>Envie pedidos de recursos, opiniões ou relatos de erro sem conta no GitHub pelo Google Forms em nova guia. O desenvolvedor hinatamaxxx lê tudo para guiar as próximas atualizações (sem garantia de resposta individual).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Ir para a página de contato</a>
+        </div>
+        <div class="channel-item">
+          <h3>Relatos de erro e bugs (GitHub Issues — público)</h3>
+          <p>Inclua os passos de reprodução e o conteúdo de <strong>Copiar apenas log de diagnóstico</strong> da tela Suporte e registros.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Abrir GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Relato privado de vulnerabilidades (GitHub Security Advisories)</h3>
+          <p>Relate falhas de segurança envolvendo autenticação, permissões ou limites de caminho de forma privada via Security Advisories.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Abrir Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Compras, faturamento, recibos e reembolsos (Suporte da Microsoft Store)</h3>
+          <p>Compras, restauração de licença, recibos e reembolsos são tratados exclusivamente pela Microsoft Store (o desenvolvedor não acessa pedidos nem pagamentos).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Histórico de pedidos Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Atenção em páginas públicas:</strong> O GitHub Issues é público. Nunca publique dados pessoais, e-mails, Client Secrets da Google API ou tokens OAuth.</div>
+    </section>
+  </div>
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+    <h1>Guide d’assistance et de dépannage</h1>
+    <p class="lead">Portail d’assistance PlainDrive par le développeur indépendant <strong>hinatamaxxx</strong>. Retrouvez les solutions aux incidents courants, la procédure d’aide par IA avec journaux anonymisés et les canaux de contact.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-fr">
+      <h2 id="chk-title-fr">1. Symptômes fréquents et solutions</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-fr">
+        <table>
+          <caption class="visually-hidden">Symptômes fréquents de PlainDrive et solutions</caption>
+          <thead>
+            <tr>
+              <th scope="col">Symptôme / Erreur</th>
+              <th scope="col">Cause et solution</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Le type de client OAuth Google Cloud est défini sur « Application Web » ou un autre type non bureau. Créez un nouveau client de type <strong>« Application de bureau »</strong> et importez le JSON téléchargé (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guide de configuration Google API</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Session expirée après ~7 jours</th>
+              <td>Dans Google Auth Platform → « Audience », l’état de publication est encore sur <strong>« Test »</strong>. Cliquez sur <strong>« Publier l’application »</strong> pour passer en <strong>« En production »</strong> (sans validation, facturation ni nouveau JSON).</td>
+            </tr>
+            <tr>
+              <th scope="row">Connexion incomplète / Lecteur absent après connexion</th>
+              <td>Vous devez cocher « Afficher, modifier, créer et supprimer tous vos fichiers Google Drive » sur l’écran de consentement Google ; reconnectez-vous en cochant cette case. Si le lecteur n’apparaît pas, ajoutez-le depuis <strong>« ＋ Ajouter un lecteur »</strong> dans Lecteurs. PlainDrive monte en permanence l’intégralité de Mon Drive pour chaque compte Google connecté. Pour vous déconnecter ou supprimer un compte, ouvrez le menu <code>⋯</code> en haut à droite de chaque carte dans Paramètres → <strong>Comptes</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Impossible de choisir le mode lecteur USB virtuel</th>
+              <td><a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) open source n’est pas encore installé. Après installation, sans redémarrer le PC, revenez sur (activez) <strong>Paramètres du lecteur</strong> ou <strong>Ajouter un lecteur</strong> pour une redétection automatique (les lecteurs connectés déjà configurés en mode USB virtuel sont aussi redétectés et remontés en arrière-plan).</td>
+            </tr>
+            <tr>
+              <th scope="row">Impossible d’écraser partiellement un fichier existant de plus de 16 MiB en mode USB virtuel</th>
+              <td>C’est lié au streaming sans fichier temporaire local. La création depuis le début ou le remplacement complet fonctionne quelle que soit la taille, mais <strong>l’écrasement partiel/aléatoire ou l’ajout sur un fichier existant de plus de 16 MiB (env. 16,8 MB)</strong> renvoie <code>NotImplemented</code>. Pour l’export direct d’éditeurs vidéo ou les modifications partielles au-delà de 16 MiB, enregistrez d’abord localement puis copiez sur le lecteur ou glissez-déposez dans l’Explorateur PlainDrive.</td>
+            </tr>
+            <tr>
+              <th scope="row">Impossible de retirer le lecteur, changer de mode ou quitter l’application</th>
+              <td>Le retrait de la liste, la déconnexion Google et le changement de mode de montage sont bloqués par sécurité pendant un transfert, tant que des fichiers non envoyés restent dans le dossier synchronisé ou qu’une autre application garde un fichier ouvert. Quitter depuis la zone de notification est bloqué si une autre application ouvre un fichier ; si des transferts sont en cours, une confirmation (« Les transferts actifs seront aussi annulés ») s’affiche et n’annule que si vous validez (le mode standard et <code>%TEMP%\PlainDrive-open</code> détectent les fichiers ouverts via <code>FileShare.None</code> et Windows Restart Manager ; le mode USB virtuel suit les descripteurs ouverts et sessions d’écriture Dokan). Fermez l’application concernée ou attendez la fin du transfert puis réessayez.</td>
+            </tr>
+            <tr>
+              <th scope="row">Les envois volumineux s’arrêtent vers 750 Go par jour</th>
+              <td>Vous avez atteint la limite Google Drive API de <strong>750 GB par jour</strong> et par compte. Elle se réinitialise automatiquement après environ 24 heures.</td>
+            </tr>
+            <tr>
+              <th scope="row">Google Docs ou Sheets n’apparaissent pas</th>
+              <td>Par défaut seuls les fichiers binaires sont affichés. Activez Paramètres → <strong>Général</strong> → <strong>Afficher les raccourcis Google Docs, etc.</strong> pour les afficher en raccourcis <code>.url</code> en lecture seule.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-fr">
+      <h2 id="ai-title-fr">2. Consulter une IA avec les journaux et emplacement des journaux</h2>
+      <p>La spécification officielle (<code>llms.txt</code>) et le guide Google API (<code>google-api-setup-guide.md</code>) étant publics, coller le texte de diagnostic anonymisé copié depuis l’application dans ChatGPT, Claude ou Gemini identifie rapidement la cause d’une erreur (les fichiers <code>.log</code> sur disque remplacent noms et chemins Drive par <code>[item xxxxxxxx]</code> via <code>AppLog.Redacted</code> et, lors de la copie dans l’application, <code>SanitizeDiagnosticLine</code> masque aussi e-mails, jetons OAuth, SID Windows et chemins de profil ; utilisez toujours ces boutons plutôt que des fichiers <code>.log</code> bruts).</p>
+      <ol class="steps">
+        <li>Dans PlainDrive, ouvrez <strong>À propos</strong> → <strong>Assistance et journaux</strong> pour afficher <strong>Dépannage et contact</strong>.</li>
+        <li>Vérifiez que l’aperçu ne contient aucune donnée personnelle, puis cliquez sur <strong>Copier le texte pour l’IA</strong> ou <strong>Copier uniquement le journal de diagnostic</strong>.</li>
+        <li>Collez-le dans votre IA avec <kbd>Ctrl+V</kbd> et posez votre question.</li>
+      </ol>
+      <p>Emplacement manuel des journaux : <code>%LOCALAPPDATA%\PlainDrive\logs</code> (version empaquetée Microsoft Store : <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Ouvrir llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guide de configuration Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Votre presse-papiers reste intact tant que vous ne cliquez pas. Aucun journal ni statistique n’est envoyé automatiquement à un serveur externe.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-fr">
+      <h2 id="ch-title-fr">3. Signalement de bogues et canaux de contact</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Formulaire de contact et suggestions (Google Forms / sans compte GitHub)</h3>
+          <p>Envoyez vos idées, retours ou rapports de bogue sans compte GitHub via Google Forms dans un nouvel onglet. Le développeur hinatamaxxx lit tous les messages pour les prochaines mises à jour (réponse individuelle non garantie).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Aller à la page de contact</a>
+        </div>
+        <div class="channel-item">
+          <h3>Signalement de bogues (GitHub Issues — public)</h3>
+          <p>Joignez les étapes de reproduction ainsi que le contenu de <strong>Copier uniquement le journal de diagnostic</strong>.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Ouvrir GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Signalement privé de faille de sécurité (GitHub Security Advisories)</h3>
+          <p>Signalez toute faille touchant l’authentification, les autorisations ou les chemins en privé via Security Advisories.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Ouvrir Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Achats, facturation, reçus et remboursements (Assistance Microsoft Store)</h3>
+          <p>Achats, restauration de licence, reçus et remboursements sont gérés exclusivement par le Microsoft Store (le développeur n’a accès à aucune donnée de commande ou paiement).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Historique des commandes Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Attention sur les pages publiques :</strong> GitHub Issues est public. Ne publiez jamais de données personnelles, d’e-mails, de secrets client Google API ni de jetons OAuth.</div>
+    </section>
+  </div>
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+    <h1>Support &amp; Fehlerbehebung</h1>
+    <p class="lead">Support-Zentrale für PlainDrive vom Einzelentwickler <strong>hinatamaxxx</strong>. Enthält Lösungen für häufige Fehler, KI-Diagnose mit anonymisierten Protokollen und Kontaktwege.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-de">
+      <h2 id="chk-title-de">1. Häufige Symptome &amp; Lösungen</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-de">
+        <table>
+          <caption class="visually-hidden">Häufige PlainDrive-Symptome und Lösungen</caption>
+          <thead>
+            <tr>
+              <th scope="col">Symptom / Fehler</th>
+              <th scope="col">Ursache &amp; Lösung</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>In Google Cloud wurde als OAuth-Clienttyp „Webanwendung“ statt „Desktop-App“ gewählt. Erstellen Sie einen neuen Client vom Typ <strong>„Desktop-App“</strong> und importieren Sie die heruntergeladene JSON-Datei erneut (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google-API-Anleitung</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Anmeldung läuft nach ~7 Tagen ab</th>
+              <td>Unter Google Auth Platform → „Zielgruppe (Audience)“ steht der Status noch auf <strong>„Test“</strong>. Klicken Sie auf <strong>„App veröffentlichen“</strong>, um auf <strong>„In Produktion“</strong> umzustellen (keine Verifizierung, Abrechnung oder neue JSON-Datei nötig).</td>
+            </tr>
+            <tr>
+              <th scope="row">Anmeldung wird nicht abgeschlossen / Laufwerk erscheint nicht</th>
+              <td>Auf dem Google-Zustimmungsbildschirm muss „Alle deine Google Drive-Dateien ansehen, bearbeiten, erstellen und löschen“ angehakt sein; melden Sie sich mit gesetztem Häkchen erneut an. Fehlt das Laufwerk in der Liste, prüfen oder ergänzen Sie es unter Laufwerke → <strong>„＋ Laufwerk hinzufügen“</strong>. PlainDrive bindet für jedes angemeldete Google-Konto stets die gesamte „Meine Ablage“ ein. Abmelden oder Konto entfernen erfolgt über das <code>⋯</code>-Menü oben rechts auf jeder Kontokarte unter Einstellungen → <strong>Konten</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Virtueller USB-Laufwerksmodus ist nicht auswählbar</th>
+              <td>Die Open-Source-<a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) ist noch nicht installiert. Nach der Installation ist kein Neustart nötig: Kehren Sie einfach zu <strong>Laufwerkseinstellungen</strong> oder <strong>Laufwerk hinzufügen</strong> zurück (aktivieren), um sie automatisch neu zu erkennen (bereits für den virtuellen USB-Modus konfigurierte verbundene Laufwerke werden ebenfalls im Hintergrund automatisch erkannt und neu eingebunden).</td>
+            </tr>
+            <tr>
+              <th scope="row">Kein teilweises Überschreiben bestehender Dateien über 16 MiB im virtuellen USB-Modus</th>
+              <td>Dies ist bauartbedingt beim Streaming ohne lokale temporäre Dateien. Neue Dateien ab Offset 0 oder vollständiges Überschreiben funktionieren in jeder Größe, aber <strong>teilweises/wahlfreies Überschreiben oder Anhängen bei bestehenden Dateien über 16 MiB (ca. 16,8 MB)</strong> liefert <code>NotImplemented</code>. Speichern Sie Video-Exporte oder Teiländerungen über 16 MiB zuerst lokal und kopieren Sie sie danach auf das Laufwerk oder in den PlainDrive Explorer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Laufwerk entfernen, Modus wechseln oder App beenden blockiert</th>
+              <td>Entfernen aus der Liste, Google-Abmeldung und Moduswechsel werden zur Sicherheit blockiert, solange Übertragungen laufen, ungesendete Dateien im Synchronisationsordner liegen oder eine andere App Dateien geöffnet hält. Das Beenden über den Infobereich wird bei offenen Dateien blockiert; bei laufenden Übertragungen erscheint ein Bestätigungsdialog („Laufende Übertragungen werden ebenfalls abgebrochen“), der nur bei Bestätigung abbricht (Standardmodus und <code>%TEMP%\PlainDrive-open</code> erkennen geöffnete Apps per <code>FileShare.None</code> und Windows Restart Manager; der virtuelle USB-Modus über Dokan-Open-Handle- und Schreibsitzungsverfolgung). Schließen Sie die betreffende App oder warten Sie das Ende der Übertragung ab.</td>
+            </tr>
+            <tr>
+              <th scope="row">Große Uploads stoppen bei ca. 750 GB pro Tag</th>
+              <td>Das Google-Drive-API-Tageslimit von <strong>750 GB pro Konto</strong> wurde erreicht. Es setzt sich nach etwa 24 Stunden automatisch zurück.</td>
+            </tr>
+            <tr>
+              <th scope="row">Google Docs oder Tabellen sind nicht sichtbar</th>
+              <td>Standardmäßig werden nur Binärdateien angezeigt. Aktivieren Sie Einstellungen → <strong>Allgemein</strong> → <strong>Verknüpfungen für Google Docs usw. anzeigen</strong>, um schreibgeschützte <code>.url</code>-Verknüpfungen einzublenden.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-de">
+      <h2 id="ai-title-de">2. KI mit Diagnoseprotokoll fragen &amp; Speicherort der Protokolle</h2>
+      <p>Da offizielle Spezifikation (<code>llms.txt</code>) und Google-API-Anleitung (<code>google-api-setup-guide.md</code>) öffentlich sind, hilft das Einfügen des in der App kopierten anonymisierten Diagnosetextes in ChatGPT, Claude oder Gemini sofort bei der Ursachensuche (<code>.log</code>-Dateien auf der Festplatte ersetzen Drive-Namen und -Pfade via <code>AppLog.Redacted</code> durch <code>[item xxxxxxxx]</code>; beim Kopieren in der App maskiert <code>SanitizeDiagnosticLine</code> zusätzlich E-Mails, OAuth-Tokens, Windows-SIDs und lokale Benutzerpfade — nutzen Sie stets die Kopier-Schaltflächen der App statt roher <code>.log</code>-Dateien).</p>
+      <ol class="steps">
+        <li>Öffnen Sie in PlainDrive <strong>Über</strong> → <strong>Support &amp; Protokolle</strong>, um <strong>Fehlerbehebung &amp; Kontakt</strong> anzuzeigen.</li>
+        <li>Prüfen Sie, dass die Vorschau keine persönlichen Daten enthält, und klicken Sie auf <strong>Text für KI-Rückfrage kopieren</strong> oder <strong>Nur Diagnoseprotokoll kopieren</strong>.</li>
+        <li>Mit <kbd>Strg+V</kbd> in Ihre KI einfügen und abschicken.</li>
+      </ol>
+      <p>Manueller Protokollpfad: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (Microsoft-Store-MSIX-Version: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt öffnen</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google-API-Anleitung</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Die Zwischenablage wird erst beim Klick verändert. Diagnoseprotokolle und Nutzungsstatistiken werden niemals automatisch an externe Server gesendet.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-de">
+      <h2 id="ch-title-de">3. Fehlerberichte &amp; Kontaktkanäle</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Kontakt- &amp; Feedback-Formular (Google Forms / ohne GitHub-Konto)</h3>
+          <p>Senden Sie Funktionswünsche, Feedback oder Fehlerberichte ohne GitHub-Konto über Google Forms in einem neuen Tab. Einzelentwickler hinatamaxxx liest jede Einsendung für künftige Updates (keine Garantie auf Einzelantworten).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Zur Kontaktseite</a>
+        </div>
+        <div class="channel-item">
+          <h3>Fehler- &amp; Bug-Berichte (GitHub Issues — öffentlich)</h3>
+          <p>Bitte fügen Sie Schritte zur Reproduktion sowie den Inhalt von <strong>Nur Diagnoseprotokoll kopieren</strong> aus Support &amp; Protokolle bei.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">GitHub Issues öffnen</a>
+        </div>
+        <div class="channel-item">
+          <h3>Vertrauliche Sicherheitsmeldungen (GitHub Security Advisories)</h3>
+          <p>Melden Sie Sicherheitslücken zu Authentifizierung, Berechtigungen oder Pfadgrenzen vertraulich über Security Advisories statt öffentlich.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Security Advisories öffnen</a>
+        </div>
+        <div class="channel-item">
+          <h3>Kauf, Abrechnung, Belege &amp; Erstattung (Microsoft Store Support)</h3>
+          <p>Kauf, Lizenzwiederherstellung, Belege und Rückerstattungen werden ausschließlich vom Microsoft Store abgewickelt (der Entwickler hat keinen Zugriff auf Bestell- oder Zahlungsdaten).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Microsoft-Konto Bestellverlauf</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Hinweis zu öffentlichen Seiten:</strong> GitHub Issues sind öffentlich. Veröffentlichen Sie niemals personenbezogene Daten, E-Mail-Adressen, Google-API-Client-Secrets oder OAuth-Tokens.</div>
+    </section>
+  </div>
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+    <h1>Panduan Dukungan &amp; Pemecahan Masalah</h1>
+    <p class="lead">Pusat dukungan PlainDrive oleh pengembang independen <strong>hinatamaxxx</strong>. Memuat tabel solusi masalah umum, panduan konsultasi AI dengan log diagnostik anonim, dan saluran kontak.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-id">
+      <h2 id="chk-title-id">1. Gejala Umum &amp; Solusinya</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-id">
+        <table>
+          <caption class="visually-hidden">Gejala umum PlainDrive dan solusinya</caption>
+          <thead>
+            <tr>
+              <th scope="col">Gejala / Error</th>
+              <th scope="col">Penyebab &amp; Solusi</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Jenis klien OAuth di Google Cloud diatur ke "Aplikasi web" atau selain desktop. Buat klien baru bertipe <strong>"Aplikasi desktop"</strong> lalu daftarkan ulang file JSON yang diunduh (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Panduan Penyiapan Google API</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Login kedaluwarsa setelah ~7 hari</th>
+              <td>Pada Google Auth Platform → "Audiens", status publikasi masih <strong>"Pengujian"</strong>. Klik <strong>"Publikasikan aplikasi"</strong> untuk beralih ke <strong>"Dalam produksi"</strong> (tanpa verifikasi, tanpa penagihan, dan tanpa membuat ulang JSON).</td>
+            </tr>
+            <tr>
+              <th scope="row">Login tidak selesai / Drive tidak muncul setelah login</th>
+              <td>Di layar persetujuan Google, Anda harus mencentang "Lihat, edit, buat, dan hapus semua file Google Drive Anda" lalu login ulang. Jika drive belum muncul di daftar, periksa atau tambahkan lewat <strong>"＋ Tambah Drive"</strong> di layar Drive. PlainDrive selalu memasang seluruh Drive Saya untuk setiap akun Google yang login. Untuk keluar atau menghapus akun, gunakan menu <code>⋯</code> di kanan atas setiap kartu akun pada Pengaturan → <strong>Akun</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Mode Drive USB Virtual tidak dapat dipilih</th>
+              <td><a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) sumber terbuka belum terpasang. Setelah diinstal, tanpa perlu restart PC, cukup kembali ke (aktifkan) layar <strong>Pengaturan Drive</strong> atau <strong>Tambah Drive</strong> agar terdeteksi ulang secara otomatis (drive tersambung yang sudah disetel ke Mode USB Virtual juga otomatis terdeteksi ulang dan dipasang kembali di latar belakang).</td>
+            </tr>
+            <tr>
+              <th scope="row">Tidak dapat menimpa sebagian file lama di atas 16 MiB pada Mode USB Virtual</th>
+              <td>Ini adalah desain streaming tanpa file sementara lokal. Pembuatan file baru dari awal atau penimpaan penuh berfungsi untuk ukuran berapa pun, namun <strong>penimpaan sebagian/acak atau penambahan pada file lama di atas 16 MiB (sekitar 16,8 MB)</strong> mengembalikan <code>NotImplemented</code>. Untuk ekspor langsung editor video atau suntingan parsial di atas 16 MiB, simpan dulu ke folder lokal PC lalu salin ke drive atau seret ke PlainDrive Explorer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Tidak bisa menghapus drive dari daftar, mengganti mode, atau keluar dari aplikasi</th>
+              <td>Penghapusan dari daftar, keluar dari Google, dan pergantian mode pemasangan diblokir demi keamanan saat transfer berlangsung, masih ada file belum terkirim di folder sinkronisasi, atau aplikasi lain sedang membuka file di dalam drive. Keluar dari area notifikasi diblokir saat aplikasi lain membuka file; jika transfer sedang berjalan, dialog konfirmasi ("Transfer yang berjalan juga akan dibatalkan") muncul dan hanya membatalkan transfer bila disetujui (Mode Standar dan <code>%TEMP%\PlainDrive-open</code> mendeteksi aplikasi aktif via <code>FileShare.None</code> dan Windows Restart Manager; Mode USB Virtual melalui pelacakan handle terbuka dan sesi tulis Dokan). Tutup aplikasi terkait atau tunggu transfer selesai lalu coba lagi.</td>
+            </tr>
+            <tr>
+              <th scope="row">Unggahan besar berhenti sekitar 750 GB per hari</th>
+              <td>Anda mencapai batas Google Drive API sebesar <strong>750 GB per hari</strong> per akun. Kuota pulih otomatis setelah sekitar 24 jam.</td>
+            </tr>
+            <tr>
+              <th scope="row">Google Dokumen atau Spreadsheet tidak terlihat</th>
+              <td>Secara default hanya file biner yang ditampilkan agar rapi. Aktifkan Pengaturan → <strong>Umum</strong> → <strong>Tampilkan pintasan Google Docs, dll.</strong> untuk menampilkannya sebagai pintasan <code>.url</code> hanya-baca.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-id">
+      <h2 id="ai-title-id">2. Tanya AI dengan Log Diagnostik &amp; Lokasi Penyimpanan Log</h2>
+      <p>Karena spesifikasi resmi (<code>llms.txt</code>) dan panduan Google API (<code>google-api-setup-guide.md</code>) bersifat publik, menempelkan teks diagnostik anonim dari tombol salin aplikasi ke ChatGPT, Claude, atau Gemini mempercepat identifikasi masalah (file <code>.log</code> di disk mengganti nama/jalur Drive menjadi <code>[item xxxxxxxx]</code> lewat <code>AppLog.Redacted</code>, dan saat disalin di aplikasi, <code>SanitizeDiagnosticLine</code> turut menyamarkan email, token OAuth, Windows SID, serta jalur profil pengguna; selalu gunakan tombol salin aplikasi daripada melampirkan file <code>.log</code> mentah).</p>
+      <ol class="steps">
+        <li>Di PlainDrive, buka <strong>Tentang</strong> → <strong>Dukungan &amp; Log</strong> untuk membuka layar <strong>Pemecahan Masalah &amp; Kontak</strong>.</li>
+        <li>Pastikan pratinjau tidak memuat data pribadi lalu klik <strong>Salin Teks Konsultasi AI</strong> atau <strong>Salin Log Diagnostik Saja</strong>.</li>
+        <li>Tempel ke asisten AI Anda dengan <kbd>Ctrl+V</kbd> lalu kirim pertanyaan.</li>
+      </ol>
+      <p>Lokasi manual file log: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (edisi paket Microsoft Store: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Buka llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Panduan Penyiapan Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Papan klip tidak diubah sebelum tombol ditekan. Log diagnostik dan statistik penggunaan tidak pernah dikirim otomatis ke server eksternal.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-id">
+      <h2 id="ch-title-id">3. Laporan Bug &amp; Saluran Kontak</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Formulir Kontak &amp; Masukan (Google Formulir / Tanpa Akun GitHub)</h3>
+          <p>Kirim permintaan fitur, saran, atau laporan bug tanpa akun GitHub melalui Google Formulir di tab baru. Pengembang hinatamaxxx membaca semuanya untuk pembaruan mendatang (balasan individual tidak dijamin).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Ke Halaman Kontak</a>
+        </div>
+        <div class="channel-item">
+          <h3>Laporan Bug (GitHub Issues — Publik)</h3>
+          <p>Sertakan langkah reproduksi dan isi dari <strong>Salin Log Diagnostik Saja</strong> di layar Dukungan &amp; Log.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Buka GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Laporan Kerentanan Keamanan Privat (GitHub Security Advisories)</h3>
+          <p>Laporkan kerentanan terkait autentikasi, izin, atau batas jalur secara privat melalui Security Advisories.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Buka Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Pembelian, Penagihan, Tanda Terima &amp; Pengembalian Dana (Dukungan Microsoft Store)</h3>
+          <p>Pembelian, pemulihan lisensi, tanda terima, dan pengembalian dana sepenuhnya ditangani Microsoft Store (pengembang tidak memiliki akses ke info pesanan atau pembayaran).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Riwayat Pesanan Akun Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Peringatan halaman publik:</strong> GitHub Issues bersifat publik. Jangan pernah memublikasikan info pribadi, alamat email, Client Secret Google API, atau token OAuth.</div>
+    </section>
+  </div>
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+    <h1>คู่มือการสนับสนุนและการแก้ปัญหา</h1>
+    <p class="lead">ศูนย์สนับสนุน PlainDrive โดยนักพัฒนาอิสระ <strong>hinatamaxxx</strong> รวบรวมตารางแก้ไขอาการที่พบบ่อย ขั้นตอนปรึกษา AI พร้อมบันทึกวินิจฉัยแบบปกปิดข้อมูล และช่องทางติดต่อ</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-th">
+      <h2 id="chk-title-th">1. อาการที่พบบ่อยและวิธีแก้ไข</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-th">
+        <table>
+          <caption class="visually-hidden">อาการที่พบบ่อยของ PlainDrive และวิธีแก้ไข</caption>
+          <thead>
+            <tr>
+              <th scope="col">อาการ / ข้อผิดพลาด</th>
+              <th scope="col">สาเหตุและวิธีแก้ไข</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>ประเภทไคลเอ็นต์ OAuth ใน Google Cloud ถูกตั้งเป็น "เว็บแอปพลิเคชัน" หรือประเภทอื่นที่ไม่ใช่เดสก์ท็อป ให้สร้างใหม่เป็นประเภท <strong>"แอปเดสก์ท็อป"</strong> แล้วลงทะเบียนไฟล์ JSON ที่ดาวน์โหลดมาใหม่ (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า Google API</a>)</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / การลงชื่อเข้าใช้หมดอายุใน ~7 วัน</th>
+              <td>สถานะการเผยแพร่ใน Google Auth Platform → "กลุ่มเป้าหมาย (Audience)" ยังเป็น <strong>"ทดสอบ"</strong> อยู่ ให้กด <strong>"เผยแพร่แอป"</strong> เพื่อเปลี่ยนเป็น <strong>"ใช้งานจริง"</strong> (ไม่ต้องส่งตรวจสอบ ไม่ต้องผูกบัตร และไม่ต้องสร้าง JSON ใหม่)</td>
+            </tr>
+            <tr>
+              <th scope="row">ลงชื่อเข้าใช้ไม่สำเร็จ / ไม่พบไดรฟ์หลังลงชื่อเข้าใช้</th>
+              <td>บนหน้าจอยินยอมของ Google ต้องทำเครื่องหมายที่ "ดู แก้ไข สร้าง และลบไฟล์ทั้งหมดใน Google ไดรฟ์ของคุณ" จึงจะลงชื่อเข้าใช้สำเร็จ หากหลังลงชื่อเข้าใช้ยังไม่เห็นไดรฟ์ในรายการ ให้ตรวจสอบหรือเพิ่มผ่าน <strong>"＋ เพิ่มไดรฟ์"</strong> ในหน้าไดรฟ์ PlainDrive จะเมาต์ไดรฟ์ของฉันทั้งหมดของแต่ละบัญชี Google ที่ลงชื่อเข้าใช้อยู่เสมอ หากต้องการลงชื่อออกหรือลบบัญชี ให้ใช้เมนู <code>⋯</code> มุมขวาบนของการ์ดแต่ละบัญชีใน การตั้งค่า → <strong>บัญชี</strong></td>
+            </tr>
+            <tr>
+              <th scope="row">ไม่สามารถเลือกโหมดไดรฟ์ USB เสมือนได้</th>
+              <td>ยังไม่ได้ติดตั้ง <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) แบบโอเพนซอร์ส หลังติดตั้งไม่ต้องรีสตาร์ตพีซี เพียงกลับมาที่ (เปิดใช้งาน) หน้าจอ <strong>การตั้งค่าไดรฟ์</strong> หรือ <strong>เพิ่มไดรฟ์</strong> ระบบจะตรวจจับใหม่โดยอัตโนมัติ (ไดรฟ์ที่เชื่อมต่ออยู่ซึ่งตั้งเป็นโหมด USB เสมือนไว้แล้วจะตรวจจับและเมาต์ใหม่ในพื้นหลังอัตโนมัติเช่นกัน)</td>
+            </tr>
+            <tr>
+              <th scope="row">ไม่สามารถเขียนทับบางส่วนของไฟล์เดิมที่มีขนาดเกิน 16 MiB ในโหมด USB เสมือน</th>
+              <td>เป็นข้อกำหนดของระบบสตรีมมิงที่ไม่สร้างไฟล์ชั่วคราวในเครื่อง การสร้างไฟล์ใหม่จากต้นหรือเขียนทับทั้งไฟล์ทำงานได้ทุกขนาด แต่<strong>การเขียนทับบางส่วน/แบบสุ่มหรือเขียนต่อท้ายไฟล์เดิมที่ใหญ่กว่า 16 MiB (ประมาณ 16.8 MB)</strong> จะคืนค่า <code>NotImplemented</code> สำหรับการเรนเดอร์จากโปรแกรมตัดต่อวิดีโอหรือการแก้ไขบางส่วนเกิน 16 MiB ให้บันทึกลงโฟลเดอร์ในเครื่องก่อนแล้วคัดลอกเข้าไดรฟ์ หรือลากวางลงใน PlainDrive Explorer</td>
+            </tr>
+            <tr>
+              <th scope="row">ไม่สามารถลบไดรฟ์ออกจากรายการ สลับโหมด หรือออกจากแอปได้</th>
+              <td>การลบออกจากรายการ การลงชื่อออกจาก Google และการสลับโหมดเมาต์จะถูกบล็อกเพื่อความปลอดภัยขณะกำลังถ่ายโอน มีไฟล์ที่ยังไม่อัปโหลดในโฟลเดอร์ซิงก์ หรือมีแอปอื่นเปิดไฟล์ในไดรฟ์อยู่ การออกจากแอปผ่านถาดระบบจะถูกบล็อกหากมีแอปอื่นเปิดไฟล์ค้างไว้ และหากกำลังถ่ายโอนอยู่จะมีหน้าต่างยืนยัน ("การถ่ายโอนที่กำลังดำเนินอยู่จะถูกยกเลิกด้วย") โดยจะยกเลิกเฉพาะเมื่อคุณยืนยัน (โหมดมาตรฐานและ <code>%TEMP%\PlainDrive-open</code> ตรวจจับแอปที่เปิดไฟล์ด้วย <code>FileShare.None</code> และ Windows Restart Manager ส่วนโหมด USB เสมือนตรวจจับผ่านการติดตาม Open Handle และเซสชันการเขียนของ Dokan) โปรดปิดแอปที่ใช้ไฟล์หรือรอให้การถ่ายโอนเสร็จแล้วลองใหม่</td>
+            </tr>
+            <tr>
+              <th scope="row">การอัปโหลดขนาดใหญ่หยุดลงแถว 750 GB ต่อวัน</th>
+              <td>ถึงขีดจำกัดของ Google Drive API ที่ <strong>750 GB ต่อวัน</strong> ต่อบัญชี ระบบจะรีเซ็ตอัตโนมัติหลังผ่านไปประมาณ 24 ชั่วโมง</td>
+            </tr>
+            <tr>
+              <th scope="row">ไม่เห็น Google เอกสารหรือชีต</th>
+              <td>ค่าเริ่มต้นแสดงเฉพาะไฟล์ไบนารีเพื่อให้ดูสะอาดตา เปิดใช้ การตั้งค่า → <strong>ทั่วไป</strong> → <strong>แสดงทางลัด Google เอกสาร ฯลฯ</strong> เพื่อแสดงเป็นทางลัด <code>.url</code> แบบอ่านอย่างเดียว</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-th">
+      <h2 id="ai-title-th">2. ปรึกษา AI พร้อมบันทึกการวินิจฉัย และตำแหน่งไฟล์บันทึก</h2>
+      <p>เนื่องจากเราเผยแพร่ข้อกำหนดทางการ (<code>llms.txt</code>) และขั้นตอนตั้งค่า Google API (<code>google-api-setup-guide.md</code>) ไว้สาธารณะ การนำข้อความวินิจฉัยที่ปกปิดข้อมูลซึ่งคัดลอกจากปุ่มในแอปไปวางใน ChatGPT, Claude หรือ Gemini จะช่วยหาสาเหตุได้อย่างรวดเร็ว (ไฟล์ <code>.log</code> บนดิสก์แทนที่ชื่อและพาธรายการ Drive ด้วย <code>[item xxxxxxxx]</code> ผ่าน <code>AppLog.Redacted</code> และเมื่อกดปุ่มคัดลอกในแอป <code>SanitizeDiagnosticLine</code> จะปิดบังอีเมล โทเค็น OAuth Windows SID และพาธผู้ใช้ในเครื่องเพิ่มเติม โปรดใช้ปุ่มคัดลอกในแอปเสมอแทนการแนบไฟล์ <code>.log</code> ดิบ)</p>
+      <ol class="steps">
+        <li>ใน PlainDrive เปิด <strong>เกี่ยวกับ</strong> → <strong>การสนับสนุนและบันทึก</strong> เพื่อเปิดหน้า <strong>การแก้ปัญหาและติดต่อ</strong></li>
+        <li>ตรวจสอบตัวอย่างว่าไม่มีข้อมูลส่วนบุคคล แล้วกด <strong>คัดลอกข้อความสำหรับปรึกษา AI</strong> หรือ <strong>คัดลอกเฉพาะบันทึกการวินิจฉัย</strong></li>
+        <li>วางลงใน AI ที่คุณใช้ด้วย <kbd>Ctrl+V</kbd> เพื่อสอบถาม</li>
+      </ol>
+      <p>ตำแหน่งไฟล์บันทึกสำหรับตรวจสอบเอง: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (เวอร์ชัน Microsoft Store แบบแพ็กเกจอยู่ที่ <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>)</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">เปิด llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">คลิปบอร์ดจะไม่ถูกแก้ไขจนกว่าคุณจะกดปุ่ม บันทึกวินิจฉัยและสถิติการใช้งานไม่มีการส่งอัตโนมัติไปยังเซิร์ฟเวอร์ภายนอก</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-th">
+      <h2 id="ch-title-th">3. ช่องทางแจ้งข้อบกพร่องและติดต่อสอบถาม</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>แบบฟอร์มติดต่อและข้อเสนอแนะ (Google ฟอร์ม / ไม่ต้องมีบัญชี GitHub)</h3>
+          <p>ส่งคำขอฟีเจอร์ ความคิดเห็น หรือรายงานข้อบกพร่องได้โดยไม่ต้องมีบัญชี GitHub ผ่าน Google ฟอร์มในแท็บใหม่ นักพัฒนา hinatamaxxx อ่านทุกข้อความเพื่อนำไปพัฒนาต่อ (ไม่สามารถรับประกันการตอบกลับรายบุคคลได้)</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">ไปที่หน้าติดต่อสอบถาม</a>
+        </div>
+        <div class="channel-item">
+          <h3>รายงานข้อบกพร่อง (GitHub Issues — สาธารณะ)</h3>
+          <p>โปรดแนบขั้นตอนการทำซ้ำพร้อมเนื้อหาจาก <strong>คัดลอกเฉพาะบันทึกการวินิจฉัย</strong> ในหน้าการสนับสนุนและบันทึก</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">เปิด GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>รายงานช่องโหว่ความปลอดภัยแบบส่วนตัว (GitHub Security Advisories)</h3>
+          <p>แจ้งช่องโหว่ด้านการยืนยันตัวตน สิทธิ์ หรือขอบเขตพาธแบบส่วนตัวผ่าน Security Advisories แทนการโพสต์สาธารณะ</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">เปิด Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>การซื้อ การชำระเงิน ใบเสร็จ และการคืนเงิน (ฝ่ายสนับสนุน Microsoft Store)</h3>
+          <p>การซื้อ การกู้คืนสิทธิ์ ใบเสร็จ และการคืนเงินดำเนินการโดย Microsoft Store ทั้งหมด (ผู้พัฒนาไม่สามารถเข้าถึงข้อมูลคำสั่งซื้อหรือการชำระเงินได้)</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">ประวัติการสั่งซื้อบัญชี Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>ข้อควรระวังหน้าสาธารณะ:</strong> GitHub Issues เปิดเผยต่อสาธารณะ ห้ามโพสต์ข้อมูลส่วนบุคคล อีเมล Client Secret ของ Google API หรือโทเค็น OAuth เด็ดขาด</div>
+    </section>
+  </div>
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+    <h1>Hướng dẫn hỗ trợ &amp; khắc phục sự cố</h1>
+    <p class="lead">Trung tâm hỗ trợ PlainDrive từ nhà phát triển độc lập <strong>hinatamaxxx</strong>. Bao gồm bảng xử lý sự cố thường gặp, cách hỏi AI kèm nhật ký chẩn đoán đã ẩn danh và các kênh liên hệ.</p>
+
+    <section class="doc-section" aria-labelledby="chk-title-vi">
+      <h2 id="chk-title-vi">1. Sự cố thường gặp &amp; cách khắc phục</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-labelledby="chk-title-vi">
+        <table>
+          <caption class="visually-hidden">Các sự cố thường gặp của PlainDrive và cách khắc phục</caption>
+          <thead>
+            <tr>
+              <th scope="col">Triệu chứng / Lỗi</th>
+              <th scope="col">Nguyên nhân &amp; Cách xử lý</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row"><code>redirect_uri_mismatch</code></th>
+              <td>Loại OAuth client trên Google Cloud đang để là "Ứng dụng web" hoặc loại khác không phải máy tính. Hãy tạo mới client loại <strong>"Ứng dụng máy tính (Desktop app)"</strong> rồi nhập lại tệp JSON mới (<a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Hướng dẫn thiết lập Google API</a>).</td>
+            </tr>
+            <tr>
+              <th scope="row"><code>access_denied</code> / Hết hạn đăng nhập sau ~7 ngày</th>
+              <td>Trạng thái trong Google Auth Platform → "Đối tượng (Audience)" vẫn đang ở <strong>"Thử nghiệm"</strong>. Nhấn <strong>"Xuất bản ứng dụng"</strong> để chuyển sang <strong>"Đang hoạt động"</strong> (không cần xét duyệt, không thanh toán, không cần tạo lại JSON).</td>
+            </tr>
+            <tr>
+              <th scope="row">Không hoàn tất đăng nhập / Không thấy ổ đĩa sau khi đăng nhập</th>
+              <td>Trên màn hình đồng ý của Google, bạn phải đánh dấu ô "Xem, chỉnh sửa, tạo và xóa tất cả các tệp của bạn trên Google Drive" rồi đăng nhập lại. Nếu chưa thấy ổ đĩa trong danh sách sau khi đăng nhập, hãy kiểm tra hoặc thêm tại <strong>"＋ Thêm ổ đĩa"</strong> trên màn hình Ổ đĩa. PlainDrive luôn gắn toàn bộ Drive của tôi cho mỗi tài khoản Google đang đăng nhập. Để đăng xuất hoặc xóa tài khoản, mở menu <code>⋯</code> ở góc trên bên phải mỗi thẻ tài khoản trong Cài đặt → <strong>Tài khoản</strong>.</td>
+            </tr>
+            <tr>
+              <th scope="row">Không chọn được chế độ ổ đĩa USB ảo</th>
+              <td>Chưa cài đặt <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2</a> (<code>DokanSetup.exe</code>) mã nguồn mở. Sau khi cài, không cần khởi động lại PC — chỉ cần quay lại (kích hoạt) màn hình <strong>Cài đặt ổ đĩa</strong> hoặc <strong>Thêm ổ đĩa</strong> để tự động phát hiện lại (các ổ đang kết nối vốn đặt chế độ USB ảo cũng tự phát hiện và gắn lại ở nền).</td>
+            </tr>
+            <tr>
+              <th scope="row">Không thể ghi đè một phần tệp có sẵn lớn hơn 16 MiB ở chế độ USB ảo</th>
+              <td>Đây là thiết kế truyền trực tiếp không tạo tệp tạm cục bộ. Tạo tệp mới từ đầu hoặc ghi đè toàn bộ tệp hoạt động với mọi kích thước, nhưng <strong>ghi đè một phần/ngẫu nhiên hoặc ghi nối tiếp lên tệp có sẵn lớn hơn 16 MiB (khoảng 16,8 MB)</strong> trả về <code>NotImplemented</code>. Với xuất tệp trực tiếp từ phần mềm dựng phim hoặc sửa từng phần trên 16 MiB, hãy lưu cục bộ trước rồi sao chép vào ổ đĩa hoặc kéo thả vào PlainDrive Explorer.</td>
+            </tr>
+            <tr>
+              <th scope="row">Không thể xóa ổ đĩa khỏi danh sách, đổi chế độ hoặc thoát ứng dụng</th>
+              <td>Xóa khỏi danh sách, đăng xuất Google và đổi chế độ gắn được chặn an toàn khi đang truyền tệp, còn tệp chưa tải lên trong thư mục đồng bộ hoặc có ứng dụng khác đang mở tệp trong ổ đĩa. Thoát ứng dụng từ khay hệ thống bị chặn khi có ứng dụng khác đang mở tệp; nếu đang có truyền tải, hộp thoại xác nhận ("Các quá trình truyền đang chạy cũng sẽ bị hủy") sẽ hiện ra và chỉ hủy khi bạn đồng ý (chế độ tiêu chuẩn và <code>%TEMP%\PlainDrive-open</code> phát hiện ứng dụng đang mở qua <code>FileShare.None</code> và Windows Restart Manager; chế độ USB ảo theo dõi handle mở và phiên ghi của Dokan). Hãy đóng ứng dụng đang dùng tệp hoặc chờ truyền xong rồi thử lại.</td>
+            </tr>
+            <tr>
+              <th scope="row">Tải lên dung lượng lớn dừng lại khoảng 750 GB mỗi ngày</th>
+              <td>Bạn đã chạm giới hạn Google Drive API là <strong>750 GB mỗi ngày</strong> cho mỗi tài khoản. Hạn mức sẽ tự khôi phục sau khoảng 24 giờ.</td>
+            </tr>
+            <tr>
+              <th scope="row">Không thấy Google Tài liệu hoặc Trang tính</th>
+              <td>Mặc định chỉ hiển thị tệp nhị phân cho gọn gàng. Bật Cài đặt → <strong>Chung</strong> → <strong>Hiển thị lối tắt Google Tài liệu, v.v.</strong> để hiển thị dưới dạng lối tắt <code>.url</code> chỉ đọc.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ai-title-vi">
+      <h2 id="ai-title-vi">2. Hỏi AI kèm nhật ký chẩn đoán &amp; vị trí lưu nhật ký</h2>
+      <p>Vì tài liệu đặc tả chính thức (<code>llms.txt</code>) và hướng dẫn Google API (<code>google-api-setup-guide.md</code>) được công khai, dán văn bản chẩn đoán đã ẩn danh sao chép từ ứng dụng vào ChatGPT, Claude hoặc Gemini sẽ giúp tìm nhanh lỗi cấu hình (tệp <code>.log</code> trên đĩa thay tên/đường dẫn mục Drive bằng <code>[item xxxxxxxx]</code> qua <code>AppLog.Redacted</code>, và khi bấm nút sao chép trong ứng dụng, <code>SanitizeDiagnosticLine</code> che thêm email, token OAuth, Windows SID và đường dẫn người dùng cục bộ; luôn dùng nút sao chép trong ứng dụng thay vì gửi tệp <code>.log</code> thô).</p>
+      <ol class="steps">
+        <li>Trong PlainDrive, mở <strong>Giới thiệu</strong> → <strong>Hỗ trợ và nhật ký</strong> để mở màn hình <strong>Khắc phục sự cố &amp; Liên hệ</strong>.</li>
+        <li>Kiểm tra bản xem trước không chứa thông tin cá nhân rồi nhấn <strong>Sao chép văn bản hỏi AI</strong> hoặc <strong>Chỉ sao chép nhật ký chẩn đoán</strong>.</li>
+        <li>Dán vào AI của bạn bằng <kbd>Ctrl+V</kbd> để gửi câu hỏi.</li>
+      </ol>
+      <p>Vị trí tệp nhật ký khi xem thủ công: <code>%LOCALAPPDATA%\PlainDrive\logs</code> (bản đóng gói Microsoft Store: <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Local\PlainDrive\logs</code>).</p>
+      <div class="actions">
+        <a class="btn btn-primary" href="./llms.txt" target="_blank" rel="noopener noreferrer">Mở llms.txt</a>
+        <a class="btn" href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Hướng dẫn thiết lập Google API</a>
+        <a class="btn" href="./google-api-setup-guide.md" target="_blank" rel="noopener noreferrer">google-api-setup-guide.md</a>
+      </div>
+      <div class="note">Bảng nhớ tạm không thay đổi cho tới khi bạn bấm nút. Nhật ký chẩn đoán và thống kê sử dụng không bao giờ tự gửi tới máy chủ bên ngoài.</div>
+    </section>
+
+    <section class="doc-section" aria-labelledby="ch-title-vi">
+      <h2 id="ch-title-vi">3. Báo lỗi &amp; kênh liên hệ</h2>
+      <div class="channel-list">
+        <div class="channel-item">
+          <h3>Biểu mẫu liên hệ &amp; góp ý (Google Biểu mẫu / Không cần tài khoản GitHub)</h3>
+          <p>Gửi yêu cầu tính năng, góp ý hoặc báo lỗi không cần tài khoản GitHub qua Google Biểu mẫu trong tab mới. Nhà phát triển hinatamaxxx đọc tất cả để cải tiến các bản cập nhật (không cam kết phản hồi riêng từng tin nhắn).</p>
+          <a class="btn btn-primary" href="./contact.html" data-nav-page="contact.html">Đến trang Liên hệ</a>
+        </div>
+        <div class="channel-item">
+          <h3>Báo lỗi &amp; sự cố (GitHub Issues — Công khai)</h3>
+          <p>Vui lòng kèm các bước tái hiện và nội dung từ <strong>Chỉ sao chép nhật ký chẩn đoán</strong> trong Hỗ trợ và nhật ký.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/issues" target="_blank" rel="noopener noreferrer">Mở GitHub Issues</a>
+        </div>
+        <div class="channel-item">
+          <h3>Báo cáo lỗ hổng bảo mật riêng tư (GitHub Security Advisories)</h3>
+          <p>Báo cáo riêng tư các lỗ hổng về xác thực, phân quyền hoặc ranh giới đường dẫn qua Security Advisories thay vì Issue công khai.</p>
+          <a class="btn" href="https://github.com/hinatamaxxx/PlainDrive/security/advisories/new" target="_blank" rel="noopener noreferrer">Mở Security Advisories</a>
+        </div>
+        <div class="channel-item">
+          <h3>Mua hàng, thanh toán, hóa đơn &amp; hoàn tiền (Hỗ trợ Microsoft Store)</h3>
+          <p>Mua hàng, khôi phục giấy phép, hóa đơn và hoàn tiền hoàn toàn do Microsoft Store xử lý (nhà phát triển không thể truy cập thông tin đơn hàng hay thanh toán).</p>
+          <a class="btn" href="https://account.microsoft.com/billing/orders" target="_blank" rel="noopener noreferrer">Lịch sử đơn hàng Tài khoản Microsoft</a>
+        </div>
+      </div>
+      <div class="warn"><strong>Lưu ý trang công khai:</strong> GitHub Issues được hiển thị công khai. Tuyệt đối không đăng thông tin cá nhân, email, Client Secret Google API hay token OAuth.</div>
+    </section>
+  </div>
 </main>
 
 <footer class="site-footer">
-  <nav class="footer-nav" aria-label="フッター">
-    <a href="./index.html">ホーム</a>
-    <a href="./guides/index.html">活用ガイド</a>
-    <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-    <a href="./support.html" aria-current="page">サポート</a>
-    <a href="./contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-    <a href="./privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+  <nav class="footer-nav" data-i18n-aria="footerAria" aria-label="フッター">
+    <a href="./index.html" data-nav-page="index.html" data-i18n="footHome">ホーム</a>
+    <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="footArticles">活用ガイド</a>
+    <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./support.html" data-nav-page="support.html" data-i18n="footSupport" aria-current="page">サポート</a>
+    <a href="./contact.html" data-nav-page="contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+    <a href="./privacy.html" data-nav-page="privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
     <a href="./llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
-    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <a href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="footGithub">GitHub</a>
   </nav>
-  <p class="footer-legal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
+  <p class="footer-legal" data-i18n="footLegal">© ひなたMAX@hinatamaxxx. All rights reserved.</p>
 </footer>
 
 <script>
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
-  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  var LANG_KEY = 'plaindrive-lang';
+  var TITLES = {
+    ja: "サポート＆トラブル解決ガイド — PlainDrive",
+    en: "Support & Troubleshooting Guide — PlainDrive",
+    'zh-Hans': "支持与故障排查指南 — PlainDrive",
+    'zh-Hant': "支援與疑難排解指南 — PlainDrive",
+    ko: "지원 및 문제 해결 가이드 — PlainDrive",
+    es: "Guía de soporte y solución de problemas — PlainDrive",
+    'pt-BR': "Guia de suporte e solução de problemas — PlainDrive",
+    fr: "Guide d’assistance et de dépannage — PlainDrive",
+    de: "Support & Fehlerbehebung — PlainDrive",
+    id: "Panduan Dukungan & Pemecahan Masalah — PlainDrive",
+    th: "คู่มือการสนับสนุนและการแก้ปัญหา — PlainDrive",
+    vi: "Hướng dẫn hỗ trợ & khắc phục sự cố — PlainDrive"
+  };
+  var UI = {
+    ja: { skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navFaq: 'よくある質問', navPricing: '価格', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート', themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語', footerAria: 'フッター', footHome: 'ホーム', footArticles: '活用ガイド', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', footGithub: 'GitHub', footLegal: '© ひなたMAX@hinatamaxxx. All rights reserved.' },
+    en: { skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navFaq: 'FAQ', navPricing: 'Pricing', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support', themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language', footerAria: 'Footer', footHome: 'Home', footArticles: 'Guides', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hans': { skip: '跳至正文', navAria: '站点导航', navHow: '原理', navFaq: '常见问题', navPricing: '价格', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持', themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言', footerAria: '页脚', footHome: '首页', footArticles: '使用指南', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'zh-Hant': { skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navFaq: '常見問題', navPricing: '價格', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援', themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言', footerAria: '頁尾', footHome: '首頁', footArticles: '活用指南', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    ko: { skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navFaq: '자주 묻는 질문', navPricing: '가격', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원', themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어', footerAria: '푸터', footHome: '홈', footArticles: '활용 가이드', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    es: { skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navFaq: 'Preguntas frecuentes', navPricing: 'Precio', navArticles: 'Guías', navGuide: 'Guía API', navSupport: 'Soporte', themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Pie de página', footHome: 'Inicio', footArticles: 'Guías', footGuide: 'Guía de configuración de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    'pt-BR': { skip: 'Ir para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navFaq: 'Perguntas frequentes', navPricing: 'Preço', navArticles: 'Guias', navGuide: 'Guia API', navSupport: 'Suporte', themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (sistema)', langLabel: 'Idioma', footerAria: 'Rodapé', footHome: 'Início', footArticles: 'Guias', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    fr: { skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navFaq: 'FAQ', navPricing: 'Tarif', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance', themeGroup: 'Thème de couleur', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (système)', langLabel: 'Langue', footerAria: 'Pied de page', footHome: 'Accueil', footArticles: 'Guides', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    de: { skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navFaq: 'FAQ', navPricing: 'Preis', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support', themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache', footerAria: 'Fußzeile', footHome: 'Start', footArticles: 'Ratgeber', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    id: { skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navFaq: 'FAQ', navPricing: 'Harga', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan', themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (sistem)', langLabel: 'Bahasa', footerAria: 'Footer', footHome: 'Beranda', footArticles: 'Panduan', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    th: { skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navFaq: 'คำถามที่พบบ่อย', navPricing: 'ราคา', navArticles: 'คู่มือใช้งาน', navGuide: 'ตั้งค่า API', navSupport: 'การสนับสนุน', themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา', footerAria: 'ส่วนท้าย', footHome: 'หน้าแรก', footArticles: 'คู่มือใช้งาน', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'การสนับสนุน', footContact: 'ติดต่อสอบถาม', footPrivacy: 'นโยบายความเป็นส่วนตัว', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' },
+    vi: { skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang', navHow: 'Cách hoạt động', navFaq: 'Hỏi đáp', navPricing: 'Giá', navArticles: 'Hướng dẫn', navGuide: 'Cài đặt API', navSupport: 'Hỗ trợ', themeGroup: 'Giao diện màu', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (hệ thống)', langLabel: 'Ngôn ngữ', footerAria: 'Chân trang', footHome: 'Trang chủ', footArticles: 'Hướng dẫn', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', footGithub: 'GitHub', footLegal: '© hinatamaxxx. All rights reserved.' }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
@@ -570,16 +1796,71 @@
     var mt = document.getElementById('meta-theme-color');
     if (mt) { mt.setAttribute('content', t === 'dark' ? '#0b0f19' : '#f8fafc'); }
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var target = a.getAttribute('data-nav-page');
+      if (target) {
+        a.setAttribute('href', ['.', target].join('/') + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
+
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
+  applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
+
   if (mq && mq.addEventListener) {
     mq.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
-    if (ev.key === THEME_KEY) { applyTheme(storedMode(), false); }
+    if (ev.key === THEME_KEY) {
+      applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
+    }
   });
-  applyTheme(storedMode(), false);
 })();
 </script>
 </body>

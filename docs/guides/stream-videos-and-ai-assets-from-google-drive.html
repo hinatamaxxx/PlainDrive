@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>4K 動画・RAW 写真・生成 AI 素材で埋まる 256GB/512GB ノート PC の SSD を解放するストリーミング活用術</title>
 <meta name="description" content="4K 動画、RAW 写真、ComfyUI や Stable Diffusion の出力画像・モデル素材で圧迫されがちなノート PC の SSD を、PlainDrive の仮想 USB ドライブ（SSD 消費 0 バイト）と専用エクスプローラー直接アップロードで解放する実践ワークフローを紹介します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/stream-videos-and-ai-assets-from-google-drive.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,48 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang && navigator.languages && navigator.languages.length) {
+    for (var i = 0; i < navigator.languages.length; i++) {
+      lang = normLang(navigator.languages[i]);
+      if (lang) { break; }
+    }
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +101,20 @@
       "description": "4K 動画、RAW 写真、ComfyUI や Stable Diffusion の出力画像・モデル素材で圧迫されがちなノート PC の SSD を、PlainDrive の仮想 USB ドライブ（SSD 消費 0 バイト）と専用エクスプローラー直接アップロードで解放する実践ワークフローを紹介します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -232,19 +300,39 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
+
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
     font-size: var(--text-body);
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
+  }
+  html:lang(ja) body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
+    font-weight: 500;
   }
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -535,7 +623,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +649,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JAPANESE ================= -->
+  <div data-pane="ja" lang="ja">
   <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放する活用術</span>
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放する活用術</span>
   </nav>
   <article>
     <h1>4K 動画・RAW 写真・生成 AI 素材で埋まる 256GB/512GB ノート PC の SSD を解放するストリーミング活用術</h1>
@@ -637,45 +738,805 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
-
-  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
-    <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
-      <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
-      </div>
-    </form>
-  </dialog>
 
   <section class="related">
     <h2>関連ガイド</h2>
     <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
-          <li><a href="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
-          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
     </ul>
   </section>
+  </div>
+
+  <!-- ================= ENGLISH ================= -->
+  <div data-pane="en" lang="en">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Free Up a 256GB/512GB Laptop SSD Filled with 4K Video, RAW &amp; AI Assets</span>
+  </nav>
+  <article>
+    <h1>Streaming Workflow to Free Up a 256GB/512GB Laptop SSD Filled with 4K Video, RAW Photos &amp; Generative AI Assets</h1>
+    <div class="meta">Updated: December 21, 2026 &middot; Reading time: ~4 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Key Takeaways (3-Bullet Summary)</strong>
+      <ul>
+        <li>Offload 4K video footage, RAW photos, and generative AI outputs or recordings to Google Drive and mount them via PlainDrive’s <strong>Virtual USB Drive (D:/Z:)</strong> to seek, play, and browse with 0 bytes of local SSD file payload consumption (excluding app settings/metadata).</li>
+        <li>When uploading large batches of assets, click <strong>“Open in PlainDrive”</strong> on the drive card and drag &amp; drop (or press <code>Ctrl+V</code>) directly into the dedicated Explorer—streaming straight to the cloud without creating local temporary copies.</li>
+        <li>Splitting multi-terabyte initial migrations into daily batches respecting Google Drive’s <strong>750 GB per account per day limit</strong> keeps transfers smooth and reliable.</li>
+      </ul>
+    </div>
+
+    <h2>1. Why Creator &amp; Generative AI Workloads Quickly Exhaust Laptop SSDs</h2>
+    <p>4K/60fps camera footage, mirrorless RAW photos, thousands of PNG outputs from ComfyUI or Stable Diffusion, and gameplay clips easily pass 100GB–300GB in just a few weeks. On a 256GB or 512GB laptop, usable free space after Windows and installed apps is even tighter.</p>
+    <p>Carrying an external SSD everywhere risks loss or forgetting a cable, while conventional sync clients quickly refill your local SSD with cache files. With PlainDrive’s Virtual USB Drive mode, a high-capacity Google Drive plan (such as 2TB) works as an external media library that consumes zero local SSD file space.</p>
+
+    <h2>2. Recommended 3-Step Practical Workflow</h2>
+    <ol>
+      <li><strong>Keep active work on local SSD, offload finished folders directly via “Open in PlainDrive”:</strong> Render videos and run AI generation batches on your fast internal SSD. Once a folder is finished, drag &amp; drop or paste (<code>Ctrl+V</code>) directly into PlainDrive’s tabbed dedicated Explorer (“Open in PlainDrive”). Transfers stream directly without temporary copies while displaying a 60fps progress bar and real-time speed graph.</li>
+      <li><strong>Clean up local originals after verifying completion:</strong> Confirm the upload finished in the dedicated Explorer or Google Drive on the Web, then remove the archived local files to reclaim SSD space (for irreplaceable originals, keep an independent 3-2-1 backup on an external HDD or second storage).</li>
+      <li><strong>Browse &amp; seek past footage from Virtual USB (<code>Z:</code>) with 0-byte SSD impact:</strong> Open 4K videos, RAW photos, and AI outputs directly from <code>Z:</code> in VLC or your image viewer. HTTP <code>Range</code> requests and a 1 MiB RAM sliding read-ahead buffer let you scrub through videos without piling up cache on your local SSD.</li>
+    </ol>
+
+    <h2>3. Two Technical Specifications to Keep in Mind for Video &amp; AI Workflows</h2>
+    <div class="warn">
+      <strong>Tips to Avoid Two Common Bottlenecks</strong>
+      <ul>
+        <li><strong>Point video editor exports to your local SSD first:</strong> Virtual USB Drive mode does not support partial/random overwrites, appends, or backward-seek writes to existing files larger than 16 MiB (approx. 16.8 MB) (returning <code>NotImplemented</code>; sequential new copies and full-file overwrites from offset 0 stream regardless of file size). Set Premiere, DaVinci Resolve, or direct ZIP extraction targets to a local staging folder, then copy the finished file to <code>Z:</code> or the dedicated Explorer.</li>
+        <li><strong>Google Drive’s “750 GB per account per day” quota:</strong> Google Drive caps total uploads and server-side copies at 750 GB per account every 24 hours (reads, video playback, and same-drive moves do not count). For initial migrations exceeding 1 TB, upload folder by folder across multiple days for trouble-free completion.</li>
+      </ul>
+    </div>
+
+    <h2>Frequently Asked Questions</h2>
+    <h3>Does seeking directly inside a 4K video on the Virtual USB drive (Z:) stutter?</h3>
+    <p>HTTP <code>Range</code> requests combined with a 1 MiB RAM sliding read-ahead buffer fetch only the byte range needed when you jump to a timestamp. Actual playback smoothness depends on your internet download speed and the video’s bitrate.</p>
+    <h3>When uploading tens of thousands of AI images at once, is Windows File Explorer or the dedicated PlainDrive Explorer faster?</h3>
+    <p>Dragging &amp; dropping (or pressing <code>Ctrl+V</code>) directly into the dedicated “Open in PlainDrive” Explorer is recommended. It avoids contention with Windows File Explorer thumbnailers and antivirus read-backs while showing real-time progress and transfer speed.</p>
+    <h3>Does organizing asset folders (moving them to another folder on the same drive) consume bandwidth or the 750 GB daily limit?</h3>
+    <p>No. Moving or renaming items within the same drive in PlainDrive Explorer updates metadata via the Google Drive API instantly with 0 bytes downloaded and does not count against the 750 GB limit (duplicating files uses per-file server-side <code>files.copy</code>, skipping shortcuts or items without copy permission).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the Free Demo First</h2>
+    <p>Download PlainDrive free from the Microsoft Store and click “Try the demo drive without setup” in the welcome wizard to explore the built-in read-only demo drive—no OAuth JSON or Google sign-in required. Connect your own Google Drive with a quick pre-purchase connection check, then unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Download Free Trial</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Guides</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">How to Direct-Mount Google Drive as a 0-Byte SSD Virtual USB Drive (D:/Z:)</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Why Google Drive for Desktop Bloats Your C: Drive Cache &amp; How to Fix It</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Safety Design Preventing Accidental Deletion &amp; Unsaved Exits</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SIMPLIFIED CHINESE ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+  <nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南</a> &gt; <span aria-current="page">用流式挂载释放被 4K 视频、RAW 与 AI 素材塞满的 SSD</span>
+  </nav>
+  <article>
+    <h1>释放被 4K 视频、RAW 照片与生成式 AI 素材塞满的 256GB/512GB 笔记本 SSD：流式挂载实战指南</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 阅读时间：约4分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>核心结论（3 点速览）</strong>
+      <ul>
+        <li>将 4K 视频、RAW 照片、生成式 AI 输出图与录屏素材转移到 Google 云端硬盘，并用 PlainDrive 的<strong>虚拟 USB 驱动器（D:/Z:）</strong>挂载，可在文件本体占用本地 SSD 0 字节（管理数据等除外）的前提下直接拖动进度条播放与浏览。</li>
+        <li>批量上传海量素材时，点击驱动器卡片上的<strong>“在 PlainDrive 中打开”</strong>，直接拖放或 <code>Ctrl+V</code> 粘贴到专用资源管理器，无需生成本地临时副本即可直传云端。</li>
+        <li>了解 Google 云端硬盘的<strong>单账号每日 750 GB 上限</strong>并按批拆分上传，即可稳定完成数 TB 级素材迁移。</li>
+      </ul>
+    </div>
+
+    <h2>1. 为什么创作与生成式 AI 场景下笔记本 SSD 很快告急</h2>
+    <p>4K/60fps 拍摄素材、微单 RAW 照片、ComfyUI 或 Stable Diffusion 生成的大量 PNG 图像以及游戏录屏片段，工作几周便会轻松突破 100GB–300GB。对于 256GB / 512GB 笔记本电脑，扣除系统与软件后可用空间更加捉襟见肘。</p>
+    <p>随身携带外接 SSD 容易遗失或忘带，而传统同步客户端又会因本地缓存重新占满 SSD。使用 PlainDrive 虚拟 USB 驱动器模式，即可把 Google 云端硬盘的大容量套餐（如 2TB）变成“不占本地 SSD 的外置素材库”。</p>
+
+    <h2>2. 推荐实战工作流（3 步）</h2>
+    <ol>
+      <li><strong>制作中放本地 SSD，告一段落后通过“在 PlainDrive 中打开”直传归档：</strong>视频导出和 AI 批量出图期间写入高速内置 SSD；完成后将文件夹直接拖放或 <code>Ctrl+V</code> 到 PlainDrive 的多标签专用资源管理器（“在 PlainDrive 中打开”）。无需本地临时拷贝，可实时查看 60fps 进度条与传输速度曲线。</li>
+      <li><strong>确认传完后清理本地原件：</strong>在专用资源管理器或网页版 Google 云端硬盘确认上传完成后，清理本地已归档文件以释放 SSD 空间（※ 重要原件建议遵循 3-2-1 原则，额外在移动硬盘等独立介质留存备份）。</li>
+      <li><strong>在虚拟 USB（<code>Z:</code>）以 0 字节 SSD 占用回看与快进播放：</strong>需要翻看 4K 视频、RAW 照片或 AI 生成图时，直接用 VLC 或看图软件从 <code>Z:</code> 盘打开。借助 HTTP <code>Range</code> 与 RAM 1 MiB 滑动预读缓冲，拖动进度条快进也不会在本地 SSD 堆积缓存。</li>
+    </ol>
+
+    <h2>3. 视频剪辑与 AI 创作需牢记的两项技术规格</h2>
+    <div class="warn">
+      <strong>提前规避两大常见卡点</strong>
+      <ul>
+        <li><strong>剪辑软件导出目标请先设为本地 SSD：</strong>虚拟 USB 驱动器模式不支持对超过 16 MiB（约 16.8 MB）的既有文件进行局部/随机覆写、追加或回退寻址写入（返回 <code>NotImplemented</code>；从文件头开始的全新复制或整文件覆写不受大小限制，均支持流式上传）。请将 Premiere / DaVinci Resolve 渲染输出或 ZIP 直接解压路径设为本地临时目录，完成后再复制到 <code>Z:</code> 或专用资源管理器。</li>
+        <li><strong>Google 云端硬盘“单账号每日 750 GB”上限：</strong>根据 Google 云端硬盘规则，单个账号每 24 小时累计上传与复制上限为 750 GB（读取、播放与同盘移动不计入）。超过 1 TB 的初次迁移建议按文件夹分多天上传。</li>
+      </ul>
+    </div>
+
+    <h2>常见问题</h2>
+    <h3>从虚拟 USB 驱动器（Z:）直接拖动进度条播放 4K 视频会卡顿吗？</h3>
+    <p>通过 HTTP <code>Range</code> 请求与 RAM 1 MiB 滑动预读缓冲，跳转播放位置时仅拉取所需片段。实际流畅度取决于您的网络下行带宽与视频码率。</p>
+    <h3>一次性上传数万张生成式 AI 图片时，走系统资源管理器还是专用资源管理器更快？</h3>
+    <p>建议直接拖放（或 <code>Ctrl+V</code>）至“在 PlainDrive 中打开”的专用资源管理器。它不易与 Windows 资源管理器的缩略图生成或杀软回读争抢资源，且可实时查看进度和传输速度。</p>
+    <h3>在同一驱动器内整理素材文件夹（移动到其他文件夹）会消耗流量或 750 GB 上限吗？</h3>
+    <p>不会。在 PlainDrive 资源管理器内执行同盘移动或重命名无需下载文件本体，仅通过 Google Drive API 更新元数据即可 0 字节瞬时完成，也不计入 750 GB 上限（复制操作则会逐文件调用服务端 <code>files.copy</code>，快捷方式和无复制权限项会被跳过）。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下载免费试用版亲自体验</h2>
+    <p>从 Microsoft Store 免费下载 PlainDrive，在欢迎向导中点击“无需配置，试用演示驱动器”，无需 OAuth 密钥 JSON 也无需登录 Google，即可通过应用内置的只读演示驱动器立即体验操作手感与响应速度。通过购前快速连接检测后，即可借助应用内买断许可（无订阅月费）无限制使用自己的 Google 云端硬盘。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（试用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">将 Google 云端硬盘直接挂载为 0 字节 SSD 占用的虚拟 USB（D:/Z:）</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">桌面版 Google 云端硬盘导致 C 盘缓存暴涨的原因与解决办法</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">防止云端直连误删与未保存退出的安全架构设计</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TRADITIONAL CHINESE ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+  <nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南</a> &gt; <span aria-current="page">串流掛載釋放被 4K 影片、RAW 與 AI 素材塞滿的 SSD</span>
+  </nav>
+  <article>
+    <h1>釋放被 4K 影片、RAW 照片與生成式 AI 素材塞滿的 256GB/512GB 筆電 SSD 串流活用術</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約4分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 點重點）</strong>
+      <ul>
+        <li>將 4K 影片、RAW 照片、生成式 AI 輸出圖與錄影素材退避至 Google 雲端硬碟，透過 PlainDrive 的<strong>虛擬 USB 磁碟（D:/Z:）</strong>掛載，即可在檔案本體佔用本機 SSD 0 位元組（管理資料等除外）的情況下直接跳轉播放與瀏覽。</li>
+        <li>大量批次上傳素材時，點擊磁碟卡片的<strong>「在 PlainDrive 中開啟」</strong>，直接拖放或 <code>Ctrl+V</code> 貼上至專用檔案總管，無需產生本機暫存副本即可直傳雲端。</li>
+        <li>搭配 Google 雲端硬碟的<strong>單一帳戶每日 750 GB 上限</strong>分批作業，數 TB 規模的移轉也能穩定完成。</li>
+      </ul>
+    </div>
+
+    <h2>1. 為何創作者與生成式 AI 用途會讓筆電 SSD 迅速爆滿</h2>
+    <p>4K/60fps 拍攝素材、無反相機 RAW 照片、ComfyUI 或 Stable Diffusion 產出的海量 PNG 圖檔與遊戲錄影，短短幾週就輕鬆突破 100GB–300GB。256GB / 512GB 筆電扣除作業系統與程式後，實際可用空間更加緊繃。</p>
+    <p>隨身攜帶外接 SSD 容易遺失或忘記接線，而傳統同步軟體又會讓本機快取重新吃滿 SSD。善用 PlainDrive 的虛擬 USB 磁碟模式，就能將 Google 雲端硬碟大容量方案（如 2TB）化作「不佔本機 SSD 的外接素材庫」。</p>
+
+    <h2>2. 推薦實戰工作流（3 步驟）</h2>
+    <ol>
+      <li><strong>製作中留在本機 SSD，告一段落後透過「在 PlainDrive 中開啟」直接退避：</strong>剪輯輸出或 AI 批次生圖時先寫入高速內建 SSD，完成後將資料夾直接拖放或 <code>Ctrl+V</code> 至 PlainDrive 的分頁式專用檔案總管（「在 PlainDrive 中開啟」）。不佔暫存空間，並可即時監看 60fps 進度條與速度圖表。</li>
+      <li><strong>確認上傳完畢後整理本機原檔：</strong>在專用檔案總管或網頁版 Google 雲端硬碟確認完成後，即可清理本機已歸檔檔案釋放 SSD（※ 重要原檔建議依 3-2-1 原則於外接硬碟等獨立媒體保留備份）。</li>
+      <li><strong>過往素材透過虛擬 USB（<code>Z:</code>）以 0 位元組 SSD 佔用瀏覽與快轉播放：</strong>需要回顧 4K 影片、RAW 照片或 AI 圖片時，直接從 <code>Z:</code> 槽以 VLC 或看圖軟體開啟。透過 HTTP <code>Range</code> 與 RAM 1 MiB 滑動預讀緩衝，拉動時間軸播放也不會在本機 SSD 堆積快取。</li>
+    </ol>
+
+    <h2>3. 影片剪輯與 AI 創作必知的 2 項技術規格</h2>
+    <div class="warn">
+      <strong>事前避開兩大常見瓶頸的技巧</strong>
+      <ul>
+        <li><strong>剪輯軟體直接輸出位置請指定本機 SSD：</strong>虛擬 USB 磁碟模式不支援對超過 16 MiB（約 16.8 MB）的既有檔案進行局部／隨機覆寫、附加或往回尋址寫入（回傳 <code>NotImplemented</code>；從檔頭開始的新增複製或整檔覆寫不限大小皆支援串流上傳）。請將 Premiere / DaVinci Resolve 輸出目標或 ZIP 直接解壓位置設為本機暫存資料夾，完成後再複製到 <code>Z:</code> 或專用檔案總管。</li>
+        <li><strong>Google 雲端硬碟「單帳戶每日 750 GB」上限：</strong>依 Google 雲端硬碟規範，單一帳戶每 24 小時累計上傳與複製上限為 750 GB（讀取、播放與同磁碟移動不計入）。超過 1 TB 的初期搬移建議依資料夾分日上傳。</li>
+      </ul>
+    </div>
+
+    <h2>常見問題</h2>
+    <h3>從虛擬 USB 磁碟（Z:）直接拉動時間軸播放 4K 影片會卡頓嗎？</h3>
+    <p>憑藉 HTTP <code>Range</code> 請求與 RAM 1 MiB 滑動預讀緩衝，跳轉播放位置時僅抓取所需區段；實際流暢度取決於您的網路下載頻寬與影片位元率。</p>
+    <h3>一次上傳數萬張 AI 生成圖片時，用 Windows 檔案總管還是專用檔案總管較快？</h3>
+    <p>建議直接拖放（或 <code>Ctrl+V</code>）至「在 PlainDrive 中開啟」的專用檔案總管。較不易與 Windows 檔案總管的縮圖生成或防毒掃描回讀衝突，並可即時掌握進度與傳輸速度。</p>
+    <h3>在同一磁碟內整理素材資料夾（移至其他資料夾）會消耗流量或 750 GB 上限嗎？</h3>
+    <p>不會。在 PlainDrive 檔案總管內進行同磁碟移動或重新命名不需下載檔案本體，僅透過 Google Drive API 更新中繼資料即可 0 位元組瞬間完成，也不計入 750 GB 上限（複製則會逐檔呼叫伺服器端 <code>files.copy</code>，捷徑與無複製權限項目將略過）。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下載免費試用版親自體驗</h2>
+    <p>從 Microsoft Store 免費下載 PlainDrive，在初次精靈點擊「免設定試用展示磁碟」，無須 OAuth 金鑰 JSON 或 Google 登入，就能透過內建唯讀展示磁碟即刻感受操作手感與速度。完成購前簡易連線測試後，即可透過應用程式內買斷授權（無月費訂閱）無限制使用自己的 Google 雲端硬碟。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（試用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">將 Google 雲端硬碟直接掛載為 0 位元組 SSD 佔用的虛擬 USB（D:/Z:）</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">電腦版 Google 雲端硬碟導致 C 槽快取膨脹的原因與解法</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">防止雲端直連誤刪與未存檔關閉的安全設計</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KOREAN ================= -->
+  <div data-pane="ko" lang="ko">
+  <nav class="breadcrumb" aria-label="탐색 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드</a> &gt; <span aria-current="page">4K 영상·RAW·생성형 AI 소재로 찬 SSD 비우는 스트리밍 활용법</span>
+  </nav>
+  <article>
+    <h1>4K 영상·RAW 사진·생성형 AI 소재로 가득 찬 256GB/512GB 노트북 SSD를 비우는 스트리밍 활용법</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 예상 읽기 시간: 약 4분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 요약 (3줄 정리)</strong>
+      <ul>
+        <li>4K 영상, RAW 사진, 생성형 AI 출력 이미지와 녹화 소재를 Google 드라이브로 옮기고 PlainDrive의 <strong>가상 USB 드라이브(D:/Z:)</strong>로 마운트하면 파일 본체의 로컬 SSD 소비 0바이트(관리 데이터 등 제외) 상태로 탐색 재생과 목록 열람이 가능합니다.</li>
+        <li>대량의 소재를 한꺼번에 올릴 때는 드라이브 카드의 <strong>‘PlainDrive에서 열기’</strong> 전용 탐색기로 드래그 앤 드롭(또는 <code>Ctrl+V</code>)하면 로컬 임시 복사본 없이 클라우드로 직접 전송할 수 있습니다.</li>
+        <li>Google 드라이브 사양인 <strong>계정당 1일 750 GB 업로드 한도</strong>에 맞춰 배치를 나누면 수 TB 규모의 이관도 안정적으로 마칠 수 있습니다.</li>
+      </ul>
+    </div>
+
+    <h2>1. 크리에이터·생성형 AI 작업에서 내장 SSD가 금세 한계에 도달하는 이유</h2>
+    <p>4K/60fps 촬영 원본, 미러리스 RAW 사진, ComfyUI나 Stable Diffusion이 생성한 수많은 PNG 이미지, 게임 녹화 클립은 몇 주만 작업해도 100GB~300GB를 훌쩍 넘깁니다. 256GB/512GB 노트북에서는 OS와 앱 영역을 빼면 실제 가용 공간이 훨씬 더 빠듯합니다.</p>
+    <p>외장 SSD를 늘 휴대하면 분실이나 케이블 누락 위험이 따르고, 일반 동기화 앱은 로컬 캐시가 결국 SSD를 다시 채워 버립니다. PlainDrive의 가상 USB 드라이브 모드를 쓰면 Google 드라이브 대용량 요금제(2TB 등)를 ‘로컬 SSD를 쓰지 않는 외장 소재 저장소’로 활용할 수 있습니다.</p>
+
+    <h2>2. 추천 실전 워크플로 (3단계)</h2>
+    <ol>
+      <li><strong>작업 중에만 로컬 SSD 사용, 마무리되면 ‘PlainDrive에서 열기’로 직접 이관:</strong> 영상 인코딩이나 AI 배치 생성 중에는 빠른 내장 SSD에 기록하고, 일단락된 폴더는 PlainDrive의 ‘PlainDrive에서 열기’(탭 지원 전용 탐색기)로 드래그 앤 드롭 또는 <code>Ctrl+V</code>로 바로 업로드합니다. 임시 복사본 없이 60fps 진행률 막대와 실시간 속도 그래프를 보며 전송할 수 있습니다.</li>
+      <li><strong>완료 확인 후 로컬 원본 정리:</strong> 전용 탐색기나 웹 버전 Google 드라이브에서 업로드 완료를 확인한 뒤 로컬 SSD의 작업 완료 파일을 정리해 여유 공간을 확보하세요(중요한 원본은 외장 HDD 등 별도 매체에도 독립 백업을 남기는 3-2-1 운용을 권장합니다).</li>
+      <li><strong>과거 소재 열람·탐색 재생은 가상 USB(<code>Z:</code>)로 SSD 0바이트:</strong> 다시 보고 싶은 4K 영상, RAW 사진, AI 생성 이미지는 <code>Z:</code> 드라이브에서 VLC 같은 플레이어나 이미지 뷰어로 바로 엽니다. HTTP <code>Range</code>와 RAM 1 MiB 슬라이딩 선읽기 버퍼 덕분에 영상 중간으로 건너뛰어 재생해도 로컬 SSD에 캐시가 쌓이지 않습니다.</li>
+    </ol>
+
+    <h2>3. 영상 편집·생성형 AI 운용 시 기억해야 할 2가지 기술 사양</h2>
+    <div class="warn">
+      <strong>자주 막히는 2가지를 미리 피하는 요령</strong>
+      <ul>
+        <li><strong>영상 편집 프로그램의 직접 내보내기 경로는 로컬 SSD로 지정:</strong> 가상 USB 드라이브 모드는 16 MiB(약 16.8 MB)를 초과하는 기존 파일에 대한 부분/임의 덮어쓰기, 추가 쓰기, 뒤로 시크 쓰기를 지원하지 않습니다(<code>NotImplemented</code> 반환. 파일 처음부터의 신규 복사나 전체 덮어쓰기는 크기에 상관없이 스트림 업로드 지원). Premiere·DaVinci Resolve 등의 인코딩 출력 경로와 ZIP 직접 압축 해제 경로는 로컬 임시 폴더로 지정한 뒤 완성 파일을 <code>Z:</code> 또는 전용 탐색기로 복사하세요.</li>
+        <li><strong>Google 드라이브의 ‘계정당 1일 750 GB’ 한도:</strong> Google 드라이브 사양상 계정당 24시간 내 업로드·복사 가능한 합계 용량은 750 GB까지입니다(읽기·재생·동일 드라이브 내 이동은 제외). 1 TB가 넘는 초기 이관은 폴더 단위로 며칠에 나눠 올리면 원활합니다.</li>
+      </ul>
+    </div>
+
+    <h2>자주 묻는 질문</h2>
+    <h3>4K 영상을 가상 USB 드라이브(Z:)에서 바로 건너뛰기 재생해도 끊기지 않나요?</h3>
+    <p>HTTP <code>Range</code> 요청과 RAM 1 MiB 슬라이딩 선읽기 버퍼로 재생 위치를 건너뛸 때도 필요한 구간만 받아옵니다. 실제 부드러움은 인터넷 다운로드 속도와 영상 비트레이트에 따라 달라집니다.</p>
+    <h3>수만 장의 생성형 AI 이미지를 한 번에 올릴 때 Windows 탐색기와 전용 탐색기 중 어느 쪽이 빠른가요?</h3>
+    <p>‘PlainDrive에서 열기’ 전용 탐색기로 직접 드래그 앤 드롭(또는 <code>Ctrl+V</code>)하는 쪽을 권장합니다. Windows 탐색기의 썸네일 생성이나 백신 검사의 되읽기와 충돌하기 어렵고 진행률과 전송 속도를 실시간으로 확인할 수 있습니다.</p>
+    <h3>같은 드라이브 안에서 소재 폴더를 다른 폴더로 옮기면 트래픽이나 750 GB 한도를 소모하나요?</h3>
+    <p>아니요. PlainDrive 탐색기 내 동일 드라이브 이동·이름 변경은 파일 본체를 내려받지 않고 Google Drive API 메타데이터만 갱신해 0바이트로 즉시 완료되며 750 GB 한도에서 제외됩니다(복제 시에는 파일별 서버 측 <code>files.copy</code>가 수행되며 바로 가기나 복사 권한이 없는 항목은 건너뜁니다).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 무료 체험판으로 직접 써보세요</h2>
+    <p>Microsoft Store에서 무료 다운로드 후 첫 마법사의 ‘설정 없이 데모 드라이브 체험’을 누르면, OAuth 키(JSON)도 Google 로그인도 필요 없는 앱 내장 읽기 전용 데모 드라이브로 조작감과 속도를 바로 확인할 수 있습니다. 구매 전 간편 연결 확인 후 앱 내 일회성 라이선스(구독 없음)로 내 Google 드라이브를 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">데스크톱용 Google 드라이브에서 C 드라이브 캐시가 커지는 원인과 해결책</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">클라우드 직결 드라이브의 실수 삭제·저장 전 종료를 막는 안전 설계</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SPANISH ================= -->
+  <div data-pane="es" lang="es">
+  <nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guías</a> &gt; <span aria-current="page">Liberar un SSD de 256GB/512GB lleno de vídeos 4K, RAW e IA</span>
+  </nav>
+  <article>
+    <h1>Flujo de streaming para liberar un SSD portátil de 256GB/512GB lleno de vídeos 4K, fotos RAW y activos de IA generativa</h1>
+    <div class="meta">Actualizado: 21 de diciembre de 2026 &middot; Lectura: ~4 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Conclusión (resumen en 3 puntos)</strong>
+      <ul>
+        <li>Traslada tus vídeos 4K, fotos RAW y salidas de IA generativa a Google Drive y móntalos con la <strong>unidad USB virtual (D:/Z:)</strong> de PlainDrive para reproducir con búsqueda instantánea y explorar consumiendo 0 bytes de SSD local en contenido de archivos (salvo metadatos/ajustes).</li>
+        <li>Para subir lotes masivos, abre <strong>«Abrir en PlainDrive»</strong> en la tarjeta de unidad y arrastra o pega (<code>Ctrl+V</code>) en el Explorador dedicado: transmite directo a la nube sin crear copias temporales locales.</li>
+        <li>Dividir migraciones de varios TB respetando el <strong>límite de 750 GB diarios por cuenta</strong> de Google Drive garantiza transferencias estables.</li>
+      </ul>
+    </div>
+
+    <h2>1. Por qué los archivos de vídeo y de IA llenan tan rápido el SSD</h2>
+    <p>Grabaciones en 4K/60fps, fotos RAW de cámara, miles de PNG generados con ComfyUI o Stable Diffusion y capturas de juegos superan fácilmente los 100GB–300GB en pocas semanas. En portátiles de 256GB o 512GB, tras descontar Windows y programas, el margen libre es mínimo.</p>
+    <p>Llevar siempre un SSD externo implica riesgo de pérdida u olvido, y los clientes de sincronización tradicionales acaban llenando de nuevo el disco con cachés. Con el modo USB virtual de PlainDrive, un plan amplio de Google Drive (por ejemplo 2TB) funciona como biblioteca externa sin consumir SSD local.</p>
+
+    <h2>2. Flujo práctico recomendado en 3 pasos</h2>
+    <ol>
+      <li><strong>Trabaja en el SSD local y archiva al terminar con «Abrir en PlainDrive»:</strong> Exporta vídeos y ejecuta lotes de IA en tu SSD interno rápido; al cerrar una carpeta, arrástrala o pégala (<code>Ctrl+V</code>) en el Explorador con pestañas de PlainDrive («Abrir en PlainDrive»). Sube sin copias temporales mostrando barra de progreso a 60fps y gráfica de velocidad en tiempo real.</li>
+      <li><strong>Limpia los originales locales tras verificar la subida:</strong> Comprueba en el Explorador dedicado o en Google Drive web que todo se completó y libera el SSD local (para originales valiosos, mantén siempre una copia 3-2-1 independiente en un disco externo).</li>
+      <li><strong>Consulta y reproduce desde el USB virtual (<code>Z:</code>) con 0 bytes en SSD:</strong> Abre vídeos 4K, fotos RAW e imágenes de IA directamente desde <code>Z:</code> en VLC o tu visor. Las peticiones HTTP <code>Range</code> y el búfer deslizante en RAM de 1 MiB permiten saltar en la línea de tiempo sin acumular caché en el SSD.</li>
+    </ol>
+
+    <h2>3. Dos especificaciones técnicas clave para vídeo e IA</h2>
+    <div class="warn">
+      <strong>Consejos para evitar dos cuellos de botella frecuentes</strong>
+      <ul>
+        <li><strong>Exporta primero al SSD local desde tu editor de vídeo:</strong> El modo USB virtual no admite sobrescrituras parciales/aleatorias, anexos ni escritura con retroceso en archivos existentes mayores de 16 MiB (aprox. 16,8 MB) (devuelve <code>NotImplemented</code>; las copias secuenciales nuevas y sobrescrituras completas desde el byte 0 sí se transmiten sin límite de tamaño). Configura Premiere, DaVinci Resolve o la extracción directa de ZIP en una carpeta temporal local y copia luego el archivo final a <code>Z:</code> o al Explorador dedicado.</li>
+        <li><strong>Cuota de Google Drive de «750 GB por cuenta al día»:</strong> Google Drive limita las subidas y copias a 750 GB por cuenta cada 24 horas (lecturas, reproducción y movimientos en la misma unidad no cuentan). Para migraciones iniciales mayores a 1 TB, sube carpeta por carpeta en varios días.</li>
+      </ul>
+    </div>
+
+    <h2>Preguntas frecuentes</h2>
+    <h3>¿Se traba la reproducción al adelantar un vídeo 4K directamente desde el USB virtual (Z:)?</h3>
+    <p>Mediante peticiones HTTP <code>Range</code> y un búfer deslizante en RAM de 1 MiB, al saltar de posición solo se descarga el tramo necesario. La fluidez real depende de tu velocidad de bajada y del bitrate del vídeo.</p>
+    <h3>Para subir decenas de miles de imágenes de IA, ¿es más rápido el Explorador de Windows o el de PlainDrive?</h3>
+    <p>Recomendamos arrastrar y soltar (o <code>Ctrl+V</code>) directamente en el Explorador dedicado «Abrir en PlainDrive». Evita conflictos con la generación de miniaturas de Windows y lecturas del antivirus, y muestra progreso y velocidad en tiempo real.</p>
+    <h3>¿Mover carpetas dentro de la misma unidad consume tráfico o la cuota de 750 GB?</h3>
+    <p>No. Mover o renombrar en la misma unidad dentro del Explorador de PlainDrive actualiza solo metadatos vía API de Google Drive al instante con 0 bytes descargados y sin contar para los 750 GB (duplicar utiliza <code>files.copy</code> en servidor por archivo, omitiendo accesos directos o elementos sin permiso de copia).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Pruébalo gratis con la versión de demostración</h2>
+    <p>Descarga PlainDrive gratis desde Microsoft Store y pulsa «Probar la unidad demo sin configuración» en el asistente inicial para explorar la unidad demo de solo lectura integrada en la app, sin JSON de OAuth ni inicio de sesión de Google. Luego verifica tu propia conexión y desbloquea uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Descargar prueba gratuita</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver a las guías de PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cómo montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes de SSD</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por qué Google Drive para escritorio llena la caché de C: y cómo solucionarlo</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Diseño de seguridad contra borrados accidentales y cierres sin guardar</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PORTUGUESE (BRAZIL) ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+  <nav class="breadcrumb" aria-label="Navegação estrutural">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guias</a> &gt; <span aria-current="page">Liberar SSD de 256GB/512GB cheio de vídeos 4K, RAW e IA</span>
+  </nav>
+  <article>
+    <h1>Fluxo de streaming para liberar um SSD de notebook 256GB/512GB cheio de vídeos 4K, fotos RAW e ativos de IA generativa</h1>
+    <div class="meta">Atualizado em: 21 de dezembro de 2026 &middot; Leitura: ~4 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo prático (3 pontos)</strong>
+      <ul>
+        <li>Envie vídeos 4K, fotos RAW e saídas de IA generativa para o Google Drive e monte-os com a <strong>unidade USB virtual (D:/Z:)</strong> do PlainDrive para reproduzir com avanço instantâneo e navegar consumindo 0 byte de SSD local para o conteúdo dos arquivos (exceto metadados/ajustes).</li>
+        <li>Para enviar grandes lotes, clique em <strong>“Abrir no PlainDrive”</strong> no cartão da unidade e arraste ou cole (<code>Ctrl+V</code>) direto no Explorador dedicado — transmitindo para a nuvem sem criar cópias temporárias locais.</li>
+        <li>Dividir migrações de vários TB respeitando o <strong>limite diário de 750 GB por conta</strong> do Google Drive mantém tudo estável.</li>
+      </ul>
+    </div>
+
+    <h2>1. Por que criação de conteúdo e IA lotam tão rápido o SSD interno</h2>
+    <p>Gravações 4K/60fps, fotos RAW de câmeras mirrorless, milhares de PNGs gerados no ComfyUI ou Stable Diffusion e clipes de jogos passam facilmente de 100GB–300GB em poucas semanas. Em notebooks de 256GB ou 512GB, depois do Windows e dos apps, o espaço livre real é ainda menor.</p>
+    <p>Carregar um SSD externo o tempo todo traz risco de perda ou esquecimento, enquanto clientes tradicionais de sincronização logo enchem o SSD de cache. No modo USB virtual do PlainDrive, um plano amplo do Google Drive (como 2TB) atua como biblioteca externa sem consumir SSD local.</p>
+
+    <h2>2. Fluxo prático recomendado (3 passos)</h2>
+    <ol>
+      <li><strong>Trabalhe no SSD local e arquive ao concluir em “Abrir no PlainDrive”:</strong> Exporte vídeos e rode lotes de IA no SSD interno rápido; ao fechar uma pasta, arraste ou cole (<code>Ctrl+V</code>) direto no Explorador com abas do PlainDrive (“Abrir no PlainDrive”). Envia sem cópias temporárias, com barra de progresso a 60fps e gráfico de velocidade em tempo real.</li>
+      <li><strong>Limpe os originais locais após confirmar a conclusão:</strong> Verifique no Explorador dedicado ou no Google Drive web que o envio terminou e libere o SSD local (para originais insubstituíveis, mantenha também um backup independente 3-2-1 em HD externo).</li>
+      <li><strong>Assista e navegue pelo acervo no USB virtual (<code>Z:</code>) com 0 byte de SSD:</strong> Abra vídeos 4K, fotos RAW e imagens de IA direto de <code>Z:</code> no VLC ou visualizador. Requisições HTTP <code>Range</code> e um buffer deslizante em RAM de 1 MiB permitem avançar na linha do tempo sem acumular cache no SSD.</li>
+    </ol>
+
+    <h2>3. Duas especificações técnicas importantes para vídeo e IA</h2>
+    <div class="warn">
+      <strong>Como evitar dois gargalos comuns</strong>
+      <ul>
+        <li><strong>Configure a exportação do editor de vídeo primeiro para o SSD local:</strong> O modo USB virtual não oferece suporte a sobrescrita parcial/aleatória, acréscimo ou gravação com busca reversa em arquivos existentes maiores que 16 MiB (aprox. 16,8 MB) (retornando <code>NotImplemented</code>; novas cópias sequenciais e sobrescritas completas a partir do início funcionam em qualquer tamanho). Aponte a renderização do Premiere, DaVinci Resolve ou extração direta de ZIP para uma pasta local temporária e depois copie o arquivo final para <code>Z:</code> ou o Explorador dedicado.</li>
+        <li><strong>Limite do Google Drive de “750 GB por conta por dia”:</strong> O Google Drive limita uploads e cópias a 750 GB por conta a cada 24 horas (leituras, reprodução e movimentações na mesma unidade não entram na conta). Em migrações iniciais acima de 1 TB, envie pasta por pasta ao longo de alguns dias.</li>
+      </ul>
+    </div>
+
+    <h2>Perguntas frequentes</h2>
+    <h3>Avançar um vídeo 4K direto da unidade USB virtual (Z:) trava?</h3>
+    <p>As requisições HTTP <code>Range</code> e o buffer deslizante de 1 MiB em RAM baixam apenas o trecho necessário ao pular na linha do tempo. A fluidez depende da sua velocidade de download e do bitrate do vídeo.</p>
+    <h3>Para enviar dezenas de milhares de imagens de IA, é mais rápido usar o Explorador do Windows ou o Explorador dedicado?</h3>
+    <p>Recomendamos arrastar e soltar (ou <code>Ctrl+V</code>) direto no Explorador dedicado “Abrir no PlainDrive”. Ele evita disputa com miniaturas do Windows e releituras de antivírus, exibindo progresso e velocidade em tempo real.</p>
+    <h3>Mover pastas de mídia dentro da mesma unidade consome banda ou o limite de 750 GB?</h3>
+    <p>Não. Mover ou renomear na mesma unidade pelo Explorador do PlainDrive atualiza apenas metadados na API do Google Drive em 0 byte instantaneamente e não conta no limite de 750 GB (duplicar usa <code>files.copy</code> por arquivo no servidor, ignorando atalhos ou itens sem permissão de cópia).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe o PlainDrive gratuitamente na Microsoft Store e clique em “Testar a unidade de demonstração sem configurar” no assistente inicial para explorar a unidade demo somente leitura integrada ao app — sem JSON de OAuth nem login Google. Depois verifique sua própria conexão e desbloqueie o uso ilimitado com uma licença única no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar aos guias do PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Como montar o Google Drive como unidade USB virtual (D:/Z:) com 0 byte de SSD</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por que o Google Drive para desktop enche o cache de C: e como resolver</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Arquitetura de segurança contra exclusão acidental e saída sem salvar</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FRENCH ================= -->
+  <div data-pane="fr" lang="fr">
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Libérer un SSD 256Go/512Go saturé de vidéos 4K, RAW et médias IA</span>
+  </nav>
+  <article>
+    <h1>Workflow en streaming pour libérer un SSD portable de 256Go/512Go saturé de vidéos 4K, photos RAW et médias d’IA générative</h1>
+    <div class="meta">Mis à jour : 21 décembre 2026 &middot; Lecture : ~4 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+        <li>Archivez vos vidéos 4K, photos RAW et sorties d’IA générative sur Google Drive puis montez-les en <strong>lecteur USB virtuel (D:/Z:)</strong> avec PlainDrive pour parcourir et avancer dans la lecture avec 0 octet de SSD local pour les fichiers (hors données de gestion).</li>
+        <li>Pour envoyer de gros lots, cliquez sur <strong>« Ouvrir dans PlainDrive »</strong> et glissez-déposez (ou <code>Ctrl+V</code>) dans l’Explorateur dédié : transfert direct vers le cloud sans copie temporaire locale.</li>
+        <li>Répartir les migrations de plusieurs To selon le <strong>plafond Google Drive de 750 Go par compte et par jour</strong> garantit des transferts fluides.</li>
+      </ul>
+    </div>
+
+    <h2>1. Pourquoi la création vidéo et l’IA saturent si vite les SSD portables</h2>
+    <p>Rushes 4K/60fps, photos RAW, milliers de PNG produits par ComfyUI ou Stable Diffusion et captures de jeu dépassent vite 100Go–300Go en quelques semaines. Sur un PC portable de 256Go ou 512Go, l’espace libre réel après Windows et les logiciels est très réduit.</p>
+    <p>Transporter un SSD externe expose à la perte ou l’oubli, et les clients de synchronisation classiques finissent par remplir le SSD de cache. En mode lecteur USB virtuel de PlainDrive, un forfait Google Drive spacieux (2To, etc.) sert de médiathèque externe sans consommer le SSD interne.</p>
+
+    <h2>2. Workflow pratique recommandé (3 étapes)</h2>
+    <ol>
+      <li><strong>Travail en cours sur SSD interne, archivage direct via « Ouvrir dans PlainDrive » :</strong> Exportez vos vidéos et lancez vos générations IA sur le SSD interne rapide, puis glissez-déposez ou collez (<code>Ctrl+V</code>) le dossier terminé dans l’Explorateur à onglets de PlainDrive (« Ouvrir dans PlainDrive »). Aucune copie temporaire locale, avec barre de progression 60fps et graphique de débit en temps réel.</li>
+      <li><strong>Nettoyez les originaux locaux après vérification :</strong> Une fois le transfert confirmé dans l’Explorateur dédié ou Google Drive web, libérez l’espace local (gardez une sauvegarde 3-2-1 indépendante sur disque externe pour les originaux précieux).</li>
+      <li><strong>Parcours et lecture directe depuis l’USB virtuel (<code>Z:</code>) à 0 octet SSD :</strong> Ouvrez vidéos 4K, RAW et images IA directement depuis <code>Z:</code> avec VLC ou votre visionneuse. Les requêtes HTTP <code>Range</code> et le tampon glissant de 1 MiB en RAM permettent de se déplacer dans la vidéo sans remplir le SSD.</li>
+    </ol>
+
+    <h2>3. Deux caractéristiques techniques à connaître pour la vidéo et l’IA</h2>
+    <div class="warn">
+      <strong>Éviter deux blocages courants</strong>
+      <ul>
+        <li><strong>Exportez d’abord les rendus vidéo sur le SSD local :</strong> Le mode USB virtuel ne prend pas en charge l’écrasement partiel/aléatoire, l’ajout en fin de fichier ni l’écriture avec retour arrière sur les fichiers existants dépassant 16 MiB (env. 16,8 Mo) (renvoie <code>NotImplemented</code> ; les nouvelles copies séquentielles et remplacements complets dès l’octet 0 fonctionnent quelle que soit la taille). Dirigez les exports Premiere / DaVinci Resolve ou extractions ZIP vers un dossier temporaire local avant de copier le fichier final sur <code>Z:</code> ou dans l’Explorateur dédié.</li>
+        <li><strong>Quota Google Drive de « 750 Go par compte et par jour » :</strong> Google Drive plafonne les envois et copies à 750 Go par compte toutes les 24 heures (la lecture, le streaming et les déplacements internes ne comptent pas). Pour plus de 1 To, étalez l’envoi dossier par dossier sur plusieurs jours.</li>
+      </ul>
+    </div>
+
+    <h2>Foire aux questions</h2>
+    <h3>Avancer directement dans une vidéo 4K sur le lecteur USB virtuel (Z:) provoque-t-il des saccades ?</h3>
+    <p>Grâce aux requêtes HTTP <code>Range</code> et au tampon glissant de 1 MiB en RAM, seule la plage demandée est téléchargée lors d’un saut. La fluidité dépend du débit descendant de votre connexion et du bitrate de la vidéo.</p>
+    <h3>Pour envoyer des dizaines de milliers d’images IA, vaut-il mieux l’Explorateur Windows ou l’Explorateur dédié ?</h3>
+    <p>Glisser-déposer (ou <code>Ctrl+V</code>) dans l’Explorateur dédié « Ouvrir dans PlainDrive » est recommandé : il évite la concurrence avec la génération de miniatures Windows et l’antivirus, tout en affichant progression et débit en direct.</p>
+    <h3>Déplacer un dossier dans le même lecteur consomme-t-il de la bande passante ou le quota de 750 Go ?</h3>
+    <p>Non. Les déplacements et renommages au sein du même lecteur dans PlainDrive Explorer mettent uniquement à jour les métadonnées via l’API Google Drive en 0 octet instantanément, hors quota de 750 Go (la duplication utilise <code>files.copy</code> côté serveur par fichier, en ignorant les raccourcis ou éléments sans droit de copie).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez PlainDrive gratuitement sur le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant initial pour explorer le lecteur démo intégré en lecture seule, sans JSON OAuth ni connexion Google. Après une rapide vérification de connexion, débloquez l’usage illimité de votre Google Drive par licence unique dans l’app (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet de SSD</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Pourquoi Google Drive pour ordinateur sature le cache de C: et comment y remédier</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Architecture de sécurité contre les suppressions accidentelles</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= GERMAN ================= -->
+  <div data-pane="de" lang="de">
+  <nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber</a> &gt; <span aria-current="page">256GB/512GB-Laptop-SSD von 4K-Videos, RAW &amp; KI-Medien befreien</span>
+  </nav>
+  <article>
+    <h1>Streaming-Workflow: 256GB/512GB-Laptop-SSD von 4K-Videos, RAW-Fotos &amp; KI-Medien befreien</h1>
+    <div class="meta">Aktualisiert: 21. Dezember 2026 &middot; Lesezeit: ca. 4 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Wichtigste in 3 Punkten</strong>
+      <ul>
+        <li>Lagern Sie 4K-Videos, RAW-Fotos sowie KI-Ausgaben in Google Drive aus und binden Sie sie mit PlainDrives <strong>virtuellem USB-Laufwerk (D:/Z:)</strong> ein – direktes Durchsuchen und Spulen bei 0 Byte lokalem SSD-Verbrauch für Dateiinhalte (abgesehen von Verwaltungsdaten).</li>
+        <li>Für große Uploads klicken Sie auf <strong>„In PlainDrive öffnen“</strong> und ziehen Dateien (oder <code>Ctrl+V</code>) direkt in den dedizierten Explorer – ohne lokale Zwischenkopien direkt in die Cloud.</li>
+        <li>Teilen Sie Terabyte-Migrationen nach dem <strong>Google-Drive-Limit von 750 GB pro Konto und Tag</strong> in Tagespakete auf, um stabil zu übertragen.</li>
+      </ul>
+    </div>
+
+    <h2>1. Warum Video- &amp; KI-Workflows Laptop-SSDs blitzschnell füllen</h2>
+    <p>4K/60fps-Rohmaterial, RAW-Fotos, tausende PNGs aus ComfyUI oder Stable Diffusion und Spielaufnahmen überschreiten in wenigen Wochen leicht 100GB–300GB. Auf 256GB- oder 512GB-Notebooks bleibt nach Windows und Programmen kaum Spielraum.</p>
+    <p>Externe SSDs können verloren gehen oder vergessen werden, und klassische Sync-Clients füllen die SSD schnell wieder mit Caches. Im virtuellen USB-Modus von PlainDrive wird ein großer Google-Drive-Tarif (z. B. 2TB) zum externen Medienarchiv ohne lokalen SSD-Verbrauch.</p>
+
+    <h2>2. Empfohlener 3-Schritte-Praxisworkflow</h2>
+    <ol>
+      <li><strong>Aktiv auf der lokalen SSD arbeiten, fertige Ordner direkt über „In PlainDrive öffnen“ auslagern:</strong> Rendern Sie Videos und KI-Batches auf der schnellen internen SSD. Danach ziehen oder fügen (<code>Ctrl+V</code>) Sie den fertigen Ordner direkt in PlainDrives Tab-Explorer („In PlainDrive öffnen“) ein – ohne Zwischenkopien, mit 60fps-Fortschrittsbalken und Echtzeit-Geschwindigkeitsgrafik.</li>
+      <li><strong>Lokale Originale nach Prüfen aufräumen:</strong> Bestätigen Sie den erfolgreichen Upload im dedizierten Explorer oder in Google Drive Web und geben Sie den lokalen Speicher frei (für unersetzliche Originale stets ein unabhängiges 3-2-1-Backup auf externer Festplatte vorhalten).</li>
+      <li><strong>Archiv direkt vom virtuellen USB (<code>Z:</code>) mit 0 Byte SSD ansehen &amp; spulen:</strong> Öffnen Sie 4K-Videos, RAW-Fotos und KI-Bilder direkt von <code>Z:</code> in VLC oder Ihrem Bildbetrachter. HTTP-<code>Range</code>-Anfragen und ein 1-MiB-RAM-Vorlesepuffer erlauben direktes Springen ohne SSD-Cache.</li>
+    </ol>
+
+    <h2>3. Zwei wichtige technische Grenzen für Video &amp; KI</h2>
+    <div class="warn">
+      <strong>Zwei typische Stolperfallen vorab umgehen</strong>
+      <ul>
+        <li><strong>Video-Exports zuerst auf die lokale SSD schreiben:</strong> Der virtuelle USB-Modus unterstützt kein teilweises/zufälliges Überschreiben, Anhängen oder Rückwärts-Seek-Schreiben bei bestehenden Dateien über 16 MiB (ca. 16,8 MB) (liefert <code>NotImplemented</code>; sequenzielle Neukopien und vollständiges Überschreiben ab Byte 0 streamen unabhängig von der Größe). Exportieren Sie Premiere/DaVinci Resolve oder ZIP-Entpackungen in einen lokalen Temp-Ordner und kopieren Sie das Ergebnis anschließend auf <code>Z:</code> oder in den dedizierten Explorer.</li>
+        <li><strong>Google-Drive-Tageslimit „750 GB pro Konto/Tag“:</strong> Google Drive begrenzt Uploads und Kopien auf 750 GB pro Konto in 24 Stunden (Lesen, Wiedergabe und Verschieben im selben Laufwerk zählen nicht). Teilen Sie Erst-Uploads über 1 TB ordnerweise auf mehrere Tage auf.</li>
+      </ul>
+    </div>
+
+    <h2>Häufig gestellte Fragen</h2>
+    <h3>Ruckelt das Spulen in 4K-Videos direkt vom virtuellen USB-Laufwerk (Z:)?</h3>
+    <p>Durch HTTP-<code>Range</code>-Anfragen und einen gleitenden 1-MiB-RAM-Vorlesepuffer wird beim Springen nur der benötigte Abschnitt geladen. Die tatsächliche Flüssigkeit hängt von Ihrer Download-Bandbreite und der Videobitrate ab.</p>
+    <h3>Ist für zehntausende KI-Bilder der Windows-Explorer oder der PlainDrive-Explorer schneller?</h3>
+    <p>Ziehen (oder <code>Ctrl+V</code>) direkt in den dedizierten Explorer „In PlainDrive öffnen“ ist empfehlenswert: weniger Konflikte mit Windows-Miniaturansichten und Virenscanner-Rücklesungen sowie Echtzeit-Fortschritts- und Tempoanzeige.</p>
+    <h3>Verbraucht das Verschieben von Ordnern im selben Laufwerk Datenmenge oder das 750-GB-Limit?</h3>
+    <p>Nein. Verschieben und Umbenennen innerhalb desselben Laufwerks im PlainDrive-Explorer aktualisiert nur Metadaten über die Google-Drive-API in 0 Byte sofort und zählt nicht zum 750-GB-Limit (Duplizieren nutzt serverseitiges <code>files.copy</code> pro Datei; Verknüpfungen und nicht kopierbare Objekte werden übersprungen).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Zuerst kostenlos mit der Testversion ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos aus dem Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demolaufwerk ohne Einrichtung testen“, um das integrierte schreibgeschützte Demolaufwerk ganz ohne OAuth-JSON oder Google-Anmeldung auszuprobieren. Nach einem kurzen Verbindungstest schalten Sie Ihr eigenes Google Drive per Einmalkauf-Lizenz in der App (ohne Abo) frei.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos testen</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Verwandte Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive-Ratgeberübersicht</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD einbinden</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Warum Google Drive für Desktop den C:-Cache aufbläht und wie Sie das lösen</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Sicherheitsarchitektur gegen versehentliches Löschen &amp; ungespeichertes Beenden</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= INDONESIAN ================= -->
+  <div data-pane="id" lang="id">
+  <nav class="breadcrumb" aria-label="Navigasi breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Panduan</a> &gt; <span aria-current="page">Melegakan SSD 256GB/512GB Penuh Video 4K, RAW &amp; Aset AI</span>
+  </nav>
+  <article>
+    <h1>Alur Kerja Streaming untuk Melegakan SSD Laptop 256GB/512GB yang Penuh Video 4K, Foto RAW &amp; Aset AI Generatif</h1>
+    <div class="meta">Diperbarui: 21 Desember 2026 &middot; Waktu baca: ~4 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Inti Panduan (3 Poin)</strong>
+      <ul>
+        <li>Pindahkan video 4K, foto RAW, dan output AI generatif ke Google Drive lalu pasang sebagai <strong>Drive USB Virtual (D:/Z:)</strong> di PlainDrive agar dapat diputar, dicari posisinya, dan dijelajahi dengan 0 byte konsumsi SSD lokal untuk isi file (di luar data pengaturan/indeks).</li>
+        <li>Untuk mengunggah banyak file sekaligus, klik <strong>“Buka di PlainDrive”</strong> lalu seret &amp; lepas (atau <code>Ctrl+V</code>) langsung ke Explorer khusus—mengunggah langsung ke cloud tanpa membuat salinan sementara lokal.</li>
+        <li>Bagi migrasi multi-TB mengikuti <strong>batas 750 GB per akun per hari</strong> dari Google Drive agar transfer berlangsung stabil.</li>
+      </ul>
+    </div>
+
+    <h2>1. Mengapa Aset Kreator &amp; AI Generatif Cepat Memenuhi SSD Laptop</h2>
+    <p>Rekaman 4K/60fps, foto RAW kamera mirrorless, ribuan gambar PNG dari ComfyUI atau Stable Diffusion, serta rekaman game dengan mudah melampaui 100GB–300GB dalam beberapa minggu. Pada laptop 256GB / 512GB, ruang kosong bersih setelah Windows dan aplikasi semakin sempit.</p>
+    <p>Membawa SSD eksternal terus-menerus berisiko hilang atau tertinggal, sedangkan aplikasi sinkronisasi biasa ujung-ujungnya memenuhi SSD lagi dengan cache lokal. Dengan mode Drive USB Virtual PlainDrive, paket Google Drive besar (seperti 2TB) berperan sebagai perpustakaan media eksternal tanpa memakan ruang SSD.</p>
+
+    <h2>2. Alur Kerja Praktis yang Disarankan (3 Langkah)</h2>
+    <ol>
+      <li><strong>Kerjakan di SSD lokal, lalu arsipkan langsung lewat “Buka di PlainDrive”:</strong> Lakukan ekspor video dan batch AI di SSD internal yang cepat, lalu seret &amp; lepas atau tempel (<code>Ctrl+V</code>) folder yang selesai ke Explorer bertab PlainDrive (“Buka di PlainDrive”). Mengunggah langsung tanpa salinan sementara sambil menampilkan bilah progres 60fps dan grafik kecepatan real-time.</li>
+      <li><strong>Bersihkan file lokal setelah memastikan unggahan selesai:</strong> Pastikan di Explorer khusus atau Google Drive web bahwa transfer beres, lalu hapus salinan lokal untuk melegakan SSD (untuk file asli penting, tetap simpan cadangan 3-2-1 terpisah di HDD eksternal).</li>
+      <li><strong>Tonton &amp; jelajahi arsip dari USB Virtual (<code>Z:</code>) dengan 0 byte SSD:</strong> Buka video 4K, RAW, dan gambar AI langsung dari <code>Z:</code> lewat VLC atau penampil gambar. Permintaan HTTP <code>Range</code> dan buffer baca-awal geser 1 MiB di RAM memungkinkan loncat posisi video tanpa menumpuk cache di SSD.</li>
+    </ol>
+
+    <h2>3. Dua Spesifikasi Teknis Penting untuk Edit Video &amp; AI</h2>
+    <div class="warn">
+      <strong>Cara Menghindari 2 Kendala Umum</strong>
+      <ul>
+        <li><strong>Arahkan ekspor editor video ke SSD lokal terlebih dahulu:</strong> Mode Drive USB Virtual tidak mendukung timpa parsial/acak, penambahan (append), atau penulisan mundur pada file yang sudah ada di atas 16 MiB (sekitar 16,8 MB) (mengembalikan <code>NotImplemented</code>; penyalinan baru berurutan dan timpa menyeluruh dari awal file didukung untuk semua ukuran). Atur keluaran Premiere / DaVinci Resolve atau ekstraksi ZIP ke folder sementara lokal, lalu salin file jadinya ke <code>Z:</code> atau Explorer khusus.</li>
+        <li><strong>Batas Google Drive “750 GB per akun per hari”:</strong> Google Drive membatasi total unggah dan salin 750 GB per akun tiap 24 jam (baca, putar video, dan pindah dalam drive yang sama tidak dihitung). Untuk migrasi awal di atas 1 TB, unggah per folder dalam beberapa hari.</li>
+      </ul>
+    </div>
+
+    <h2>Pertanyaan Umum</h2>
+    <h3>Apakah melompat posisi saat memutar video 4K langsung dari drive USB virtual (Z:) akan patah-patah?</h3>
+    <p>Dengan permintaan HTTP <code>Range</code> dan buffer baca-awal geser 1 MiB di RAM, hanya rentang byte yang diperlukan yang diunduh saat Anda melompat posisi. Kelancaran aktual bergantung pada kecepatan unduh internet dan bitrate video.</p>
+    <h3>Saat mengunggah puluhan ribu gambar AI, lebih cepat lewat Windows Explorer atau Explorer khusus PlainDrive?</h3>
+    <p>Disarankan menyeret (atau <code>Ctrl+V</code>) langsung ke Explorer khusus “Buka di PlainDrive”. Cara ini menghindari bentrok dengan pembuat thumbnail Windows dan pembacaan ulang antivirus, sekaligus menampilkan progres dan kecepatan real-time.</p>
+    <h3>Apakah memindahkan folder aset di dalam drive yang sama memakan kuota atau batas 750 GB?</h3>
+    <p>Tidak. Pemindahan atau penggantian nama dalam drive yang sama di PlainDrive Explorer hanya memperbarui metadata lewat API Google Drive secara instan 0 byte dan tidak dihitung ke batas 750 GB (duplikasi memakai <code>files.copy</code> sisi server per file, melewati pintasan atau item tanpa izin salin).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba Versi Uji Coba Gratis Terlebih Dahulu</h2>
+    <p>Unduh PlainDrive gratis dari Microsoft Store lalu klik “Coba drive demo tanpa pengaturan” di wizard awal untuk menjajal drive demo baca-saja bawaan aplikasi—tanpa JSON OAuth maupun login Google. Setelah uji koneksi singkat, buka penggunaan tanpa batas untuk Google Drive Anda sendiri lewat lisensi sekali beli di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Unduh Gratis (Uji Coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke daftar Panduan PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cara Memasang Google Drive Sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Penyebab Cache Drive C Membengkak di Google Drive untuk Desktop &amp; Solusinya</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Desain Keamanan Pencegah Hapus Tak Sengaja &amp; Tutup Sebelum Simpan</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= THAI ================= -->
+  <div data-pane="th" lang="th">
+  <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">คู่มือใช้งาน</a> &gt; <span aria-current="page">คืนพื้นที่ SSD 256GB/512GB ที่เต็มด้วยวิดีโอ 4K, RAW และไฟล์ AI</span>
+  </nav>
+  <article>
+    <h1>วิธีสตรีมมิ่งเพื่อคืนพื้นที่ SSD โน้ตบุ๊ก 256GB/512GB ที่เต็มไปด้วยวิดีโอ 4K ภาพ RAW และไฟล์ AI</h1>
+    <div class="meta">อัปเดต: 21 ธันวาคม 2026 &middot; เวลาอ่าน: ประมาณ 4 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปประเด็นสำคัญ (3 ข้อ)</strong>
+      <ul>
+        <li>ย้ายวิดีโอ 4K ภาพ RAW และไฟล์ภาพหรือวิดีโอจาก AI ขึ้น Google Drive แล้วเมาต์ด้วย<strong>ไดรฟ์ USB เสมือน (D:/Z:)</strong> ของ PlainDrive เพื่อเปิดดูและกรอเล่นได้โดยใช้พื้นที่ SSD ในเครื่อง 0 ไบต์สำหรับตัวไฟล์ (ไม่รวมข้อมูลจัดการระบบ)</li>
+        <li>เมื่อต้องการอัปโหลดไฟล์จำนวนมาก ให้คลิก <strong>“เปิดใน PlainDrive”</strong> แล้วลากวาง (หรือกด <code>Ctrl+V</code>) ลงใน Explorer เฉพาะโดยตรง ส่งขึ้นคลาวด์ทันทีโดยไม่สร้างไฟล์สำเนาชั่วคราวบนเครื่อง</li>
+        <li>แบ่งชุดอัปโหลดตาม<strong>โควตา Google Drive 750 GB ต่อบัญชีต่อวัน</strong> ช่วยให้ย้ายข้อมูลหลาย TB ได้อย่างเสถียร</li>
+      </ul>
+    </div>
+
+    <h2>1. ทำไมงานครีเอเตอร์และ AI จึงทำให้ SSD โน้ตบุ๊กเต็มเร็ว</h2>
+    <p>ฟุตเทจ 4K/60fps ภาพ RAW จากกล้องมิเรอร์เลส ภาพ PNG นับหมื่นจาก ComfyUI หรือ Stable Diffusion และคลิปบันทึกเกม แค่ทำงานไม่กี่สัปดาห์ก็เกิน 100GB–300GB ได้ง่าย ๆ บนโน้ตบุ๊ก 256GB / 512GB เมื่อหัก Windows และโปรแกรมแล้วพื้นที่ว่างจริงจะเหลือน้อยมาก</p>
+    <p>การพก SSD ภายนอกเสี่ยงหายหรือลืมสาย ส่วนแอปซิงก์ทั่วไปก็มักสะสมแคชกลับมาเต็มเครื่อง โหมดไดรฟ์ USB เสมือนของ PlainDrive ช่วยเปลี่ยนแพ็กเกจ Google Drive ความจุสูง (เช่น 2TB) ให้เป็นคลังสื่อภายนอกที่ไม่กินพื้นที่ SSD ในเครื่อง</p>
+
+    <h2>2. เวิร์กโฟลว์แนะนำ 3 ขั้นตอน</h2>
+    <ol>
+      <li><strong>ขณะทำงานใช้ SSD ในเครื่อง เสร็จช่วงงานแล้วย้ายตรงผ่าน “เปิดใน PlainDrive”:</strong> ระหว่างเรนเดอร์วิดีโอหรือเจนภาพ AI ให้เขียนลง SSD ภายในที่เร็วที่สุด พอเสร็จชุดงานให้ลากวางหรือวาง (<code>Ctrl+V</code>) โฟลเดอร์ลงใน Explorer แบบแท็บของ PlainDrive (“เปิดใน PlainDrive”) อัปโหลดตรงโดยไม่สร้างไฟล์ชั่วคราว พร้อมแถบความคืบหน้า 60fps และกราฟความเร็วแบบเรียลไทม์</li>
+      <li><strong>ตรวจสอบว่าอัปโหลดเสร็จแล้วค่อยเคลียร์ไฟล์ในเครื่อง:</strong> เช็กใน Explorer เฉพาะหรือ Google Drive บนเว็บให้เรียบร้อยก่อนลบไฟล์ในเครื่องเพื่อคืนพื้นที่ SSD (สำหรับต้นฉบับสำคัญควรสำรองแยกแบบ 3-2-1 ไว้ในฮาร์ดดิสก์ภายนอกด้วย)</li>
+      <li><strong>เปิดดูและกรอเล่นไฟล์เก่าจาก USB เสมือน (<code>Z:</code>) โดยใช้ SSD 0 ไบต์:</strong> เปิดวิดีโอ 4K ภาพ RAW หรือภาพ AI จาก <code>Z:</code> ด้วย VLC หรือโปรแกรมดูภาพโดยตรง คำขอ HTTP <code>Range</code> และบัฟเฟอร์อ่านล่วงหน้าใน RAM ขนาด 1 MiB ช่วยให้กรอข้ามช่วงวิดีโอได้โดยไม่สะสมแคชบน SSD</li>
+    </ol>
+
+    <h2>3. ข้อกำหนดทางเทคนิค 2 ข้อที่ควรรู้สำหรับงานวิดีโอและ AI</h2>
+    <div class="warn">
+      <strong>เคล็ดลับเลี่ยง 2 จุดติดขัดที่พบบ่อย</strong>
+      <ul>
+        <li><strong>ตั้งปลายทาง Export ของโปรแกรมตัดต่อไว้ที่ SSD ในเครื่องก่อน:</strong> โหมดไดรฟ์ USB เสมือนไม่รองรับการเขียนทับบางส่วน/แบบสุ่ม การต่อท้าย หรือการเขียนย้อนตำแหน่งกับไฟล์เดิมที่มีขนาดเกิน 16 MiB (ประมาณ 16.8 MB) (คืนค่า <code>NotImplemented</code> ส่วนการคัดลอกใหม่หรือเขียนทับทั้งไฟล์ตั้งแต่จุดเริ่มต้นรองรับการสตรีมทุกขนาด) ควรตั้งปลายทางเรนเดอร์ของ Premiere / DaVinci Resolve หรือการแตกไฟล์ ZIP ไว้ที่โฟลเดอร์ชั่วคราวในเครื่อง แล้วค่อยคัดลอกไฟล์สำเร็จขึ้น <code>Z:</code> หรือ Explorer เฉพาะ</li>
+        <li><strong>โควตา Google Drive “750 GB ต่อบัญชีต่อวัน”:</strong> Google Drive จำกัดยอดอัปโหลดและคัดลอกรวม 750 GB ต่อบัญชีทุก 24 ชั่วโมง (การอ่าน เล่นวิดีโอ และย้ายในไดรฟ์เดียวกันไม่นับรวม) หากย้ายครั้งแรกเกิน 1 TB แนะนำให้ทยอยอัปโหลดทีละโฟลเดอร์หลายวัน</li>
+      </ul>
+    </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+    <h3>กรอเล่นวิดีโอ 4K จากไดรฟ์ USB เสมือน (Z:) โดยตรงจะกระตุกไหม?</h3>
+    <p>คำขอ HTTP <code>Range</code> ร่วมกับบัฟเฟอร์เลื่อนอ่านล่วงหน้าใน RAM ขนาด 1 MiB จะดึงเฉพาะช่วงข้อมูลที่ต้องการเมื่อกรอข้ามเวลา ความลื่นไหลจริงขึ้นอยู่กับความเร็วอินเทอร์เน็ตขาลงและบิตเรตของวิดีโอ</p>
+    <h3>อัปโหลดภาพ AI หลายหมื่นภาพพร้อมกัน ผ่าน Windows Explorer หรือ Explorer เฉพาะของ PlainDrive เร็วกว่ากัน?</h3>
+    <p>แนะนำให้ลากวาง (หรือ <code>Ctrl+V</code>) ลงใน Explorer เฉพาะ “เปิดใน PlainDrive” โดยตรง เพราะลดการชนกับการสร้างภาพย่อของ Windows Explorer และการสแกนอ่านซ้ำของแอนติไวรัส อีกทั้งดูความคืบหน้าและความเร็วได้แบบเรียลไทม์</p>
+    <h3>ย้ายโฟลเดอร์สื่อภายในไดรฟ์เดียวกันจะกินอินเทอร์เน็ตหรือโควตา 750 GB ไหม?</h3>
+    <p>ไม่ครับ การย้ายหรือเปลี่ยนชื่อภายในไดรฟ์เดียวกันใน PlainDrive Explorer จะอัปเดตเฉพาะเมทาดาทาผ่าน Google Drive API เสร็จทันทีด้วยข้อมูล 0 ไบต์ และไม่นับรวมในโควตา 750 GB (การทำสำเนาจะใช้ <code>files.copy</code> ฝั่งเซิร์ฟเวอร์ทีละไฟล์ โดยข้ามทางลัดหรือรายการที่ไม่มีสิทธิ์คัดลอก)</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้งานเวอร์ชันทดลองฟรีก่อนได้เลย</h2>
+    <p>ดาวน์โหลด PlainDrive ฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้น เพื่อสัมผัสไดรฟ์เดโมแบบอ่านอย่างเดียวในตัวแอปได้ทันทีโดยไม่ต้องใช้ไฟล์ JSON ของ OAuth หรือลงชื่อเข้าใช้ Google หลังจากทดสอบการเชื่อมต่อแล้ว สามารถปลดล็อกใช้งาน Google Drive ของคุณได้ไม่จำกัดด้วยสิทธิ์ซื้อขาดในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (ทดลองใช้)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังหน้ารวมคู่มือ PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">วิธีเมาต์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) ใช้ SSD 0 ไบต์</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">สาเหตุที่แคชไดรฟ์ C บวมใน Google Drive สำหรับเดสก์ท็อปและวิธีแก้ไข</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">การออกแบบความปลอดภัยป้องกันการลบพลาดและปิดก่อนบันทึก</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VIETNAMESE ================= -->
+  <div data-pane="vi" lang="vi">
+  <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Hướng dẫn</a> &gt; <span aria-current="page">Giải phóng SSD 256GB/512GB đầy video 4K, ảnh RAW &amp; tài nguyên AI</span>
+  </nav>
+  <article>
+    <h1>Quy trình phát trực tuyến giúp giải phóng SSD laptop 256GB/512GB đầy video 4K, ảnh RAW và tài nguyên AI tạo sinh</h1>
+    <div class="meta">Cập nhật: 21 tháng 12, 2026 &middot; Thời gian đọc: ~4 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt cốt lõi (3 ý chính)</strong>
+      <ul>
+        <li>Chuyển video 4K, ảnh RAW và ảnh/video xuất từ AI lên Google Drive rồi gắn kết bằng <strong>ổ đĩa USB ảo (D:/Z:)</strong> của PlainDrive để tua phát và duyệt danh sách với 0 byte dung lượng SSD cục bộ cho nội dung tệp (trừ dữ liệu quản lý).</li>
+        <li>Khi tải lên hàng loạt tài nguyên lớn, hãy nhấn <strong>“Mở trong PlainDrive”</strong> rồi kéo thả (hoặc <code>Ctrl+V</code>) thẳng vào trình duyệt tệp chuyên dụng—truyền trực tiếp lên đám mây mà không tạo bản sao tạm trên SSD.</li>
+        <li>Chia đợt tải theo <strong>hạn mức 750 GB mỗi tài khoản/ngày</strong> của Google Drive giúp di chuyển dữ liệu nhiều TB luôn ổn định.</li>
+      </ul>
+    </div>
+
+    <h2>1. Vì sao nhà sáng tạo và người dùng AI nhanh chóng đầy SSD laptop</h2>
+    <p>Video quay 4K/60fps, ảnh RAW từ máy ảnh, hàng nghìn ảnh PNG xuất từ ComfyUI hoặc Stable Diffusion cùng clip quay game dễ dàng vượt 100GB–300GB chỉ sau vài tuần. Trên laptop 256GB / 512GB, sau khi trừ Windows và ứng dụng thì dung lượng trống còn lại rất ít.</p>
+    <p>Mang theo SSD rời luôn tiềm ẩn nguy cơ thất lạc hoặc quên cáp, trong khi các ứng dụng đồng bộ truyền thống lại làm bộ nhớ đệm nhanh chóng lấp đầy SSD. Với chế độ Ổ USB ảo của PlainDrive, gói Google Drive dung lượng lớn (như 2TB) trở thành kho lưu trữ ngoài không tốn SSD máy.</p>
+
+    <h2>2. Quy trình thực tế khuyến nghị (3 bước)</h2>
+    <ol>
+      <li><strong>Đang làm để trên SSD nội bộ, xong đợt thì chuyển thẳng qua “Mở trong PlainDrive”:</strong> Xuất video và chạy lô tạo ảnh AI trên SSD nội bộ tốc độ cao; khi xong một thư mục, kéo thả hoặc dán (<code>Ctrl+V</code>) trực tiếp vào Explorer nhiều tab của PlainDrive (“Mở trong PlainDrive”). Tải trực tiếp không tạo bản sao tạm, theo dõi thanh tiến trình 60fps và biểu đồ tốc độ thời gian thực.</li>
+      <li><strong>Dọn bản gốc trên máy sau khi xác nhận hoàn tất:</strong> Kiểm tra đã tải xong trong Explorer chuyên dụng hoặc Google Drive web rồi xóa bản đã lưu trữ trên SSD (với bản gốc quan trọng, hãy duy trì sao lưu độc lập 3-2-1 trên ổ cứng rời).</li>
+      <li><strong>Duyệt và tua phát tư liệu cũ trên USB ảo (<code>Z:</code>) với 0 byte SSD:</strong> Mở video 4K, ảnh RAW và ảnh AI trực tiếp từ <code>Z:</code> bằng VLC hoặc trình xem ảnh. Yêu cầu HTTP <code>Range</code> và bộ đệm đọc trước trượt 1 MiB trên RAM cho phép tua video mà không tích tụ cache lên SSD.</li>
+    </ol>
+
+    <h2>3. Hai thông số kỹ thuật cần nhớ khi dựng video và làm AI</h2>
+    <div class="warn">
+      <strong>Mẹo tránh 2 điểm nghẽn thường gặp</strong>
+      <ul>
+        <li><strong>Chọn SSD nội bộ làm nơi xuất tệp trực tiếp của phần mềm dựng phim:</strong> Chế độ Ổ USB ảo không hỗ trợ ghi đè một phần/ngẫu nhiên, ghi nối tiếp hoặc tua ngược để ghi vào tệp hiện có lớn hơn 16 MiB (khoảng 16,8 MB) (trả về <code>NotImplemented</code>; sao chép mới tuần tự hoặc ghi đè toàn bộ tệp từ đầu hỗ trợ truyền phát mọi kích thước). Hãy đặt thư mục xuất Premiere / DaVinci Resolve hoặc giải nén ZIP vào thư mục tạm cục bộ, rồi sao chép tệp hoàn chỉnh lên <code>Z:</code> hoặc Explorer chuyên dụng.</li>
+        <li><strong>Hạn mức “750 GB mỗi tài khoản/ngày” của Google Drive:</strong> Google Drive giới hạn tổng tải lên và sao chép 750 GB mỗi tài khoản trong 24 giờ (đọc, phát video và di chuyển trong cùng ổ không tính). Với đợt chuyển ban đầu trên 1 TB, hãy tải từng thư mục qua vài ngày.</li>
+      </ul>
+    </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+    <h3>Tua trực tiếp video 4K từ ổ đĩa USB ảo (Z:) có bị giật không?</h3>
+    <p>Yêu cầu HTTP <code>Range</code> kết hợp bộ đệm đọc trước trượt 1 MiB trên RAM chỉ tải đúng đoạn dữ liệu cần thiết khi bạn tua vị trí. Độ mượt thực tế phụ thuộc tốc độ tải xuống mạng và bitrate của video.</p>
+    <h3>Khi tải hàng chục nghìn ảnh AI cùng lúc, dùng Windows Explorer hay Explorer chuyên dụng nhanh hơn?</h3>
+    <p>Nên kéo thả (hoặc <code>Ctrl+V</code>) thẳng vào Explorer chuyên dụng “Mở trong PlainDrive”. Cách này tránh xung đột với trình tạo ảnh thu nhỏ của Windows và quét đọc lại của phần mềm diệt virus, đồng thời xem được tiến trình và tốc độ trực tiếp.</p>
+    <h3>Di chuyển thư mục trong cùng một ổ đĩa có tốn băng thông hay hạn mức 750 GB không?</h3>
+    <p>Không. Di chuyển hoặc đổi tên trong cùng ổ trên PlainDrive Explorer chỉ cập nhật siêu dữ liệu qua Google Drive API tức thì với 0 byte tải xuống và không tính vào hạn mức 750 GB (sao chép trùng sẽ gọi <code>files.copy</code> phía máy chủ theo từng tệp, bỏ qua lối tắt hoặc mục không có quyền sao chép).</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Trải nghiệm trước với bản dùng thử miễn phí</h2>
+    <p>Tải PlainDrive miễn phí từ Microsoft Store và nhấn “Dùng thử ổ đĩa demo không cần thiết lập” trong trình hướng dẫn đầu tiên để trải nghiệm ngay ổ đĩa demo chỉ đọc tích hợp sẵn—không cần JSON OAuth hay đăng nhập Google. Sau khi kiểm tra kết nối nhanh, mở khóa sử dụng không giới hạn với Google Drive của bạn bằng giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách Hướng dẫn PlainDrive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cách gắn kết Google Drive làm ổ USB ảo (D:/Z:) tiêu tốn 0 byte SSD</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Nguyên nhân bộ nhớ đệm ổ C phình to trên Google Drive cho máy tính và cách khắc phục</a></li>
+      <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Thiết kế an toàn chống xóa nhầm và thoát trước khi lưu</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
+    <form method="dialog" class="store-dialog-body">
+      <h2 id="store-pending-title" data-i18n="dlgTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dlgP1Prefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dlgP1Suffix">）。</span></p>
+      <p data-i18n="dlgP2">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <div class="store-dialog-actions">
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dlgGitHub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dlgClose">閉じる</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -684,20 +1545,156 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
 
+  var TITLES = {
+    ja: '4K 動画・RAW 写真・生成 AI 素材で埋まる 256GB/512GB ノート PC の SSD を解放するストリーミング活用術',
+    en: 'Streaming Workflow to Free Up a 256GB/512GB Laptop SSD Filled with 4K Video, RAW & AI Assets — PlainDrive',
+    'zh-Hans': '用流式挂载释放被 4K 视频、RAW 与生成式 AI 素材塞满的笔记本 SSD — PlainDrive',
+    'zh-Hant': '串流掛載釋放被 4K 影片、RAW 與生成式 AI 素材塞滿的筆電 SSD — PlainDrive',
+    ko: '4K 영상·RAW·생성형 AI 소재로 찬 256GB/512GB 노트북 SSD 비우기 — PlainDrive',
+    es: 'Cómo liberar un SSD de 256GB/512GB lleno de vídeos 4K, RAW e IA con streaming — PlainDrive',
+    'pt-BR': 'Fluxo de streaming para liberar um SSD de 256GB/512GB cheio de vídeos 4K, RAW e IA — PlainDrive',
+    fr: 'Libérer un SSD 256Go/512Go saturé de vidéos 4K, RAW et médias IA en streaming — PlainDrive',
+    de: '256GB/512GB-Laptop-SSD von 4K-Videos, RAW & KI-Medien per Streaming befreien — PlainDrive',
+    id: 'Alur Kerja Streaming untuk Melegakan SSD 256GB/512GB Penuh Video 4K, RAW & AI — PlainDrive',
+    th: 'วิธีสตรีมมิ่งคืนพื้นที่ SSD 256GB/512GB ที่เต็มด้วยวิดีโอ 4K, RAW และไฟล์ AI — PlainDrive',
+    vi: 'Quy trình phát trực tuyến giải phóng SSD 256GB/512GB đầy video 4K, ảnh RAW & AI — PlainDrive'
+  };
+
+  var UI = {
+    ja: {
+      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navPricing: '価格', navFaq: 'よくある質問', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート',
+      themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語',
+      footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード',
+      dlgTitle: 'Microsoft Store 公開審査中', dlgP1Prefix: '現在 Microsoft Store の公開審査中です（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。',
+      dlgGitHub: 'GitHub でソースコードを見る', dlgClose: '閉じる'
+    },
+    en: {
+      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navPricing: 'Pricing', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support',
+      themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language',
+      footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store',
+      dlgTitle: 'Microsoft Store Certification in Progress', dlgP1Prefix: 'PlainDrive is currently undergoing Microsoft Store publication review (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Once published, you can download the free app (including the setup-free built-in demo drive) and unlock the one-time in-app license from the Microsoft Store. Source code and design docs are already public on GitHub.',
+      dlgGitHub: 'View Source on GitHub', dlgClose: 'Close'
+    },
+    'zh-Hans': {
+      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navPricing: '价格', navFaq: '常见问题', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持',
+      themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言',
+      footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载',
+      dlgTitle: 'Microsoft Store 正在审核上架', dlgP1Prefix: '当前正在进行 Microsoft Store 上架审核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '审核通过后，即可通过 Microsoft Store 免费下载本体（含免配置内置演示驱动器）并购买应用内一次性买断许可。源代码和设计文档已在 GitHub 抢先公开。',
+      dlgGitHub: '在 GitHub 查看源代码', dlgClose: '关闭'
+    },
+    'zh-Hant': {
+      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navPricing: '價格', navFaq: '常見問題', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援',
+      themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言',
+      footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載',
+      dlgTitle: 'Microsoft Store 上架審核中', dlgP1Prefix: '目前正於 Microsoft Store 進行公開審核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '審核完成後，即可從 Microsoft Store 免費下載本體（附免設定內建展示磁碟）並購買應用程式內買斷授權。原始碼與設計文件已於 GitHub 搶先公開。',
+      dlgGitHub: '在 GitHub 查看原始碼', dlgClose: '關閉'
+    },
+    ko: {
+      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navPricing: '가격', navFaq: '자주 묻는 질문', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원',
+      themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어',
+      footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드',
+      dlgTitle: 'Microsoft Store 게시 심사 중', dlgP1Prefix: '현재 Microsoft Store 게시 심사가 진행 중입니다(Store ID: ', dlgP1Suffix: ').',
+      dlgP2: '게시가 완료되는 대로 Microsoft Store에서 무료 다운로드(설정 불필요 내장 데모 드라이브 포함) 및 앱 내 일회성 라이선스를 이용하실 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.',
+      dlgGitHub: 'GitHub에서 소스 코드 보기', dlgClose: '닫기'
+    },
+    es: {
+      skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navPricing: 'Precio', navFaq: 'Preguntas frecuentes', navArticles: 'Guías', navGuide: 'Guía de API', navSupport: 'Soporte',
+      themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store',
+      dlgTitle: 'Revisión de Microsoft Store en curso', dlgP1Prefix: 'PlainDrive está actualmente en revisión de publicación en Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'En cuanto se publique, podrás descargar la app gratuita (con unidad demo integrada sin configuración) y la licencia de pago único en Microsoft Store. El código fuente y la documentación ya están disponibles en GitHub.',
+      dlgGitHub: 'Ver código fuente en GitHub', dlgClose: 'Cerrar'
+    },
+    'pt-BR': {
+      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navPricing: 'Preço', navFaq: 'Perguntas frequentes', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte',
+      themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', storeAlt: 'Baixar na Microsoft Store',
+      dlgTitle: 'Certificação da Microsoft Store em andamento', dlgP1Prefix: 'O PlainDrive está em análise de publicação na Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Assim que for publicado, você poderá baixar o aplicativo gratuitamente (com unidade demo integrada sem configuração) e adquirir a licença única no app pela Microsoft Store. O código-fonte e os documentos já estão públicos no GitHub.',
+      dlgGitHub: 'Ver código-fonte no GitHub', dlgClose: 'Fechar'
+    },
+    fr: {
+      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navPricing: 'Tarif', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance',
+      themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', langLabel: 'Langue',
+      footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store',
+      dlgTitle: 'Certification Microsoft Store en cours', dlgP1Prefix: 'PlainDrive est actuellement en cours de validation sur le Microsoft Store (Store ID : ', dlgP1Suffix: ').',
+      dlgP2: 'Dès la publication, vous pourrez télécharger l’application gratuitement (avec lecteur démo intégré sans configuration) et activer la licence unique dans l’app. Le code source et la documentation sont déjà publics sur GitHub.',
+      dlgGitHub: 'Voir le code source sur GitHub', dlgClose: 'Fermer'
+    },
+    de: {
+      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navPricing: 'Preis', navFaq: 'FAQ', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support',
+      themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache',
+      footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen',
+      dlgTitle: 'Microsoft Store-Prüfung läuft', dlgP1Prefix: 'PlainDrive befindet sich derzeit in der Veröffentlichungsprüfung des Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Sobald die Freigabe erfolgt ist, stehen der kostenlose Download (mit integriertem Demolaufwerk ohne Einrichtung) und die Einmalkauf-Lizenz im Microsoft Store bereit. Quellcode und Designdokumente sind bereits auf GitHub öffentlich.',
+      dlgGitHub: 'Quellcode auf GitHub ansehen', dlgClose: 'Schließen'
+    },
+    id: {
+      skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navPricing: 'Harga', navFaq: 'FAQ', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan',
+      themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', langLabel: 'Bahasa',
+      footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store',
+      dlgTitle: 'Peninjauan Microsoft Store Sedang Berlangsung', dlgP1Prefix: 'PlainDrive saat ini sedang dalam proses peninjauan publikasi Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Segera setelah terbit, Anda dapat mengunduh aplikasi gratis (dengan drive demo bawaan tanpa konfigurasi) dan lisensi sekali beli di Microsoft Store. Kode sumber dan dokumen desain sudah tersedia di GitHub.',
+      dlgGitHub: 'Lihat Kode Sumber di GitHub', dlgClose: 'Tutup'
+    },
+    th: {
+      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navPricing: 'ราคา', navFaq: 'คำถามที่พบบ่อย', navArticles: 'คู่มือใช้งาน', navGuide: 'คู่มือตั้งค่า API', navSupport: 'ความช่วยเหลือ',
+      themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา',
+      footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store',
+      dlgTitle: 'กำลังอยู่ระหว่างการตรวจสอบของ Microsoft Store', dlgP1Prefix: 'ขณะนี้ PlainDrive กำลังอยู่ระหว่างการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ', dlgP1Suffix: ')',
+      dlgP2: 'เมื่อเผยแพร่เรียบร้อยแล้ว คุณสามารถดาวน์โหลดแอปฟรี (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และซื้อสิทธิ์ใช้งานแบบครั้งเดียวในแอปได้จาก Microsoft Store ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub',
+      dlgGitHub: 'ดูซอร์สโค้ดบน GitHub', dlgClose: 'ปิด'
+    },
+    vi: {
+      skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navPricing: 'Giá', navFaq: 'Câu hỏi thường gặp', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ',
+      themeGroup: 'Giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', langLabel: 'Ngôn ngữ',
+      footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store',
+      dlgTitle: 'Đang chờ Microsoft Store phê duyệt', dlgP1Prefix: 'PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Ngay khi phát hành, bạn có thể tải miễn phí ứng dụng (kèm ổ đĩa demo tích hợp không cần thiết lập) và mở khóa giấy phép mua một lần trên Microsoft Store. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.',
+      dlgGitHub: 'Xem mã nguồn trên GitHub', dlgClose: 'Đóng'
+    }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = normLang(root.getAttribute('data-lang')) || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -720,24 +1717,78 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var page = a.getAttribute('data-nav-page');
+      if (page) { a.setAttribute('href', page + '?lang=' + encodeURIComponent(code) + (a.hash || '')); }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive' : '\u00A9 hinatamaxxx \u00B7 PlainDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
+        ev.preventDefault();
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
         }

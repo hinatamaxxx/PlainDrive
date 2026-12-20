@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと用途別の選び方｜Windows 11</title>
 <meta name="description" content="Windows 11 で Google ドライブをマウントする 3 つの定番手段（パソコン版 Google ドライブ、rclone mount、PlainDrive）を、ローカル SSD 消費・追加ドライバー・複数アカウント・ファイル名安全性・運用手間の観点で客観的に比較します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,48 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang && navigator.languages && navigator.languages.length) {
+    for (var i = 0; i < navigator.languages.length; i++) {
+      lang = normLang(navigator.languages[i]);
+      if (lang) { break; }
+    }
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +101,20 @@
       "description": "Windows 11 で Google ドライブをマウントする 3 つの定番手段（パソコン版 Google ドライブ、rclone mount、PlainDrive）を、ローカル SSD 消費・追加ドライバー・複数アカウント・ファイル名安全性・運用手間の観点で客観的に比較します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -232,19 +300,39 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
+
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
     font-size: var(--text-body);
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
+  }
+  html:lang(ja) body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
+    font-weight: 500;
   }
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -535,7 +623,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +649,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JAPANESE ================= -->
+  <div data-pane="ja" lang="ja">
   <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</span>
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</span>
   </nav>
   <article>
     <h1>パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと用途別の選び方｜Windows 11</h1>
@@ -686,7 +787,7 @@
       <div class="warn">
         <strong>初期設定の違いについて</strong>
         <ul>
-          <li>PlainDrive は月額課金なしの買い切りと他ユーザーとの API 枠非共有を実現するため、ご自身の Google ドライブ連携前に無料の個人用 Google Cloud OAuth クライアント JSON を 1 回だけ作成します（請求先登録は不要、<a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">設定ガイド</a> 参照）。なお <code>rclone</code> でも高速・安定運用のために同じく個人用 client_id 作成が公式推奨されています。</li>
+          <li>PlainDrive は月額課金なしの買い切りと他ユーザーとの API 枠非共有を実現するため、ご自身の Google ドライブ連携前に無料の個人用 Google Cloud OAuth クライアント JSON を 1 回だけ作成します（請求先登録は不要、<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">設定ガイド</a> 参照）。なお <code>rclone</code> でも高速・安定運用のために同じく個人用 client_id 作成が公式推奨されています。</li>
         </ul>
       </div>
 
@@ -703,45 +804,1531 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
-
-  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
-    <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
-      <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
-      </div>
-    </form>
-  </dialog>
 
   <section class="related">
     <h2>関連ガイド</h2>
     <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
-          <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html">同名重複ファイルや Windows 禁止文字による同期トラブルを防ぐ仕組み</a></li>
-          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">同名重複ファイルや Windows 禁止文字による同期トラブルを防ぐ仕組み</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
     </ul>
   </section>
+  </div>
+
+  <!-- ================= ENGLISH ================= -->
+  <div data-pane="en" lang="en">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Google Drive for Desktop vs. rclone mount vs. PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Google Drive for Desktop vs. rclone mount vs. PlainDrive: Objective Comparison &amp; How to Choose (Windows 11)</h1>
+    <div class="meta">Updated: December 21, 2026 &middot; Reading time: ~5 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Bottom Line (3-Bullet Summary)</strong>
+      <ul>
+        <li><strong>Google Drive for Desktop</strong> excels at official Google Workspace shared features and full local mirror sync, but its 4-account cap and growing local cache even in streaming mode often squeeze smaller SSDs.</li>
+        <li><strong><code>rclone mount</code></strong> is a superb free, multi-cloud OSS CLI tool, yet requires setting up WinFsp, tuning VFS cache modes, maintaining background startup tasks, and manually handling duplicate-filename quirks.</li>
+        <li><strong>PlainDrive</strong> focuses exclusively on Windows 11 &times; Google Drive—ideal if you want a GUI-only solution combining 0-byte SSD Virtual USB mode and driverless Standard mode, always-on multi-account mounts, and automatic forbidden-character/duplicate protection.</li>
+      </ul>
+    </div>
+
+    <h2>1. Side-by-Side Comparison Across 7 Practical Criteria</h2>
+    <p>Here is an objective comparison of the three mainstream ways to mount Google Drive as a local drive or folder on Windows 11 across seven criteria that matter most in daily operation.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Comparison of PlainDrive, Google Drive for Desktop, and rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Criterion</th>
+            <th scope="col">PlainDrive (Virtual USB / Standard)</th>
+            <th scope="col">Google Drive for Desktop</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Local SSD Cache Usage</th>
+            <td>Virtual USB mode uses <strong>0 bytes for file payloads</strong> (excluding app metadata). Standard mode caches only opened files and supports right-click Free up space</td>
+            <td>Even in streaming mode, viewed files tend to accumulate local cache on the C: drive</td>
+            <td>Depends on <code>--vfs-cache-mode</code> (<code>off</code> restricts writes heavily; <code>full</code> requires managing cache growth)</td>
+          </tr>
+          <tr>
+            <th scope="row">Extra Driver / Admin Rights</th>
+            <td>Standard mode needs <strong>none</strong> (built-in Windows <code>cldapi.dll</code>). Only Virtual USB mode requires separately installed Dokan Library v2</td>
+            <td>Official installer required (needs admin privileges)</td>
+            <td>Requires WinFsp installation plus background CLI daemon setup (Task Scheduler, etc.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Multi-Account Simultaneous Mount</th>
+            <td>No fixed app-side account limit to always-mount each account’s entire My Drive (Virtual USB simultaneous mounts bounded by free drive letters <code>D:</code>–<code>Z:</code>, up to 23)</td>
+            <td>Up to 4 accounts maximum</td>
+            <td>Build separate remote configs and mount commands per account</td>
+          </tr>
+          <tr>
+            <th scope="row">Duplicate Names &amp; Forbidden Chars</th>
+            <td>Reversible <code>rclone</code>-standard escaping + immutable <code>fileId</code> disambiguation prevents overwrites and wrong deletions</td>
+            <td>Follows official behavior (some symbol limitations)</td>
+            <td>Default settings can hide duplicates in the same folder; requires operational knowledge like running <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Delete &amp; Exit Safety Guards</th>
+            <td>Never calls permanent delete API (moves to Trash <code>trashed=true</code> only; normally recoverable for 30 days) + open-file protection (Standard mode uses <code>FileShare.None</code> + Restart Manager; Virtual USB uses Dokan handle tracking; drive removal, sign-out, and mode switch block on active transfers or open files, while app quit blocks on open files and prompts confirmation during active transfers)</td>
+            <td>Google Drive Trash integration &amp; official sync handling</td>
+            <td>Depends on flags (Trash defaults and unsent cache on forced unmount are user-managed)</td>
+          </tr>
+          <tr>
+            <th scope="row">Supported OS &amp; Clouds</th>
+            <td>Windows 11 (64-bit) &times; Google Drive only</td>
+            <td>Windows / macOS &times; Google Drive only</td>
+            <td>Windows / macOS / Linux &times; 70+ cloud providers</td>
+          </tr>
+          <tr>
+            <th scope="row">Pricing &amp; Distribution</th>
+            <td>Free Microsoft Store trial (with built-in demo drive) + one-time in-app purchase (no subscription)</td>
+            <td>Free (Official Google app)</td>
+            <td>Free (MIT-licensed OSS)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Which One Fits Your Workflow?</h2>
+    <h3>Choose Google Drive for Desktop if…</h3>
+    <ul>
+      <li>You rely on Google Workspace Shared Drives or want full offline mirror syncing of local folders.</li>
+      <li>You use only 1–2 accounts and have plenty of spare SSD capacity.</li>
+    </ul>
+
+    <h3>Choose <code>rclone mount</code> if…</h3>
+    <ul>
+      <li>You want the same workflow across macOS/Linux or need to bridge S3, OneDrive, Dropbox, and other clouds in one CLI tool.</li>
+      <li>You are comfortable maintaining PowerShell scripts, Task Scheduler jobs, VFS cache tuning, and log monitoring yourself.</li>
+    </ul>
+
+    <h3>Choose PlainDrive if…</h3>
+    <ul>
+      <li>You use a 256GB/512GB Windows 11 laptop and want to open large videos and photos directly from <code>D:</code> / <code>Z:</code> without C: cache bloat.</li>
+      <li>You want driverless Windows 11 File Explorer integration (Standard mode), or per-drive mixing of Virtual USB and Standard modes.</li>
+      <li>You prefer a clean GUI with always-on multi-account mounts, duplicate/forbidden-character safety, and Trash-only deletion—no CLI scripts required.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>About Initial Setup Differences</strong>
+      <ul>
+        <li>To offer a one-time license with no subscription and avoid sharing API quotas across users, PlainDrive asks you to create a free personal Google Cloud OAuth client JSON once before connecting your own Google Drive (no billing card required; see the <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API Setup Guide</a>). Note that <code>rclone</code> officially recommends creating a personal client_id for the same speed and reliability reasons.</li>
+      </ul>
+    </div>
+
+    <h2>Frequently Asked Questions</h2>
+    <h3>If I switch from rclone to PlainDrive, do I need to convert my existing files on Google Drive?</h3>
+    <p>No conversion is required at all. PlainDrive is an unencrypted raw-mount app that works directly with standard Google Drive files, so everything already stored opens immediately.</p>
+    <h3>Does PlainDrive support macOS, Linux, OneDrive, or Dropbox?</h3>
+    <p>No. PlainDrive is engineered exclusively for Windows 11 (64-bit) &times; Google Drive. If you need macOS/Linux or other clouds, consider the official client or rclone.</p>
+    <h3>Can I test how PlainDrive feels on my own PC before buying?</h3>
+    <p>Yes. Download it free from the Microsoft Store and choose “Try the demo drive without setup” in the welcome wizard to try the built-in read-only demo drive with zero OAuth setup or Google sign-in.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the Free Demo First</h2>
+    <p>Download PlainDrive free from the Microsoft Store and click “Try the demo drive without setup” in the welcome wizard to explore the built-in read-only demo drive—no OAuth JSON or Google sign-in required. Connect your own Google Drive with a quick pre-purchase connection check, then unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Download Free Trial</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Guides</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Why Google Drive for Desktop Bloats Your C: Drive Cache &amp; How to Fix It</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">How PlainDrive Prevents Duplicate Filename &amp; Forbidden Character Issues</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">How to Direct-Mount Google Drive as a 0-Byte SSD Virtual USB Drive (D:/Z:)</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SIMPLIFIED CHINESE ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+  <nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南</a> &gt; <span aria-current="page">桌面版 Google 云端硬盘、rclone mount 与 PlainDrive 对比</span>
+  </nav>
+  <article>
+    <h1>桌面版 Google 云端硬盘、rclone mount 与 PlainDrive 的差异与选型指南｜Windows 11</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 阅读时间：约5分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>核心结论（3 点速览）</strong>
+      <ul>
+        <li><strong>桌面版 Google 云端硬盘</strong>在官方 Google Workspace 共享与本地镜像同步上表现出色，但 4 账号上限及流式模式下仍易膨胀的本地缓存常常困扰小容量 SSD 用户。</li>
+        <li><strong><code>rclone mount</code></strong> 是免费、支持多云且适合命令行自动化的经典开源工具，但需要自行安装 WinFsp、权衡 VFS 缓存模式、配置后台常驻并处理同目录重名文件问题。</li>
+        <li><strong>PlainDrive</strong> 专注于 Windows 11 &times; Google 云端硬盘，适合希望仅通过图形界面即同时拥有 0 字节 SSD 虚拟 USB 模式与免驱动标准模式、多账号常驻挂载以及禁用字符/重名防护的用户。</li>
+      </ul>
+    </div>
+
+    <h2>1. 三种方案 7 项核心指标对比</h2>
+    <p>以下从日常使用最容易拉开差距的 7 个维度，客观对比 Windows 11 挂载 Google 云端硬盘的三种主流方式。</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive、桌面版 Google 云端硬盘与 rclone mount 对比表">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">对比项</th>
+            <th scope="col">PlainDrive（虚拟 USB / 标准）</th>
+            <th scope="col">桌面版 Google 云端硬盘</th>
+            <th scope="col"><code>rclone mount</code>（CLI）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">本地 SSD 缓存占用</th>
+            <td>虚拟 USB 模式<strong>文件本体 0 字节</strong>（管理数据等除外）；标准模式仅保留已打开文件并支持右键释放空间</td>
+            <td>即使设为流式传输，浏览过的文件缓存也容易在 C 盘持续堆积</td>
+            <td>取决于 <code>--vfs-cache-mode</code>（<code>off</code> 写入受限，<code>full</code> 需自行管理缓存膨胀）</td>
+          </tr>
+          <tr>
+            <th scope="row">额外驱动与管理员权限</th>
+            <td>标准模式<strong>无需额外驱动</strong>（Windows 内置 <code>cldapi.dll</code>）；仅虚拟 USB 模式需单独安装 Dokan Library v2</td>
+            <td>需运行官方安装程序（需要管理员权限）</td>
+            <td>需安装 WinFsp 并自行配置命令行常驻（如计划任务）</td>
+          </tr>
+          <tr>
+            <th scope="row">多账号同时挂载</th>
+            <td>应用侧无固定账号数量上限，可同时常驻挂载多个账号的完整“我的云端硬盘”（虚拟 USB 同时挂载数受可用盘符 <code>D:</code>–<code>Z:</code> 最多 23 个限制）</td>
+            <td>最多 4 个账号</td>
+            <td>需为每个账号分别配置 remote 与挂载命令</td>
+          </tr>
+          <tr>
+            <th scope="row">重名与禁用字符安全性</th>
+            <td>遵循 <code>rclone</code> 定石的可逆转义 + 不可变 <code>fileId</code> 分离，防止误覆盖与误删</td>
+            <td>遵循官方规范（部分符号存在限制）</td>
+            <td>默认设置下同目录重名可能隐藏其一，需掌握 <code>dedupe</code> 等运维操作</td>
+          </tr>
+          <tr>
+            <th scope="row">删除与退出安全防护</th>
+            <td>不调用永久删除 API（仅移入回收站 <code>trashed=true</code>，通常 30 天内可恢复）+ 占用文件保护（标准模式采用 <code>FileShare.None</code> + Restart Manager，虚拟 USB 模式采用 Dokan 句柄管理；移除驱动器/登出/切换模式在传输中或文件占用时严格阻止，退出应用在文件占用时阻止、传输中弹出确认框）</td>
+            <td>关联 Google 云端硬盘回收站与官方同步管理</td>
+            <td>取决于命令行参数（回收站默认行为及强行卸载时未传完缓存需自行负责）</td>
+          </tr>
+          <tr>
+            <th scope="row">支持系统与网盘</th>
+            <td>仅限 Windows 11（64-bit）&times; Google 云端硬盘</td>
+            <td>Windows / macOS &times; Google 云端硬盘</td>
+            <td>Windows / macOS / Linux &times; 70+ 云存储服务</td>
+          </tr>
+          <tr>
+            <th scope="row">费用与分发</th>
+            <td>Microsoft Store 免费试用（内置演示驱动器）+ 应用内一次性买断（无订阅）</td>
+            <td>免费（Google 官方）</td>
+            <td>免费（MIT 协议开源软件）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. 按场景选型建议</h2>
+    <h3>适合选择桌面版 Google 云端硬盘的人</h3>
+    <ul>
+      <li>需要深度使用 Google Workspace 共享云端硬盘，或将本地指定目录完整镜像同步供离线使用。</li>
+      <li>仅使用 1–2 个账号，且内置 SSD 剩余空间充裕。</li>
+    </ul>
+
+    <h3>适合选择 <code>rclone mount</code> 的人</h3>
+    <ul>
+      <li>需要在 macOS / Linux 复用同一套配置，或用单一 CLI 工具横跨 S3 / OneDrive / Dropbox 等多种云存储。</li>
+      <li>熟悉 PowerShell、计划任务、VFS 缓存调优与日志监控维护。</li>
+    </ul>
+
+    <h3>适合选择 PlainDrive 的人</h3>
+    <ul>
+      <li>使用 256GB / 512GB 的 Windows 11 笔记本，希望杜绝 C 盘缓存暴涨，并直接从 <code>D:</code> / <code>Z:</code> 打开大视频和照片。</li>
+      <li>希望免装驱动直接集成进 Windows 11 资源管理器（标准模式），或按需混用虚拟 USB 与标准模式。</li>
+      <li>不想折腾命令行脚本，希望在图形界面里安全获得多账号常驻挂载、重名防覆盖与仅移入回收站保护。</li>
+    </ul>
+
+    <div class="warn">
+      <strong>关于初始配置的差异</strong>
+      <ul>
+        <li>为实现一次性买断且不与其他用户共享 API 配额，PlainDrive 在连接您自己的 Google 云端硬盘前仅需创建一次免费的个人 Google Cloud OAuth 客户端 JSON（无需绑定信用卡，详见<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">配置指南</a>）。事实上 <code>rclone</code> 官方也同样建议创建个人 client_id 以获得更稳定高速的体验。</li>
+      </ul>
+    </div>
+
+    <h2>常见问题</h2>
+    <h3>从 rclone 迁移到 PlainDrive 需要转换 Google 云端硬盘里的文件格式吗？</h3>
+    <p>完全不需要。PlainDrive 是直接读取原生文件的非加密挂载应用，云端已有文件可直接打开。</p>
+    <h3>PlainDrive 支持 Mac、Linux 或 OneDrive / Dropbox 吗？</h3>
+    <p>不支持。PlainDrive 专为 Windows 11（64-bit）&times; Google 云端硬盘打造优化；如需跨平台或其他网盘，请考虑官方客户端或 rclone。</p>
+    <h3>购买前可以在自己的电脑上免费试手感吗？</h3>
+    <p>可以。从 Microsoft Store 免费下载后，在首次向导中点击“无需配置，试用演示驱动器”，即可免 OAuth、免登录 Google 直接体验应用内置的只读演示驱动器。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下载免费试用版亲自体验</h2>
+    <p>从 Microsoft Store 免费下载 PlainDrive，在欢迎向导中点击“无需配置，试用演示驱动器”，无需 OAuth 密钥 JSON 也无需登录 Google，即可通过应用内置的只读演示驱动器立即体验操作手感与响应速度。通过购前快速连接检测后，即可借助应用内买断许可（无订阅月费）无限制使用自己的 Google 云端硬盘。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（试用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">桌面版 Google 云端硬盘导致 C 盘缓存暴涨的原因与解决办法</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">防范同目录重名文件与 Windows 禁用字符同步故障的原理</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">将 Google 云端硬盘直接挂载为 0 字节 SSD 占用的虚拟 USB（D:/Z:）</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TRADITIONAL CHINESE ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+  <nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南</a> &gt; <span aria-current="page">電腦版 Google 雲端硬碟、rclone mount 與 PlainDrive 比較</span>
+  </nav>
+  <article>
+    <h1>電腦版 Google 雲端硬碟、rclone mount 與 PlainDrive 的差異與選型指南｜Windows 11</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約5分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 點重點）</strong>
+      <ul>
+        <li><strong>電腦版 Google 雲端硬碟</strong>具備官方 Google Workspace 共用與本機鏡像同步優勢，但 4 帳戶上限與串流模式下仍容易膨脹的本機快取常成為小容量 SSD 的痛點。</li>
+        <li><strong><code>rclone mount</code></strong> 是免費、跨多雲且擅長命令列自動化的經典開源工具，但需自行安裝 WinFsp、微調 VFS 快取模式、設定背景常駐並留意同名檔案重複問題。</li>
+        <li><strong>PlainDrive</strong> 專注於 Windows 11 &times; Google 雲端硬碟，適合想透過圖形介面兼得 0 位元組 SSD 虛擬 USB 與免驅動標準模式、多帳戶常駐掛載與禁用字元／重複防護的使用者。</li>
+      </ul>
+    </div>
+
+    <h2>1. 三種方案 7 項關鍵指標比較</h2>
+    <p>以下就日常使用最有感的 7 個面向，客觀比較 Windows 11 掛載 Google 雲端硬碟的三種主流方式。</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive、電腦版 Google 雲端硬碟與 rclone mount 比較表">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">比較項目</th>
+            <th scope="col">PlainDrive（虛擬 USB / 標準）</th>
+            <th scope="col">電腦版 Google 雲端硬碟</th>
+            <th scope="col"><code>rclone mount</code>（CLI）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">本機 SSD 快取佔用</th>
+            <td>虛擬 USB 模式<strong>檔案本體 0 位元組</strong>（管理資料等除外）；標準模式僅保留已開啟檔案並可右鍵釋放空間</td>
+            <td>即使採用串流模式，瀏覽檔案的本機快取仍容易在 C 槽不斷累積</td>
+            <td>取決於 <code>--vfs-cache-mode</code>（<code>off</code> 寫入受限，<code>full</code> 需自行管控快取成長）</td>
+          </tr>
+          <tr>
+            <th scope="row">額外驅動與系統管理員權限</th>
+            <td>標準模式<strong>免額外驅動</strong>（Windows 內建 <code>cldapi.dll</code>）；僅虛擬 USB 模式需另行安裝 Dokan Library v2</td>
+            <td>需執行官方安裝程式（需要系統管理員權限）</td>
+            <td>需安裝 WinFsp 並自行配置命令列常駐（工作排程器等）</td>
+          </tr>
+          <tr>
+            <th scope="row">多帳戶同時掛載</th>
+            <td>應用端無固定帳戶數上限，可同時常駐掛載多個帳戶完整「我的雲端硬碟」（虛擬 USB 同時掛載數受可用磁碟代號 <code>D:</code>–<code>Z:</code> 最多 23 個限制）</td>
+            <td>最多 4 個帳戶</td>
+            <td>需逐一為每個帳戶建立 remote 設定與掛載指令</td>
+          </tr>
+          <tr>
+            <th scope="row">同名重複與禁用字元安全</th>
+            <td>依循 <code>rclone</code> 定石的可逆轉換 + 不變 <code>fileId</code> 分離，防止誤覆寫與誤刪</td>
+            <td>依循官方規範（部分符號受限）</td>
+            <td>預設設定下同資料夾重複檔名可能被隱藏，需具備 <code>dedupe</code> 等維運知識</td>
+          </tr>
+          <tr>
+            <th scope="row">刪除與關閉安全保護</th>
+            <td>絕不呼叫永久刪除 API（一律移至垃圾桶 <code>trashed=true</code>，通常 30 天內可還原）+ 使用中檔案保護（標準模式採 <code>FileShare.None</code> + Restart Manager，虛擬 USB 模式採 Dokan 控制代碼管理；移除磁碟／登出／切換模式於傳輸或使用中時阻擋，關閉應用於使用中時阻擋、傳輸中則顯示確認對話框）</td>
+            <td>連結 Google 雲端硬碟垃圾桶與官方同步管理</td>
+            <td>依旗標設定而定（預設垃圾桶行為與強制卸載未傳完快取須自行管理）</td>
+          </tr>
+          <tr>
+            <th scope="row">支援系統與雲端</th>
+            <td>僅支援 Windows 11（64-bit）&times; Google 雲端硬碟</td>
+            <td>Windows / macOS &times; Google 雲端硬碟</td>
+            <td>Windows / macOS / Linux &times; 70 種以上雲端服務</td>
+          </tr>
+          <tr>
+            <th scope="row">價格與發佈</th>
+            <td>Microsoft Store 免費試用（附內建展示磁碟）+ 應用程式內買斷（無月費）</td>
+            <td>免費（Google 官方）</td>
+            <td>免費（MIT 授權開源軟體）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. 依用途選擇最適合的工具</h2>
+    <h3>適合電腦版 Google 雲端硬碟的人</h3>
+    <ul>
+      <li>需要整合 Google Workspace 共用雲端硬碟，或將本機特定資料夾完整鏡像同步供離線存取。</li>
+      <li>帳戶數僅 1–2 個，且內建 SSD 剩餘空間充足。</li>
+    </ul>
+
+    <h3>適合 <code>rclone mount</code> 的人</h3>
+    <ul>
+      <li>希望在 macOS 或 Linux 共用相同設定，或以單一 CLI 工具同時管理 S3 / OneDrive / Dropbox 等多雲服務。</li>
+      <li>熟悉 PowerShell、工作排程器、VFS 快取設定與日誌監控。</li>
+    </ul>
+
+    <h3>適合 PlainDrive 的人</h3>
+    <ul>
+      <li>使用 256GB / 512GB 的 Windows 11 筆電，想徹底解決 C 槽快取膨脹並從 <code>D:</code> / <code>Z:</code> 直接開啟大型影片與照片。</li>
+      <li>希望免裝驅動整合至 Windows 11 檔案總管（標準模式），或依磁碟混用虛擬 USB 與標準模式。</li>
+      <li>不想維護 CLI 指令腳本，想在 GUI 裡安心使用多帳戶常駐掛載、重複檔名防護與垃圾桶專屬刪除。</li>
+    </ul>
+
+    <div class="warn">
+      <strong>關於初期設定的差異</strong>
+      <ul>
+        <li>為實現免月費買斷制且不與他人共用 API 配額，PlainDrive 在連接個人 Google 雲端硬碟前僅需建立一次免費的個人 Google Cloud OAuth 用戶端 JSON（免填付款資訊，詳見<a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">設定指南</a>）。其實 <code>rclone</code> 官方也建議建立個人 client_id 以確保高速穩定。</li>
+      </ul>
+    </div>
+
+    <h2>常見問題</h2>
+    <h3>從 rclone 移轉到 PlainDrive 時，需要轉換 Google 雲端硬碟的檔案格式嗎？</h3>
+    <p>完全不需要。PlainDrive 為非加密原生掛載應用，原本存放的檔案可直接開啟。</p>
+    <h3>PlainDrive 支援 Mac、Linux 或 OneDrive / Dropbox 嗎？</h3>
+    <p>不支援。PlainDrive 專為 Windows 11（64-bit）&times; Google 雲端硬碟設計最佳化；若有跨平台或其他雲端需求，建議使用官方軟體或 rclone。</p>
+    <h3>購買前可以在自己的電腦上先試用嗎？</h3>
+    <p>可以。從 Microsoft Store 免費下載後，在初次精靈點擊「免設定試用展示磁碟」，不需 OAuth 設定與 Google 登入就能體驗內建唯讀展示磁碟。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下載免費試用版親自體驗</h2>
+    <p>從 Microsoft Store 免費下載 PlainDrive，在初次精靈點擊「免設定試用展示磁碟」，無須 OAuth 金鑰 JSON 或 Google 登入，就能透過內建唯讀展示磁碟即刻感受操作手感與速度。完成購前簡易連線測試後，即可透過應用程式內買斷授權（無月費訂閱）無限制使用自己的 Google 雲端硬碟。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（試用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">電腦版 Google 雲端硬碟導致 C 槽快取膨脹的原因與解法</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">防範同名重複檔案與 Windows 禁用字元同步故障的原理</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">將 Google 雲端硬碟直接掛載為 0 位元組 SSD 佔用的虛擬 USB（D:/Z:）</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KOREAN ================= -->
+  <div data-pane="ko" lang="ko">
+  <nav class="breadcrumb" aria-label="탐색 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드</a> &gt; <span aria-current="page">데스크톱용 Google 드라이브 · rclone mount · PlainDrive 비교</span>
+  </nav>
+  <article>
+    <h1>데스크톱용 Google 드라이브 · rclone mount · PlainDrive 차이점과 용도별 선택법｜Windows 11</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 예상 읽기 시간: 약 5분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 결론 (3줄 요약)</strong>
+      <ul>
+        <li><strong>데스크톱용 Google 드라이브</strong>는 공식 Google Workspace 공유 기능과 로컬 미러 동기화에 강하지만, 4계정 제한과 스트리밍 모드에서도 불어나기 쉬운 로컬 캐시가 부담이 될 수 있습니다.</li>
+        <li><strong><code>rclone mount</code></strong>는 무료·멀티 클라우드·CLI 자동화에 뛰어난 명작 OSS지만, WinFsp 설치, VFS 캐시 모드 선정, 백그라운드 상주 설정 및 중복 파일명 처리까지 직접 관리해야 합니다.</li>
+        <li><strong>PlainDrive</strong>는 Windows 11 &times; Google 드라이브에 특화되어, 파일 본체 SSD 0바이트 가상 USB 모드와 드라이버 없는 표준 모드의 병행, 다중 계정 상시 마운트, 금지 문자·중복 보호를 GUI만으로 끝내고 싶은 분께 적합합니다.</li>
+      </ul>
+    </div>
+
+    <h2>1. 세 가지 방식의 7대 항목 비교표</h2>
+    <p>Windows 11에서 Google 드라이브를 로컬 폴더나 드라이브처럼 다루는 대표적인 3가지 방법을 실사용에서 차이가 크게 나는 7개 항목으로 정리했습니다.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="PlainDrive, 데스크톱용 Google 드라이브, rclone mount 비교표">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">비교 항목</th>
+            <th scope="col">PlainDrive (가상 USB / 표준)</th>
+            <th scope="col">데스크톱용 Google 드라이브</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">로컬 SSD 캐시 소비</th>
+            <td>가상 USB 모드는 <strong>파일 본체 0바이트</strong>(관리 데이터 등 제외). 표준 모드는 연 파일만 유지하며 우클릭 공간 비우기 가능</td>
+            <td>스트리밍 설정이어도 열어 본 파일의 로컬 캐시가 C 드라이브에 쌓이기 쉬움</td>
+            <td><code>--vfs-cache-mode</code> 설정에 좌우됨(<code>off</code>는 쓰기 제약이 크고, <code>full</code>은 캐시 비대화 관리 필요)</td>
+          </tr>
+          <tr>
+            <th scope="row">추가 드라이버 · 관리자 권한</th>
+            <td>표준 모드는 <strong>불필요</strong>(Windows 기본 <code>cldapi.dll</code>). 가상 USB 모드만 Dokan Library v2 별도 설치</td>
+            <td>공식 설치 프로그램 필요(관리자 권한 요구)</td>
+            <td>WinFsp 설치 + 명령줄 상주 설정(작업 스케줄러 등) 필요</td>
+          </tr>
+          <tr>
+            <th scope="row">다중 계정 동시 마운트</th>
+            <td>앱 측 고정 계정 수 제한 없이 여러 계정의 내 드라이브 전체 상시 마운트(가상 USB 동시 마운트는 빈 드라이브 문자 <code>D:</code>~<code>Z:</code> 최대 23개 범위 내)</td>
+            <td>최대 4계정까지</td>
+            <td>계정별로 remote 설정과 마운트 명령 개별 구성</td>
+          </tr>
+          <tr>
+            <th scope="row">중복 파일명 · 금지 문자 안전성</th>
+            <td><code>rclone</code> 정석 가역 변환 + 불변 <code>fileId</code> 분리로 덮어쓰기·오삭제 방지</td>
+            <td>공식 사양 준수(일부 기호 제약 존재)</td>
+            <td>기본 설정에서는 동일 폴더 중복 시 한쪽이 숨겨질 수 있어 <code>dedupe</code> 등 운용 지식 필요</td>
+          </tr>
+          <tr>
+            <th scope="row">삭제 · 종료 시 안전 가드</th>
+            <td>영구 삭제 API 미사용(휴지통 이동 <code>trashed=true</code>만 수행·보통 30일 복원 가능) + 사용 중 파일 보호(표준 모드는 <code>FileShare.None</code>·Restart Manager, 가상 USB 모드는 Dokan 핸들 관리. 목록 삭제·로그아웃·방식 전환은 전송/사용 중 차단, 앱 종료는 사용 중 차단 및 전송 중 확인 대화 상자 표시)</td>
+            <td>Google 드라이브 휴지통 연동 및 공식 동기화 관리</td>
+            <td>플래그 설정에 의존(기본 휴지통 동작이나 강제 언마운트 시 미전송 캐시는 사용자 책임)</td>
+          </tr>
+          <tr>
+            <th scope="row">지원 OS · 지원 클라우드</th>
+            <td>Windows 11 (64-bit) &times; Google 드라이브 전용</td>
+            <td>Windows / macOS &times; Google 드라이브 전용</td>
+            <td>Windows / macOS / Linux &times; 70종 이상 클라우드 지원</td>
+          </tr>
+          <tr>
+            <th scope="row">가격 · 배포</th>
+            <td>Microsoft Store 무료 체험(앱 내장 데모 드라이브) + 앱 내 일회성 구매(구독 없음)</td>
+            <td>무료 (Google 공식)</td>
+            <td>무료 (MIT 라이선스 OSS)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. 용도별 선택 가이드</h2>
+    <h3>데스크톱용 Google 드라이브가 적합한 경우</h3>
+    <ul>
+      <li>Google Workspace 공유 드라이브 연계나 PC 특정 폴더를 통째로 로컬 미러 동기화해 상시 오프라인 보관하고 싶을 때.</li>
+      <li>계정이 1~2개이고 내장 SSD 여유 공간이 충분할 때.</li>
+    </ul>
+
+    <h3><code>rclone mount</code>가 적합한 경우</h3>
+    <ul>
+      <li>macOS·Linux에서도 같은 구성을 쓰거나 S3·OneDrive·Dropbox 등 여러 클라우드를 하나의 CLI 도구로 통합하고 싶을 때.</li>
+      <li>PowerShell과 작업 스케줄러로 VFS 캐시 설정·자동 시작·로그 감시를 직접 유지보수할 수 있을 때.</li>
+    </ul>
+
+    <h3>PlainDrive가 적합한 경우</h3>
+    <ul>
+      <li>256GB / 512GB Windows 11 노트북에서 C 드라이브 캐시 비대화를 막으면서 <code>D:</code> / <code>Z:</code>에서 대용량 영상·사진을 바로 열고 싶을 때.</li>
+      <li>추가 드라이버 없이 Windows 11 파일 탐색기에 통합(표준 모드)하거나, 드라이브별로 가상 USB와 표준 모드를 섞어 쓰고 싶을 때.</li>
+      <li>CLI 스크립트 없이 GUI만으로 다중 계정 상시 마운트·중복 파일명 보호·휴지통 전용 삭제를 안전하게 쓰고 싶을 때.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>초기 설정의 차이</strong>
+      <ul>
+        <li>PlainDrive는 구독 없는 일회성 라이선스와 타 사용자와의 API 한도 비공유를 위해, 본인 Google 드라이브 연결 전 무료 개인용 Google Cloud OAuth 클라이언트 JSON을 한 번만 생성합니다(결제 카드 등록 불필요, <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">설정 가이드</a> 참조). 참고로 <code>rclone</code> 역시 고속·안정 운용을 위해 개인용 client_id 생성을 공식 권장합니다.</li>
+      </ul>
+    </div>
+
+    <h2>자주 묻는 질문</h2>
+    <h3>rclone에서 PlainDrive로 옮기면 Google 드라이브 파일 형식을 변환해야 하나요?</h3>
+    <p>아니요, 변환이 전혀 필요 없습니다. PlainDrive는 Google 드라이브 파일을 그대로 다루는 비암호화 원본 마운트 앱이므로 기존 파일을 바로 열 수 있습니다.</p>
+    <h3>PlainDrive는 Mac·Linux나 OneDrive·Dropbox를 지원하나요?</h3>
+    <p>아니요. PlainDrive는 Windows 11(64-bit) &times; Google 드라이브 전용으로 설계·최적화되었습니다. macOS/Linux나 타 클라우드가 필요하면 공식 앱이나 rclone을 이용해 주세요.</p>
+    <h3>구매 전에 내 PC에서 조작감을 먼저 체험할 수 있나요?</h3>
+    <p>네. Microsoft Store에서 무료 다운로드 후 첫 마법사의 ‘설정 없이 데모 드라이브 체험’을 통해 OAuth 설정도 Google 로그인도 없이 앱 내장 읽기 전용 데모 드라이브를 체험할 수 있습니다.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 무료 체험판으로 직접 써보세요</h2>
+    <p>Microsoft Store에서 무료 다운로드 후 첫 마법사의 ‘설정 없이 데모 드라이브 체험’을 누르면, OAuth 키(JSON)도 Google 로그인도 필요 없는 앱 내장 읽기 전용 데모 드라이브로 조작감과 속도를 바로 확인할 수 있습니다. 구매 전 간편 연결 확인 후 앱 내 일회성 라이선스(구독 없음)로 내 Google 드라이브를 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">데스크톱용 Google 드라이브에서 C 드라이브 캐시가 커지는 원인과 해결책</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">중복 파일명과 Windows 금지 문자 동기화 문제를 막는 구조</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SPANISH ================= -->
+  <div data-pane="es" lang="es">
+  <nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guías</a> &gt; <span aria-current="page">Google Drive para escritorio vs. rclone mount vs. PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Google Drive para escritorio vs. rclone mount vs. PlainDrive: diferencias y cómo elegir en Windows 11</h1>
+    <div class="meta">Actualizado: 21 de diciembre de 2026 &middot; Lectura: ~5 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen clave (3 puntos)</strong>
+      <ul>
+        <li><strong>Google Drive para escritorio</strong> destaca por sus funciones oficiales de Google Workspace y sincronización en espejo, pero su límite de 4 cuentas y el crecimiento de caché local incluso en streaming suelen saturar SSD pequeños.</li>
+        <li><strong><code>rclone mount</code></strong> es un excelente software libre multi-nube con automatización CLI, pero exige instalar WinFsp, ajustar modos de caché VFS, configurar ejecución en segundo plano y gestionar nombres duplicados manualmente.</li>
+        <li><strong>PlainDrive</strong> está especializado en Windows 11 &times; Google Drive: ideal si buscas una experiencia 100 % gráfica que combine USB virtual con 0 bytes de SSD y modo Estándar sin controladores, montaje permanente de varias cuentas y protección contra caracteres prohibidos y duplicados.</li>
+      </ul>
+    </div>
+
+    <h2>1. Comparativa de las 3 opciones</h2>
+    <p>Comparamos de forma objetiva las tres formas principales de montar Google Drive en Windows 11 a través de siete aspectos decisivos en el uso diario.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla comparativa entre PlainDrive, Google Drive para escritorio y rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Criterio</th>
+            <th scope="col">PlainDrive (USB virtual / Estándar)</th>
+            <th scope="col">Google Drive para escritorio</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Consumo de caché en SSD local</th>
+            <td>Modo USB virtual: <strong>0 bytes de contenido de archivo</strong> (salvo metadatos). Modo Estándar guarda solo lo abierto y permite liberar espacio con clic derecho</td>
+            <td>Incluso en streaming, la caché local de archivos vistos tiende a llenar la unidad C:</td>
+            <td>Depende de <code>--vfs-cache-mode</code> (<code>off</code> restringe escrituras; <code>full</code> exige vigilar el tamaño de caché)</td>
+          </tr>
+          <tr>
+            <th scope="row">Controlador adicional / Admin</th>
+            <td>Modo Estándar <strong>no requiere nada</strong> (<code>cldapi.dll</code> integrado en Windows). Solo el modo USB virtual requiere instalar aparte Dokan Library v2</td>
+            <td>Instalador oficial (requiere permisos de administrador)</td>
+            <td>Requiere WinFsp más configuración CLI persistente (Programador de tareas, etc.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Montaje simultáneo de varias cuentas</th>
+            <td>Sin límite fijo de cuentas en la app para montar permanentemente Mi unidad completo (el modo USB virtual queda acotado a letras libres <code>D:</code>–<code>Z:</code>, hasta 23)</td>
+            <td>Máximo 4 cuentas</td>
+            <td>Requiere crear remotos y comandos de montaje individuales por cuenta</td>
+          </tr>
+          <tr>
+            <th scope="row">Seguridad ante duplicados y caracteres prohibidos</th>
+            <td>Escape reversible estilo <code>rclone</code> + separación por <code>fileId</code> inmutable que evita sobrescrituras y borrados erróneos</td>
+            <td>Comportamiento oficial (algunas restricciones de símbolos)</td>
+            <td>Por defecto los duplicados en una carpeta pueden quedar ocultos; requiere conocer utilidades como <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Protecciones al borrar y cerrar</th>
+            <td>Nunca usa API de borrado permanente (solo Papelera <code>trashed=true</code>, recuperable normalmente 30 días) + protección de archivos en uso (Estándar usa <code>FileShare.None</code> + Restart Manager; USB virtual usa seguimiento de manejadores Dokan; quitar unidad, cerrar sesión y cambiar modo bloquean con transferencias o archivos abiertos, mientras que cerrar la app bloquea con archivos abiertos y pide confirmación si hay transferencias activas)</td>
+            <td>Integración con Papelera de Google Drive y sincronización oficial</td>
+            <td>Depende de flags (comportamiento de papelera y caché pendiente al desmontar a la fuerza recaen en el usuario)</td>
+          </tr>
+          <tr>
+            <th scope="row">SO y nubes compatibles</th>
+            <td>Solo Windows 11 (64-bit) &times; Google Drive</td>
+            <td>Windows / macOS &times; Google Drive</td>
+            <td>Windows / macOS / Linux &times; más de 70 servicios en la nube</td>
+          </tr>
+          <tr>
+            <th scope="row">Precio y distribución</th>
+            <td>Prueba gratuita en Microsoft Store (con unidad demo integrada) + licencia única en la app (sin suscripción)</td>
+            <td>Gratis (Oficial de Google)</td>
+            <td>Gratis (OSS bajo licencia MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. ¿Cuál conviene según tu caso?</h2>
+    <h3>Google Drive para escritorio es ideal si…</h3>
+    <ul>
+      <li>Necesitas Unidades compartidas de Google Workspace o sincronización en espejo local permanente sin conexión.</li>
+      <li>Usas 1 o 2 cuentas y tienes mucho espacio libre en tu SSD interno.</li>
+    </ul>
+
+    <h3><code>rclone mount</code> es ideal si…</h3>
+    <ul>
+      <li>Usas macOS o Linux, o necesitas unificar S3, OneDrive, Dropbox y otras nubes con una sola herramienta CLI.</li>
+      <li>Te sientes cómodo manteniendo scripts de PowerShell, tareas programadas, caché VFS y registros.</li>
+    </ul>
+
+    <h3>PlainDrive es ideal si…</h3>
+    <ul>
+      <li>Tienes un portátil Windows 11 de 256GB/512GB y quieres abrir vídeos y fotos grandes desde <code>D:</code> / <code>Z:</code> sin inflar la caché de C:.</li>
+      <li>Quieres integración sin controladores en el Explorador de Windows 11 (modo Estándar) o combinar USB virtual y modo Estándar por unidad.</li>
+      <li>Prefieres una interfaz gráfica limpia con varias cuentas siempre montadas, protección de duplicados y borrado solo a la Papelera.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>Sobre la configuración inicial</strong>
+      <ul>
+        <li>Para ofrecer licencia única sin suscripción y no compartir cuotas de API con otros usuarios, PlainDrive te pide crear una sola vez un JSON gratuito de cliente OAuth personal en Google Cloud antes de conectar tu Google Drive (sin tarjeta ni facturación; consulta la <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">guía de configuración</a>). De hecho, <code>rclone</code> también recomienda oficialmente crear un client_id personal por los mismos motivos de velocidad y estabilidad.</li>
+      </ul>
+    </div>
+
+    <h2>Preguntas frecuentes</h2>
+    <h3>Si paso de rclone a PlainDrive, ¿debo convertir el formato de mis archivos en Google Drive?</h3>
+    <p>No hace falta ninguna conversión. PlainDrive monta archivos de Google Drive sin cifrar tal cual están, así que podrás abrir tus archivos existentes de inmediato.</p>
+    <h3>¿PlainDrive es compatible con Mac, Linux, OneDrive o Dropbox?</h3>
+    <p>No. PlainDrive está diseñado exclusivamente para Windows 11 (64-bit) &times; Google Drive. Si necesitas macOS/Linux u otras nubes, considera la app oficial o rclone.</p>
+    <h3>¿Puedo probarlo en mi propio PC antes de comprar?</h3>
+    <p>Sí. Descárgalo gratis en Microsoft Store y selecciona «Probar la unidad demo sin configuración» en el asistente inicial para probar la unidad demo integrada sin configurar OAuth ni iniciar sesión en Google.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Pruébalo gratis con la versión de demostración</h2>
+    <p>Descarga PlainDrive gratis desde Microsoft Store y pulsa «Probar la unidad demo sin configuración» en el asistente inicial para explorar la unidad demo de solo lectura integrada en la app, sin JSON de OAuth ni inicio de sesión de Google. Luego verifica tu propia conexión y desbloquea uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Descargar prueba gratuita</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver a las guías de PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por qué Google Drive para escritorio llena la caché de C: y cómo solucionarlo</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cómo evita PlainDrive errores de nombres duplicados y caracteres prohibidos</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cómo montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PORTUGUESE (BRAZIL) ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+  <nav class="breadcrumb" aria-label="Navegação estrutural">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guias</a> &gt; <span aria-current="page">Google Drive para desktop vs. rclone mount vs. PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Google Drive para desktop vs. rclone mount vs. PlainDrive: diferenças e como escolher no Windows 11</h1>
+    <div class="meta">Atualizado em: 21 de dezembro de 2026 &middot; Leitura: ~5 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Conclusão rápida (3 pontos)</strong>
+      <ul>
+        <li><strong>Google Drive para desktop</strong> se destaca pela integração oficial com Google Workspace e espelhamento local, mas o limite de 4 contas e o cache local crescente mesmo em streaming apertam SSDs menores.</li>
+        <li><strong><code>rclone mount</code></strong> é um excelente projeto OSS gratuito e multi-nuvem via CLI, porém exige instalar WinFsp, ajustar modos de cache VFS, manter execução em segundo plano e lidar manualmente com nomes duplicados.</li>
+        <li><strong>PlainDrive</strong> foca exclusivamente em Windows 11 &times; Google Drive: ideal para quem quer interface gráfica combinando modo USB virtual (0 byte de SSD) e modo Padrão sem driver, várias contas sempre montadas e proteção contra duplicados e caracteres proibidos.</li>
+      </ul>
+    </div>
+
+    <h2>1. Comparativo das 3 opções</h2>
+    <p>Organizamos as três formas mais comuns de montar o Google Drive no Windows 11 em sete critérios que fazem real diferença no dia a dia.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Comparativo entre PlainDrive, Google Drive para desktop e rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Critério</th>
+            <th scope="col">PlainDrive (USB virtual / Padrão)</th>
+            <th scope="col">Google Drive para desktop</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Consumo de cache no SSD local</th>
+            <td>Modo USB virtual usa <strong>0 byte para conteúdo dos arquivos</strong> (exceto metadados). Modo Padrão mantém só o aberto e permite liberar espaço com clique direito</td>
+            <td>Mesmo em modo streaming, o cache local de arquivos abertos tende a crescer no disco C:</td>
+            <td>Depende do <code>--vfs-cache-mode</code> (<code>off</code> limita escritas; <code>full</code> exige gerenciar o crescimento do cache)</td>
+          </tr>
+          <tr>
+            <th scope="row">Driver extra / Admin</th>
+            <td>Modo Padrão <strong>dispensa drivers extras</strong> (<code>cldapi.dll</code> nativo do Windows). Apenas o modo USB virtual requer instalar Dokan Library v2 à parte</td>
+            <td>Instalador oficial (exige privilégios de administrador)</td>
+            <td>Exige instalar WinFsp e configurar CLI residente (Agendador de Tarefas etc.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Montagem simultânea de várias contas</th>
+            <td>Sem limite fixo de contas no app para montar permanentemente o Meu Drive inteiro (no modo USB virtual, limitado às letras livres <code>D:</code>–<code>Z:</code>, até 23)</td>
+            <td>Máximo de 4 contas</td>
+            <td>Exige configurar remotes e comandos de montagem separados por conta</td>
+          </tr>
+          <tr>
+            <th scope="row">Proteção contra duplicados e caracteres proibidos</th>
+            <td>Escape reversível padrão <code>rclone</code> + separação por <code>fileId</code> imutável previne sobrescritas e exclusões erradas</td>
+            <td>Segue o comportamento oficial (há restrições para alguns símbolos)</td>
+            <td>Na configuração padrão, duplicados na mesma pasta podem ficar ocultos; exige saber operar comandos como <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Proteções ao excluir e sair</th>
+            <td>Nunca chama API de exclusão permanente (apenas Lixeira <code>trashed=true</code>, recuperável normalmente por 30 dias) + guarda de arquivos abertos (modo Padrão usa <code>FileShare.None</code> + Restart Manager; USB virtual usa handles Dokan; remover unidade, sair da conta e trocar modo bloqueiam em transferências ou arquivos abertos, enquanto fechar o app bloqueia com arquivos abertos e pede confirmação em transferências ativas)</td>
+            <td>Integração com Lixeira do Google Drive e sincronização oficial</td>
+            <td>Depende das flags (comportamento de Lixeira e cache pendente em desmontagem forçada ficam por conta do usuário)</td>
+          </tr>
+          <tr>
+            <th scope="row">SO e nuvens compatíveis</th>
+            <td>Apenas Windows 11 (64-bit) &times; Google Drive</td>
+            <td>Windows / macOS &times; Google Drive</td>
+            <td>Windows / macOS / Linux &times; mais de 70 serviços de nuvem</td>
+          </tr>
+          <tr>
+            <th scope="row">Preço e distribuição</th>
+            <td>Avaliação gratuita na Microsoft Store (com unidade demo integrada) + compra única no app (sem assinatura)</td>
+            <td>Gratuito (Oficial Google)</td>
+            <td>Gratuito (OSS licença MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Qual escolher conforme seu uso</h2>
+    <h3>Google Drive para desktop é melhor se…</h3>
+    <ul>
+      <li>Você precisa de Drives compartilhados do Google Workspace ou espelhamento offline integral de pastas locais.</li>
+      <li>Usa 1 ou 2 contas e possui folga no SSD interno.</li>
+    </ul>
+
+    <h3><code>rclone mount</code> é melhor se…</h3>
+    <ul>
+      <li>Quer manter a mesma configuração no macOS/Linux ou reunir S3, OneDrive, Dropbox e outras nuvens em uma só ferramenta CLI.</li>
+      <li>Domina scripts PowerShell, Agendador de Tarefas, ajuste de cache VFS e monitoramento de logs.</li>
+    </ul>
+
+    <h3>PlainDrive é melhor se…</h3>
+    <ul>
+      <li>Usa notebook Windows 11 de 256GB/512GB e quer abrir vídeos e fotos grandes direto de <code>D:</code> / <code>Z:</code> sem estourar o cache do disco C:.</li>
+      <li>Quer integração sem driver no Explorador do Windows 11 (modo Padrão) ou misturar USB virtual e modo Padrão por unidade.</li>
+      <li>Prefere uma GUI limpa com múltiplas contas sempre montadas, proteção de duplicados e exclusão somente para a Lixeira.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>Sobre a diferença na configuração inicial</strong>
+      <ul>
+        <li>Para oferecer compra única sem mensalidade e não dividir cotas de API entre usuários, o PlainDrive pede a criação única de um JSON gratuito de cliente OAuth pessoal no Google Cloud antes de conectar seu Google Drive (sem cartão de cobrança; veja o <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">guia de configuração</a>). O próprio <code>rclone</code> também recomenda oficialmente criar um client_id pessoal pelos mesmos motivos.</li>
+      </ul>
+    </div>
+
+    <h2>Perguntas frequentes</h2>
+    <h3>Ao migrar do rclone para o PlainDrive, preciso converter o formato dos arquivos no Google Drive?</h3>
+    <p>Não, nenhuma conversão é necessária. O PlainDrive monta arquivos do Google Drive sem criptografia exatamente como estão, então tudo abre imediatamente.</p>
+    <h3>O PlainDrive funciona em Mac, Linux, OneDrive ou Dropbox?</h3>
+    <p>Não. O PlainDrive foi projetado exclusivamente para Windows 11 (64-bit) &times; Google Drive. Para macOS/Linux ou outras nuvens, utilize o app oficial ou o rclone.</p>
+    <h3>Posso testar no meu PC antes de comprar?</h3>
+    <p>Sim. Baixe gratuitamente na Microsoft Store e escolha “Testar a unidade de demonstração sem configurar” no assistente inicial para experimentar a unidade demo integrada sem OAuth nem login Google.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe o PlainDrive gratuitamente na Microsoft Store e clique em “Testar a unidade de demonstração sem configurar” no assistente inicial para explorar a unidade demo somente leitura integrada ao app — sem JSON de OAuth nem login Google. Depois verifique sua própria conexão e desbloqueie o uso ilimitado com uma licença única no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar aos guias do PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por que o Google Drive para desktop enche o cache de C: e como resolver</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Como o PlainDrive evita conflitos de nomes duplicados e caracteres proibidos</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Como montar o Google Drive como unidade USB virtual (D:/Z:) com 0 byte de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FRENCH ================= -->
+  <div data-pane="fr" lang="fr">
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Google Drive pour ordinateur vs rclone mount vs PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Google Drive pour ordinateur, rclone mount et PlainDrive : différences et comment choisir sous Windows 11</h1>
+    <div class="meta">Mis à jour : 21 décembre 2026 &middot; Lecture : ~5 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+        <li><strong>Google Drive pour ordinateur</strong> excelle pour les fonctions partagées Google Workspace et le miroir hors ligne, mais sa limite de 4 comptes et le gonflement du cache local même en streaming pèsent sur les petits SSD.</li>
+        <li><strong><code>rclone mount</code></strong> est un remarquable outil open source multi-cloud en ligne de commande, mais impose d’installer WinFsp, régler le cache VFS, maintenir un service d’arrière-plan et gérer les doublons manuellement.</li>
+        <li><strong>PlainDrive</strong> se dédie à Windows 11 &times; Google Drive : idéal pour réunir en interface graphique le mode USB virtuel à 0 octet SSD et le mode Standard sans pilote, le montage permanent multi-comptes et la protection des noms.</li>
+      </ul>
+    </div>
+
+    <h2>1. Tableau comparatif des 3 solutions</h2>
+    <p>Voici une comparaison objective des trois approches majeures sous Windows 11 selon sept critères clés au quotidien.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Comparaison entre PlainDrive, Google Drive pour ordinateur et rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Critère</th>
+            <th scope="col">PlainDrive (USB virtuel / Standard)</th>
+            <th scope="col">Google Drive pour ordinateur</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Cache SSD local</th>
+            <td>Mode USB virtuel : <strong>0 octet pour le contenu des fichiers</strong> (hors métadonnées). Mode Standard ne met en cache que les fichiers ouverts avec libération par clic droit</td>
+            <td>Même en streaming, le cache des fichiers consultés tend à grossir sur le disque C:</td>
+            <td>Dépend de <code>--vfs-cache-mode</code> (<code>off</code> limite fortement l’écriture ; <code>full</code> impose de surveiller le cache)</td>
+          </tr>
+          <tr>
+            <th scope="row">Pilote supplémentaire / Admin</th>
+            <td>Mode Standard : <strong>aucun pilote</strong> (<code>cldapi.dll</code> intégré à Windows). Seul le mode USB virtuel requiert Dokan Library v2 installé à part</td>
+            <td>Installateur officiel (droits administrateur requis)</td>
+            <td>Nécessite WinFsp plus une configuration CLI résidente (Planificateur de tâches, etc.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Montage simultané multi-comptes</th>
+            <td>Aucune limite fixe de comptes côté app pour monter tout Mon Drive en continu (mode USB virtuel borné aux lettres libres <code>D:</code>–<code>Z:</code>, jusqu’à 23)</td>
+            <td>4 comptes maximum</td>
+            <td>Configuration de remote et commande de montage distinctes par compte</td>
+          </tr>
+          <tr>
+            <th scope="row">Doublons et caractères interdits</th>
+            <td>Échappement réversible standard <code>rclone</code> + séparation par <code>fileId</code> immuable contre écrasements et suppressions erronées</td>
+            <td>Comportement officiel (certaines restrictions de symboles)</td>
+            <td>Par défaut un doublon dans le même dossier peut être masqué ; nécessite des commandes comme <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Garde-fous suppression &amp; fermeture</th>
+            <td>N’appelle jamais l’API de suppression définitive (corbeille <code>trashed=true</code> uniquement, normalement récupérable 30 jours) + protection fichiers ouverts (Standard : <code>FileShare.None</code> + Restart Manager ; USB virtuel : suivi des handles Dokan ; retrait de lecteur, déconnexion et changement de mode bloquent si transfert ou fichier ouvert, tandis que quitter l’app bloque si fichier ouvert et demande confirmation si un transfert est en cours)</td>
+            <td>Corbeille Google Drive et synchronisation officielle</td>
+            <td>Selon les drapeaux (corbeille par défaut et cache non envoyé en cas de démontage forcé à gérer soi-même)</td>
+          </tr>
+          <tr>
+            <th scope="row">OS et clouds pris en charge</th>
+            <td>Windows 11 (64-bit) &times; Google Drive uniquement</td>
+            <td>Windows / macOS &times; Google Drive uniquement</td>
+            <td>Windows / macOS / Linux &times; 70+ services cloud</td>
+          </tr>
+          <tr>
+            <th scope="row">Tarif et distribution</th>
+            <td>Essai gratuit Microsoft Store (lecteur démo intégré) + achat unique dans l’app (sans abonnement)</td>
+            <td>Gratuit (Officiel Google)</td>
+            <td>Gratuit (OSS licence MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Laquelle choisir selon vos besoins ?</h2>
+    <h3>Google Drive pour ordinateur convient si…</h3>
+    <ul>
+      <li>Vous utilisez des Drives partagés Google Workspace ou souhaitez un miroir local permanent hors ligne.</li>
+      <li>Vous avez 1 à 2 comptes et un SSD spacieux.</li>
+    </ul>
+
+    <h3><code>rclone mount</code> convient si…</h3>
+    <ul>
+      <li>Vous voulez réutiliser la même config sous macOS/Linux ou combiner S3, OneDrive, Dropbox et d’autres clouds dans un seul outil CLI.</li>
+      <li>Vous êtes à l’aise avec PowerShell, le Planificateur de tâches, le réglage VFS et les journaux.</li>
+    </ul>
+
+    <h3>PlainDrive convient si…</h3>
+    <ul>
+      <li>Vous avez un portable Windows 11 de 256Go/512Go et voulez ouvrir de grosses vidéos/photos depuis <code>D:</code> / <code>Z:</code> sans saturer C:.</li>
+      <li>Vous souhaitez une intégration sans pilote dans l’Explorateur Windows 11 (mode Standard), ou mixer USB virtuel et mode Standard par lecteur.</li>
+      <li>Vous préférez une interface graphique simple offrant montage permanent multi-comptes, protection des doublons et suppression vers la corbeille uniquement.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>À propos de la configuration initiale</strong>
+      <ul>
+        <li>Pour offrir une licence unique sans abonnement et ne pas partager de quota API entre utilisateurs, PlainDrive demande une seule fois de créer gratuitement un JSON client OAuth personnel dans Google Cloud avant de connecter votre Google Drive (aucune carte requise ; voir le <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">guide de configuration</a>). <code>rclone</code> recommande également officiellement de créer son propre client_id pour la vitesse et la fiabilité.</li>
+      </ul>
+    </div>
+
+    <h2>Foire aux questions</h2>
+    <h3>Faut-il convertir mes fichiers sur Google Drive en passant de rclone à PlainDrive ?</h3>
+    <p>Non, aucune conversion n’est nécessaire. PlainDrive monte les fichiers Google Drive sans chiffrement tels quels, tout s’ouvre immédiatement.</p>
+    <h3>PlainDrive prend-il en charge Mac, Linux, OneDrive ou Dropbox ?</h3>
+    <p>Non. PlainDrive est conçu exclusivement pour Windows 11 (64-bit) &times; Google Drive. Pour macOS/Linux ou d’autres clouds, optez pour l’app officielle ou rclone.</p>
+    <h3>Puis-je tester l’application sur mon PC avant d’acheter ?</h3>
+    <p>Oui. Téléchargez gratuitement depuis le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » pour explorer le lecteur démo intégré sans OAuth ni connexion Google.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez PlainDrive gratuitement sur le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant initial pour explorer le lecteur démo intégré en lecture seule, sans JSON OAuth ni connexion Google. Après une rapide vérification de connexion, débloquez l’usage illimité de votre Google Drive par licence unique dans l’app (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Pourquoi Google Drive pour ordinateur sature le cache de C: et comment y remédier</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Comment PlainDrive évite les problèmes de doublons et caractères interdits</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= GERMAN ================= -->
+  <div data-pane="de" lang="de">
+  <nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber</a> &gt; <span aria-current="page">Google Drive für Desktop vs. rclone mount vs. PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Google Drive für Desktop, rclone mount und PlainDrive im Vergleich: Unterschiede &amp; Auswahlhilfe (Windows 11)</h1>
+    <div class="meta">Aktualisiert: 21. Dezember 2026 &middot; Lesezeit: ca. 5 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Fazit in 3 Punkten</strong>
+      <ul>
+        <li><strong>Google Drive für Desktop</strong> punktet mit offiziellen Google-Workspace-Funktionen und lokaler Spiegelung, stößt aber durch das 4-Konten-Limit und wachsenden lokalen Cache selbst beim Streaming oft an SSD-Grenzen.</li>
+        <li><strong><code>rclone mount</code></strong> ist ein großartiges kostenloses Multi-Cloud-CLI-Tool, erfordert jedoch WinFsp, VFS-Cache-Tuning, eigene Hintergrund-Skripte und manuelle Pflege bei Namensduplikaten.</li>
+        <li><strong>PlainDrive</strong> spezialisiert sich auf Windows 11 &times; Google Drive: ideal, wenn Sie per GUI 0-Byte-SSD-USB-Modus und treiberlosen Standard-Modus, dauerhafte Multi-Konto-Mounts und automatischen Schutz vor Duplikaten/Sonderzeichen wollen.</li>
+      </ul>
+    </div>
+
+    <h2>1. Vergleich der 3 Lösungen</h2>
+    <p>Die drei gängigsten Wege, Google Drive unter Windows 11 lokal einzubinden, im objektiven Vergleich über sieben Praxiskriterien.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Vergleich von PlainDrive, Google Drive für Desktop und rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Kriterium</th>
+            <th scope="col">PlainDrive (Virtueller USB / Standard)</th>
+            <th scope="col">Google Drive für Desktop</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Lokaler SSD-Cache</th>
+            <td>Virtueller USB-Modus: <strong>0 Byte für Dateiinhalte</strong> (ohne Metadaten). Standard-Modus behält nur geöffnete Dateien und erlaubt Freigabe per Rechtsklick</td>
+            <td>Auch im Streaming-Modus wächst der lokale Cache angesehener Dateien auf C: oft stark an</td>
+            <td>Hängt von <code>--vfs-cache-mode</code> ab (<code>off</code> schränkt Schreiben ein; <code>full</code> erfordert Cache-Pflege)</td>
+          </tr>
+          <tr>
+            <th scope="row">Zusatztreiber / Adminrechte</th>
+            <td>Standard-Modus benötigt <strong>keinen Treiber</strong> (Windows-eigenes <code>cldapi.dll</code>). Nur der virtuelle USB-Modus erfordert separates Dokan Library v2</td>
+            <td>Offizieller Installer (Administratorrechte nötig)</td>
+            <td>Erfordert WinFsp sowie eigene CLI-Autostart-Einrichtung (Aufgabenplanung usw.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Mehrere Konten gleichzeitig</th>
+            <td>Kein festes App-Kontolimit für dauerhaftes Einbinden der kompletten Ablage (virtueller USB begrenzt durch freie Buchstaben <code>D:</code>–<code>Z:</code>, bis zu 23)</td>
+            <td>Maximal 4 Konten</td>
+            <td>Separate Remote-Konfiguration und Mount-Befehle pro Konto nötig</td>
+          </tr>
+          <tr>
+            <th scope="row">Duplikate &amp; verbotene Zeichen</th>
+            <td>Umkehrbares Escaping nach <code>rclone</code>-Standard + unveränderliche <code>fileId</code>-Trennung verhindert Überschreiben und Fehllöschungen</td>
+            <td>Offizielles Verhalten (einige Zeichenbeschränkungen)</td>
+            <td>Standardmäßig können Duplikate im selben Ordner unsichtbar werden; Kenntnis von <code>dedupe</code> nötig</td>
+          </tr>
+          <tr>
+            <th scope="row">Lösch- &amp; Beendigungsschutz</th>
+            <td>Keine permanente Lösch-API (nur Papierkorb <code>trashed=true</code>, regulär 30 Tage wiederherstellbar) + Schutz geöffneter Dateien (Standard: <code>FileShare.None</code> + Restart Manager; virtueller USB: Dokan-Handle-Tracking; Entfernen, Abmelden &amp; Moduswechsel blockieren bei Transfers oder offenen Dateien; App-Beenden blockiert bei offenen Dateien und fragt bei laufenden Transfers nach Bestätigung)</td>
+            <td>Google-Drive-Papierkorb &amp; offizielle Synchronisierung</td>
+            <td>Je nach Flags (Papierkorb-Standard und ungesendeter Cache bei Zwangs-Unmount liegen beim Nutzer)</td>
+          </tr>
+          <tr>
+            <th scope="row">Betriebssystem &amp; Clouds</th>
+            <td>Nur Windows 11 (64-bit) &times; Google Drive</td>
+            <td>Windows / macOS &times; Google Drive</td>
+            <td>Windows / macOS / Linux &times; über 70 Cloud-Dienste</td>
+          </tr>
+          <tr>
+            <th scope="row">Preis &amp; Bezug</th>
+            <td>Kostenlose Microsoft-Store-Testversion (mit integriertem Demolaufwerk) + Einmalkauf in der App (kein Abo)</td>
+            <td>Kostenlos (Offiziell von Google)</td>
+            <td>Kostenlos (MIT-Open-Source)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Welches Tool passt zu Ihrem Einsatz?</h2>
+    <h3>Google Drive für Desktop passt, wenn…</h3>
+    <ul>
+      <li>Sie geteilte Google-Workspace-Ablagen oder voll gespiegelte Offline-Ordner brauchen.</li>
+      <li>Sie 1–2 Konten nutzen und reichlich freien SSD-Speicher haben.</li>
+    </ul>
+
+    <h3><code>rclone mount</code> passt, wenn…</h3>
+    <ul>
+      <li>Sie dieselbe Konfiguration unter macOS/Linux verwenden oder S3, OneDrive, Dropbox und weitere Clouds in einem CLI-Tool bündeln möchten.</li>
+      <li>Sie PowerShell, Aufgabenplanung, VFS-Cache-Parameter und Logs gern selbst pflegen.</li>
+    </ul>
+
+    <h3>PlainDrive passt, wenn…</h3>
+    <ul>
+      <li>Sie auf einem 256GB/512GB-Windows-11-Laptop große Videos/Fotos direkt von <code>D:</code> / <code>Z:</code> öffnen wollen, ohne den C:-Cache aufzublähen.</li>
+      <li>Sie treiberlose Explorer-Integration (Standard-Modus) oder pro Konto gemischten Einsatz mit dem virtuellen USB-Modus wünschen.</li>
+      <li>Sie ohne CLI-Skripte eine aufgeräumte GUI mit dauerhaften Multi-Konto-Mounts, Duplikatschutz und reinem Papierkorb-Löschen bevorzugen.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>Hinweis zur Ersteinrichtung</strong>
+      <ul>
+        <li>Für einen Einmalkauf ohne Abo und ohne geteilte API-Kontingente erstellt PlainDrive einmalig ein kostenloses persönliches Google-Cloud-OAuth-Client-JSON vor dem Verbinden Ihres Google Drive (keine Kreditkarte erforderlich, siehe <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Einrichtungsanleitung</a>). Auch <code>rclone</code> empfiehlt offiziell eine eigene client_id aus denselben Gründen.</li>
+      </ul>
+    </div>
+
+    <h2>Häufig gestellte Fragen</h2>
+    <h3>Müssen beim Wechsel von rclone zu PlainDrive Dateien in Google Drive konvertiert werden?</h3>
+    <p>Nein, keinerlei Konvertierung nötig. PlainDrive bindet unverschlüsselte Google-Drive-Dateien direkt im Originalformat ein.</p>
+    <h3>Unterstützt PlainDrive Mac, Linux, OneDrive oder Dropbox?</h3>
+    <p>Nein. PlainDrive ist ausschließlich für Windows 11 (64-bit) &times; Google Drive entwickelt. Für macOS/Linux oder andere Clouds empfehlen sich die offizielle App oder rclone.</p>
+    <h3>Kann ich PlainDrive vor dem Kauf auf meinem PC testen?</h3>
+    <p>Ja. Laden Sie es kostenlos im Microsoft Store herunter und klicken Sie im Assistenten auf „Demolaufwerk ohne Einrichtung testen“, um das integrierte Demolaufwerk ohne OAuth oder Google-Login auszuprobieren.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Zuerst kostenlos mit der Testversion ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos aus dem Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demolaufwerk ohne Einrichtung testen“, um das integrierte schreibgeschützte Demolaufwerk ganz ohne OAuth-JSON oder Google-Anmeldung auszuprobieren. Nach einem kurzen Verbindungstest schalten Sie Ihr eigenes Google Drive per Einmalkauf-Lizenz in der App (ohne Abo) frei.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos testen</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Verwandte Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive-Ratgeberübersicht</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Warum Google Drive für Desktop den C:-Cache aufbläht und wie Sie das lösen</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Wie PlainDrive Probleme mit doppelten Dateinamen &amp; verbotenen Zeichen verhindert</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD einbinden</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= INDONESIAN ================= -->
+  <div data-pane="id" lang="id">
+  <nav class="breadcrumb" aria-label="Navigasi breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Panduan</a> &gt; <span aria-current="page">Google Drive untuk Desktop vs. rclone mount vs. PlainDrive</span>
+  </nav>
+  <article>
+    <h1>Perbedaan Google Drive untuk Desktop, rclone mount, dan PlainDrive serta Cara Memilihnya (Windows 11)</h1>
+    <div class="meta">Diperbarui: 21 Desember 2026 &middot; Waktu baca: ~5 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Kesimpulan Utama (3 Poin)</strong>
+      <ul>
+        <li><strong>Google Drive untuk Desktop</strong> unggul pada fitur berbagi resmi Google Workspace dan cermin offline lokal, tetapi batas 4 akun serta cache lokal yang terus membesar meski dalam mode streaming sering membebani SSD kecil.</li>
+        <li><strong><code>rclone mount</code></strong> adalah OSS gratis lintas-cloud yang hebat untuk otomasi CLI, tetapi mengharuskan Anda memasang WinFsp, menyetel mode cache VFS, mengatur layanan latar belakang, dan menangani duplikat nama file sendiri.</li>
+        <li><strong>PlainDrive</strong> fokus khusus pada Windows 11 &times; Google Drive—tepat bila Anda ingin GUI murni yang menggabungkan mode USB Virtual 0 byte SSD dan mode Standar tanpa driver, mount permanen multi-akun, serta perlindungan karakter terlarang/duplikat.</li>
+      </ul>
+    </div>
+
+    <h2>1. Perbandingan 3 Pilihan</h2>
+    <p>Berikut perbandingan objektif tiga cara utama memasang Google Drive di Windows 11 pada 7 aspek yang paling terasa dalam pemakaian harian.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel perbandingan PlainDrive, Google Drive untuk Desktop, dan rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Kriteria</th>
+            <th scope="col">PlainDrive (USB Virtual / Standar)</th>
+            <th scope="col">Google Drive untuk Desktop</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Konsumsi Cache SSD Lokal</th>
+            <td>Mode USB Virtual memakai <strong>0 byte untuk isi file</strong> (di luar metadata aplikasi). Mode Standar hanya menyimpan file yang dibuka dan bisa dibebaskan via klik kanan</td>
+            <td>Meski memakai mode streaming, cache lokal file yang dibuka cenderung menumpuk di drive C:</td>
+            <td>Tergantung <code>--vfs-cache-mode</code> (<code>off</code> membatasi penulisan; <code>full</code> butuh pengelolaan ukuran cache)</td>
+          </tr>
+          <tr>
+            <th scope="row">Driver Tambahan / Admin</th>
+            <td>Mode Standar <strong>tanpa driver tambahan</strong> (<code>cldapi.dll</code> bawaan Windows). Hanya mode USB Virtual yang perlu Dokan Library v2 terpisah</td>
+            <td>Pemasang resmi (butuh hak administrator)</td>
+            <td>Perlu WinFsp plus konfigurasi CLI residen (Task Scheduler, dll.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Mount Simultan Multi-Akun</th>
+            <td>Tanpa batas tetap jumlah akun di aplikasi untuk memasang permanen seluruh Drive Saya tiap akun (mode USB Virtual dibatasi huruf drive kosong <code>D:</code>–<code>Z:</code>, maks. 23)</td>
+            <td>Maksimal 4 akun</td>
+            <td>Perlu menyusun remote dan perintah mount terpisah untuk setiap akun</td>
+          </tr>
+          <tr>
+            <th scope="row">Keamanan Duplikat &amp; Karakter Terlarang</th>
+            <td>Escape reversibel standar <code>rclone</code> + pemisahan <code>fileId</code> tetap mencegah timpa dan salah hapus</td>
+            <td>Mengikuti spesifikasi resmi (ada batasan simbol tertentu)</td>
+            <td>Pengaturan bawaan bisa menyembunyikan duplikat di folder yang sama; butuh pemahaman seperti perintah <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Pengaman Hapus &amp; Keluar</th>
+            <td>Tidak pernah memanggil API hapus permanen (hanya pindah ke Sampah <code>trashed=true</code>, biasanya dapat dipulihkan 30 hari) + proteksi file terbuka (Standar memakai <code>FileShare.None</code> + Restart Manager; USB Virtual memakai pelacakan handle Dokan; hapus drive, keluar akun, dan ganti mode diblokir saat transfer/file terbuka, sedangkan keluar aplikasi diblokir saat file terbuka dan menampilkan konfirmasi saat transfer berjalan)</td>
+            <td>Integrasi Sampah Google Drive &amp; sinkronisasi resmi</td>
+            <td>Tergantung flag (perilaku sampah bawaan dan cache belum terkirim saat unmount paksa ditanggung pengguna)</td>
+          </tr>
+          <tr>
+            <th scope="row">OS &amp; Cloud Didukung</th>
+            <td>Khusus Windows 11 (64-bit) &times; Google Drive</td>
+            <td>Windows / macOS &times; Google Drive</td>
+            <td>Windows / macOS / Linux &times; 70+ layanan cloud</td>
+          </tr>
+          <tr>
+            <th scope="row">Harga &amp; Distribusi</th>
+            <td>Uji coba gratis Microsoft Store (dengan drive demo bawaan) + beli sekali dalam aplikasi (tanpa langganan)</td>
+            <td>Gratis (Resmi Google)</td>
+            <td>Gratis (OSS lisensi MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Mana yang Paling Cocok untuk Anda?</h2>
+    <h3>Pilih Google Drive untuk Desktop jika…</h3>
+    <ul>
+      <li>Anda mengandalkan Drive Bersama Google Workspace atau sinkronisasi cermin offline penuh untuk folder lokal.</li>
+      <li>Anda hanya memakai 1–2 akun dan memiliki ruang SSD internal yang lega.</li>
+    </ul>
+
+    <h3>Pilih <code>rclone mount</code> jika…</h3>
+    <ul>
+      <li>Anda memakai macOS/Linux atau ingin mengelola S3, OneDrive, Dropbox, dan cloud lain dalam satu alat CLI.</li>
+      <li>Anda nyaman merawat skrip PowerShell, Task Scheduler, setelan cache VFS, dan pemantauan log sendiri.</li>
+    </ul>
+
+    <h3>Pilih PlainDrive jika…</h3>
+    <ul>
+      <li>Anda memakai laptop Windows 11 256GB/512GB dan ingin membuka video/foto besar langsung dari <code>D:</code> / <code>Z:</code> tanpa membengkakkan cache C:.</li>
+      <li>Anda ingin integrasi Explorer Windows 11 tanpa driver (mode Standar) atau memadukan USB Virtual dan mode Standar per drive.</li>
+      <li>Anda ingin GUI bersih dengan mount permanen multi-akun, proteksi duplikat, dan penghapusan khusus ke Sampah tanpa skrip CLI.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>Perbedaan Pengaturan Awal</strong>
+      <ul>
+        <li>Agar bisa menawarkan lisensi sekali beli tanpa langganan dan tidak berbagi kuota API antar pengguna, PlainDrive meminta Anda membuat sekali saja JSON klien OAuth Google Cloud pribadi gratis sebelum menghubungkan Google Drive Anda (tanpa kartu pembayaran; lihat <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">panduan penyiapan</a>). <code>rclone</code> pun secara resmi menyarankan pembuatan client_id pribadi demi kecepatan dan stabilitas yang sama.</li>
+      </ul>
+    </div>
+
+    <h2>Pertanyaan Umum</h2>
+    <h3>Jika saya pindah dari rclone ke PlainDrive, apakah format file di Google Drive harus dikonversi?</h3>
+    <p>Tidak sama sekali. PlainDrive adalah aplikasi mount mentah tanpa enkripsi, sehingga file yang sudah ada di Google Drive langsung dapat dibuka apa adanya.</p>
+    <h3>Apakah PlainDrive mendukung Mac, Linux, OneDrive, atau Dropbox?</h3>
+    <p>Tidak. PlainDrive dirancang khusus untuk Windows 11 (64-bit) &times; Google Drive. Untuk macOS/Linux atau cloud lain, gunakan aplikasi resmi atau rclone.</p>
+    <h3>Bisakah saya mencoba pengoperasiannya di PC saya sebelum membeli?</h3>
+    <p>Ya. Unduh gratis dari Microsoft Store lalu pilih “Coba drive demo tanpa pengaturan” di wizard awal untuk menjajal drive demo baca-saja bawaan tanpa OAuth maupun login Google.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba Versi Uji Coba Gratis Terlebih Dahulu</h2>
+    <p>Unduh PlainDrive gratis dari Microsoft Store lalu klik “Coba drive demo tanpa pengaturan” di wizard awal untuk menjajal drive demo baca-saja bawaan aplikasi—tanpa JSON OAuth maupun login Google. Setelah uji koneksi singkat, buka penggunaan tanpa batas untuk Google Drive Anda sendiri lewat lisensi sekali beli di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Unduh Gratis (Uji Coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke daftar Panduan PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Penyebab Cache Drive C Membengkak di Google Drive untuk Desktop &amp; Solusinya</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cara PlainDrive Mencegah Masalah Duplikat Nama File &amp; Karakter Terlarang</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cara Memasang Google Drive Sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= THAI ================= -->
+  <div data-pane="th" lang="th">
+  <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">คู่มือใช้งาน</a> &gt; <span aria-current="page">เปรียบเทียบ Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive</span>
+  </nav>
+  <article>
+    <h1>ความแตกต่างระหว่าง Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive พร้อมวิธีเลือกใช้บน Windows 11</h1>
+    <div class="meta">อัปเดต: 21 ธันวาคม 2026 &middot; เวลาอ่าน: ประมาณ 5 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปประเด็นสำคัญ (3 ข้อ)</strong>
+      <ul>
+        <li><strong>Google Drive สำหรับเดสก์ท็อป</strong> เด่นเรื่องฟีเจอร์แชร์ของ Google Workspace และการซิงก์มิเรอร์ออฟไลน์ แต่จำกัด 4 บัญชีและแคชในเครื่องมักบวมแม้ใช้โหมดสตรีม</li>
+        <li><strong><code>rclone mount</code></strong> เป็น OSS ฟรีที่รองรับหลายคลาวด์และทำงานอัตโนมัติผ่าน CLI ได้ยอดเยี่ยม แต่ต้องติดตั้ง WinFsp ปรับโหมดแคช VFS ตั้งรันเบื้องหลัง และจัดการไฟล์ชื่อซ้ำด้วยตัวเอง</li>
+        <li><strong>PlainDrive</strong> ออกแบบเฉพาะสำหรับ Windows 11 &times; Google Drive เหมาะกับผู้ที่ต้องการใช้งานผ่าน GUI ล้วน โดยรวมโหมด USB เสมือนใช้ SSD 0 ไบต์กับโหมดมาตรฐานไม่ลงไดรเวอร์ เมาต์หลายบัญชีพร้อมกัน และป้องกันชื่อซ้ำ/อักขระต้องห้าม</li>
+      </ul>
+    </div>
+
+    <h2>1. ตารางเปรียบเทียบทั้ง 3 วิธี</h2>
+    <p>เปรียบเทียบ 3 วิธีหลักในการเมาต์ Google Drive บน Windows 11 ใน 7 หัวข้อที่เห็นความต่างชัดเจนในการใช้งานจริง</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="ตารางเปรียบเทียบ PlainDrive, Google Drive สำหรับเดสก์ท็อป และ rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">หัวข้อเปรียบเทียบ</th>
+            <th scope="col">PlainDrive (USB เสมือน / มาตรฐาน)</th>
+            <th scope="col">Google Drive สำหรับเดสก์ท็อป</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">การใช้แคช SSD ในเครื่อง</th>
+            <td>โหมด USB เสมือนใช้<strong>ตัวไฟล์ 0 ไบต์</strong> (ไม่รวมข้อมูลจัดการระบบ) โหมดมาตรฐานเก็บเฉพาะไฟล์ที่เปิดและคลิกขวาคืนพื้นที่ได้</td>
+            <td>แม้ตั้งค่าเป็นสตรีมมิ่ง แคชไฟล์ที่เปิดดูก็มักสะสมในไดรฟ์ C:</td>
+            <td>ขึ้นอยู่กับ <code>--vfs-cache-mode</code> (<code>off</code> เขียนได้จำกัด ส่วน <code>full</code> ต้องคอยคุมขนาดแคชเอง)</td>
+          </tr>
+          <tr>
+            <th scope="row">ไดรเวอร์เสริม / สิทธิ์ผู้ดูแล</th>
+            <td>โหมดมาตรฐาน<strong>ไม่ต้องลงเพิ่ม</strong> (ใช้ <code>cldapi.dll</code> ของ Windows) มีเพียงโหมด USB เสมือนที่ลง Dokan Library v2 แยก</td>
+            <td>ต้องลงตัวติดตั้งทางการ (ใช้สิทธิ์ผู้ดูแลระบบ)</td>
+            <td>ต้องติดตั้ง WinFsp และตั้งรัน CLI เบื้องหลังเอง (Task Scheduler ฯลฯ)</td>
+          </tr>
+          <tr>
+            <th scope="row">เมาต์หลายบัญชีพร้อมกัน</th>
+            <td>ไม่จำกัดจำนวนบัญชีฝั่งแอปสำหรับเมาต์ไดรฟ์ของฉันถาวร (โหมด USB เสมือนจำกัดตามอักษรไดรฟ์ว่าง <code>D:</code>–<code>Z:</code> สูงสุด 23 ตัว)</td>
+            <td>สูงสุด 4 บัญชี</td>
+            <td>ต้องตั้งค่า remote และคำสั่งเมาต์แยกทีละบัญชี</td>
+          </tr>
+          <tr>
+            <th scope="row">ความปลอดภัยชื่อซ้ำและอักขระต้องห้าม</th>
+            <td>แปลงแบบย้อนกลับได้มาตรฐาน <code>rclone</code> + แยกชื่อด้วย <code>fileId</code> ที่ไม่เปลี่ยน ป้องกันการเขียนทับและลบผิดไฟล์</td>
+            <td>ตามมาตรฐานทางการ (มีข้อจำกัดบางสัญลักษณ์)</td>
+            <td>ค่าเริ่มต้นอาจซ่อนไฟล์ซ้ำในโฟลเดอร์เดียวกัน ต้องรู้จักใช้คำสั่งอย่าง <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">ระบบป้องกันการลบและปิดแอป</th>
+            <td>ไม่เรียก API ลบถาวร (ย้ายลงถังขยะ <code>trashed=true</code> เท่านั้น กู้คืนได้ปกติ 30 วัน) + ป้องกันไฟล์ที่กำลังเปิดอยู่ (โหมดมาตรฐานใช้ <code>FileShare.None</code> + Restart Manager โหมด USB เสมือนใช้ตัวติดตามแฮนเดิลของ Dokan; การลบไดรฟ์/ออกจากระบบ/สลับโหมดจะบล็อกหากมีการโอนถ่ายหรือไฟล์เปิดอยู่ ส่วนการปิดแอปจะบล็อกเมื่อมีไฟล์เปิดอยู่และขึ้นกล่องยืนยันหากกำลังโอนถ่าย)</td>
+            <td>เชื่อมถังขยะ Google Drive และการซิงก์ทางการ</td>
+            <td>ขึ้นกับแฟล็กคำสั่ง (พฤติกรรมถังขยะและแคชที่ยังส่งไม่เสร็จเมื่อบังคับอันเมาต์ต้องดูแลเอง)</td>
+          </tr>
+          <tr>
+            <th scope="row">ระบบปฏิบัติการและคลาวด์ที่รองรับ</th>
+            <td>Windows 11 (64-bit) &times; Google Drive เท่านั้น</td>
+            <td>Windows / macOS &times; Google Drive เท่านั้น</td>
+            <td>Windows / macOS / Linux &times; คลาวด์กว่า 70 บริการ</td>
+          </tr>
+          <tr>
+            <th scope="row">ราคาและการแจกจ่าย</th>
+            <td>ทดลองฟรีบน Microsoft Store (พร้อมไดรฟ์เดโมในตัว) + ซื้อขาดในแอป (ไม่มีรายเดือน)</td>
+            <td>ฟรี (ทางการจาก Google)</td>
+            <td>ฟรี (OSS สัญญาอนุญาต MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. เลือกแบบไหนให้เหมาะกับงานของคุณ</h2>
+    <h3>Google Drive สำหรับเดสก์ท็อป เหมาะกับใคร</h3>
+    <ul>
+      <li>ต้องใช้งานไดรฟ์ที่แชร์ของ Google Workspace หรือซิงก์มิเรอร์โฟลเดอร์ทั้งชุดไว้ใช้งานออฟไลน์ตลอดเวลา</li>
+      <li>ใช้เพียง 1–2 บัญชี และมีพื้นที่ SSD เหลือเฟือ</li>
+    </ul>
+
+    <h3><code>rclone mount</code> เหมาะกับใคร</h3>
+    <ul>
+      <li>ต้องการใช้การตั้งค่าเดียวกันบน macOS/Linux หรือจัดการหลายคลาวด์อย่าง S3 / OneDrive / Dropbox ในเครื่องมือ CLI เดียว</li>
+      <li>คุ้นเคยกับการดูแลสคริปต์ PowerShell, Task Scheduler, แคช VFS และล็อกเอง</li>
+    </ul>
+
+    <h3>PlainDrive เหมาะกับใคร</h3>
+    <ul>
+      <li>ใช้โน้ตบุ๊ก Windows 11 ขนาด 256GB/512GB และอยากเปิดวิดีโอ/ภาพขนาดใหญ่จาก <code>D:</code> / <code>Z:</code> โดยไม่ให้แคชไดรฟ์ C: บวม</li>
+      <li>ต้องการเชื่อมเข้า Windows 11 File Explorer โดยไม่ต้องลงไดรเวอร์ (โหมดมาตรฐาน) หรือสลับผสมกับโหมด USB เสมือนแยกตามบัญชี</li>
+      <li>ไม่อยากยุ่งกับสคริปต์ CLI แต่อยากได้ GUI ที่เมาต์หลายบัญชีถาวร ป้องกันชื่อซ้ำ และลบลงถังขยะอย่างปลอดภัย</li>
+    </ul>
+
+    <div class="warn">
+      <strong>ความต่างของการตั้งค่าเริ่มต้น</strong>
+      <ul>
+        <li>เพื่อให้บริการแบบซื้อขาดไม่มีรายเดือนและไม่แชร์โควตา API กับผู้อื่น PlainDrive จะให้คุณสร้างไฟล์ JSON ของ Google Cloud OAuth ส่วนตัวฟรีเพียงครั้งเดียวก่อนเชื่อม Google Drive ของคุณเอง (ไม่ต้องผูกบัตรเครดิต ดู <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า</a>) ซึ่ง <code>rclone</code> เองก็แนะนำอย่างเป็นทางการให้สร้าง client_id ส่วนตัวด้วยเหตุผลเดียวกัน</li>
+      </ul>
+    </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+    <h3>ย้ายจาก rclone มาใช้ PlainDrive ต้องแปลงรูปแบบไฟล์บน Google Drive ไหม?</h3>
+    <p>ไม่ต้องแปลงเลยครับ PlainDrive เมาต์ไฟล์ดิบแบบไม่เข้ารหัสบน Google Drive จึงเปิดไฟล์เดิมได้ทันที</p>
+    <h3>PlainDrive รองรับ Mac, Linux หรือ OneDrive / Dropbox ไหม?</h3>
+    <p>ไม่ครับ PlainDrive ออกแบบมาเฉพาะ Windows 11 (64-bit) &times; Google Drive หากต้องการ macOS/Linux หรือคลาวด์อื่น กรุณาพิจารณาแอปทางการหรือ rclone</p>
+    <h3>ทดลองใช้งานบนเครื่องของตัวเองก่อนซื้อได้หรือไม่?</h3>
+    <p>ได้ครับ ดาวน์โหลดฟรีจาก Microsoft Store แล้วเลือก “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้นเพื่อลองไดรฟ์เดโมในตัวโดยไม่ต้องตั้ง OAuth หรือเข้าสู่ระบบ Google</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้งานเวอร์ชันทดลองฟรีก่อนได้เลย</h2>
+    <p>ดาวน์โหลด PlainDrive ฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้น เพื่อสัมผัสไดรฟ์เดโมแบบอ่านอย่างเดียวในตัวแอปได้ทันทีโดยไม่ต้องใช้ไฟล์ JSON ของ OAuth หรือลงชื่อเข้าใช้ Google หลังจากทดสอบการเชื่อมต่อแล้ว สามารถปลดล็อกใช้งาน Google Drive ของคุณได้ไม่จำกัดด้วยสิทธิ์ซื้อขาดในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (ทดลองใช้)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังหน้ารวมคู่มือ PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">สาเหตุที่แคชไดรฟ์ C บวมใน Google Drive สำหรับเดสก์ท็อปและวิธีแก้ไข</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">กลไกป้องกันปัญหาไฟล์ชื่อซ้ำและอักขระต้องห้ามบน Windows</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">วิธีเมาต์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) ใช้ SSD 0 ไบต์</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VIETNAMESE ================= -->
+  <div data-pane="vi" lang="vi">
+  <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Hướng dẫn</a> &gt; <span aria-current="page">So sánh Google Drive cho máy tính, rclone mount và PlainDrive</span>
+  </nav>
+  <article>
+    <h1>So sánh Google Drive cho máy tính, rclone mount và PlainDrive: khác biệt và cách chọn trên Windows 11</h1>
+    <div class="meta">Cập nhật: 21 tháng 12, 2026 &middot; Thời gian đọc: ~5 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Kết luận nhanh (3 điểm chính)</strong>
+      <ul>
+        <li><strong>Google Drive cho máy tính</strong> mạnh về tính năng chia sẻ chính thức của Google Workspace và đồng bộ gương ngoại tuyến, nhưng giới hạn 4 tài khoản và bộ nhớ đệm cục bộ phình to ngay cả khi phát trực tuyến dễ làm đầy SSD nhỏ.</li>
+        <li><strong><code>rclone mount</code></strong> là phần mềm mã nguồn mở miễn phí đa đám mây tuyệt vời cho tự động hóa CLI, nhưng đòi hỏi tự cài WinFsp, tinh chỉnh chế độ cache VFS, cấu hình chạy nền và tự xử lý tệp trùng tên.</li>
+        <li><strong>PlainDrive</strong> tập trung chuyên sâu cho Windows 11 &times; Google Drive—lý tưởng nếu bạn muốn giao diện đồ họa gọn gàng kết hợp chế độ USB ảo 0 byte SSD và chế độ Chuẩn không cần driver, gắn kết thường trực nhiều tài khoản và tự động chống trùng tên/ký tự cấm.</li>
+      </ul>
+    </div>
+
+    <h2>1. Bảng so sánh 3 giải pháp</h2>
+    <p>So sánh khách quan 3 cách phổ biến nhất để gắn kết Google Drive trên Windows 11 qua 7 tiêu chí ảnh hưởng trực tiếp đến quá trình sử dụng hằng ngày.</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng so sánh PlainDrive, Google Drive cho máy tính và rclone mount">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Tiêu chí</th>
+            <th scope="col">PlainDrive (USB ảo / Chuẩn)</th>
+            <th scope="col">Google Drive cho máy tính</th>
+            <th scope="col"><code>rclone mount</code> (CLI)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Dung lượng cache SSD cục bộ</th>
+            <td>Chế độ USB ảo tốn <strong>0 byte cho nội dung tệp</strong> (trừ siêu dữ liệu ứng dụng). Chế độ Chuẩn chỉ giữ tệp đã mở và cho nhấp phải giải phóng dung lượng</td>
+            <td>Ngay cả ở chế độ phát trực tuyến, bộ nhớ đệm tệp đã xem vẫn dễ tích tụ trên ổ C:</td>
+            <td>Tùy thuộc <code>--vfs-cache-mode</code> (<code>off</code> hạn chế ghi; <code>full</code> cần tự quản lý kích thước cache)</td>
+          </tr>
+          <tr>
+            <th scope="row">Driver bổ sung / Quyền Admin</th>
+            <td>Chế độ Chuẩn <strong>không cần driver</strong> (dùng sẵn <code>cldapi.dll</code> của Windows). Chỉ chế độ USB ảo cần cài riêng Dokan Library v2</td>
+            <td>Bộ cài chính thức (cần quyền quản trị viên)</td>
+            <td>Cần cài WinFsp và tự cấu hình dòng lệnh chạy nền (Task Scheduler, v.v.)</td>
+          </tr>
+          <tr>
+            <th scope="row">Gắn kết đồng thời nhiều tài khoản</th>
+            <td>Không có giới hạn cứng số tài khoản từ ứng dụng để gắn kết thường trực toàn bộ Drive của tôi (USB ảo giới hạn theo ký tự ổ trống <code>D:</code>–<code>Z:</code>, tối đa 23)</td>
+            <td>Tối đa 4 tài khoản</td>
+            <td>Phải tự cấu hình remote và lệnh mount riêng cho từng tài khoản</td>
+          </tr>
+          <tr>
+            <th scope="row">An toàn trùng tên &amp; ký tự cấm</th>
+            <td>Chuyển đổi đảo ngược chuẩn <code>rclone</code> + tách trùng bằng <code>fileId</code> bất biến giúp tránh ghi đè và xóa nhầm</td>
+            <td>Theo chuẩn chính thức (có một số giới hạn ký tự)</td>
+            <td>Cấu hình mặc định có thể ẩn tệp trùng trong cùng thư mục; cần biết vận hành lệnh như <code>dedupe</code></td>
+          </tr>
+          <tr>
+            <th scope="row">Lớp bảo vệ khi xóa &amp; thoát</th>
+            <td>Không bao giờ gọi API xóa vĩnh viễn (chỉ chuyển vào Thùng rác <code>trashed=true</code>, thường khôi phục được trong 30 ngày) + bảo vệ tệp đang mở (chế độ Chuẩn dùng <code>FileShare.None</code> + Restart Manager; USB ảo theo dõi handle Dokan; xóa ổ, đăng xuất và chuyển chế độ sẽ chặn khi đang truyền hoặc có tệp mở, còn thoát ứng dụng chặn khi có tệp mở và hỏi xác nhận nếu đang truyền)</td>
+            <td>Liên kết Thùng rác Google Drive và đồng bộ chính thức</td>
+            <td>Tùy cờ dòng lệnh (hành vi thùng rác mặc định và cache chưa gửi khi gỡ ép buộc do người dùng tự quản)</td>
+          </tr>
+          <tr>
+            <th scope="row">HĐH &amp; đám mây hỗ trợ</th>
+            <td>Chỉ Windows 11 (64-bit) &times; Google Drive</td>
+            <td>Windows / macOS &times; Google Drive</td>
+            <td>Windows / macOS / Linux &times; hơn 70 dịch vụ đám mây</td>
+          </tr>
+          <tr>
+            <th scope="row">Chi phí &amp; phát hành</th>
+            <td>Dùng thử miễn phí trên Microsoft Store (kèm ổ demo tích hợp) + mua một lần trong ứng dụng (không thuê bao)</td>
+            <td>Miễn phí (Chính thức từ Google)</td>
+            <td>Miễn phí (Mã nguồn mở giấy phép MIT)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>2. Chọn công cụ nào cho nhu cầu của bạn?</h2>
+    <h3>Google Drive cho máy tính phù hợp nếu…</h3>
+    <ul>
+      <li>Bạn cần Bộ nhớ dùng chung Google Workspace hoặc đồng bộ gương ngoại tuyến toàn bộ thư mục cục bộ.</li>
+      <li>Bạn chỉ dùng 1–2 tài khoản và còn nhiều dung lượng SSD trống.</li>
+    </ul>
+
+    <h3><code>rclone mount</code> phù hợp nếu…</h3>
+    <ul>
+      <li>Bạn muốn dùng chung cấu hình trên macOS/Linux hoặc quản lý S3, OneDrive, Dropbox cùng lúc trong một công cụ CLI.</li>
+      <li>Bạn thành thạo PowerShell, Task Scheduler, tinh chỉnh cache VFS và theo dõi nhật ký.</li>
+    </ul>
+
+    <h3>PlainDrive phù hợp nếu…</h3>
+    <ul>
+      <li>Bạn dùng laptop Windows 11 256GB/512GB và muốn mở thẳng video, ảnh lớn từ <code>D:</code> / <code>Z:</code> mà không làm phình cache ổ C:.</li>
+      <li>Bạn muốn tích hợp vào File Explorer Windows 11 không cần driver (chế độ Chuẩn) hoặc kết hợp USB ảo và chế độ Chuẩn theo từng ổ.</li>
+      <li>Bạn muốn giao diện đồ họa sạch sẽ với đa tài khoản gắn kết thường trực, bảo vệ trùng tên và chỉ xóa vào Thùng rác mà không cần viết script CLI.</li>
+    </ul>
+
+    <div class="warn">
+      <strong>Về sự khác biệt khi thiết lập ban đầu</strong>
+      <ul>
+        <li>Để cung cấp giấy phép mua một lần không thuê bao và không dùng chung hạn mức API giữa các người dùng, PlainDrive chỉ yêu cầu tạo một lần tệp JSON khách hàng OAuth cá nhân miễn phí trên Google Cloud trước khi kết nối Google Drive của bạn (không cần thẻ thanh toán; xem <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">hướng dẫn thiết lập</a>). Ngay cả <code>rclone</code> cũng chính thức khuyến nghị tạo client_id cá nhân vì lý do tốc độ và ổn định tương tự.</li>
+      </ul>
+    </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+    <h3>Chuyển từ rclone sang PlainDrive có cần chuyển đổi định dạng tệp trên Google Drive không?</h3>
+    <p>Không cần bất kỳ chuyển đổi nào. PlainDrive là ứng dụng gắn kết thô không mã hóa nên mọi tệp hiện có trên Google Drive đều mở được ngay.</p>
+    <h3>PlainDrive có hỗ trợ Mac, Linux, OneDrive hay Dropbox không?</h3>
+    <p>Không. PlainDrive được thiết kế và tối ưu riêng cho Windows 11 (64-bit) &times; Google Drive. Nếu cần macOS/Linux hoặc đám mây khác, hãy cân nhắc ứng dụng chính thức hoặc rclone.</p>
+    <h3>Tôi có thể thử trực tiếp trên máy tính của mình trước khi mua không?</h3>
+    <p>Có. Tải miễn phí từ Microsoft Store và chọn “Dùng thử ổ đĩa demo không cần thiết lập” trong trình hướng dẫn đầu tiên để trải nghiệm ổ demo tích hợp mà không cần cấu hình OAuth hay đăng nhập Google.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Trải nghiệm trước với bản dùng thử miễn phí</h2>
+    <p>Tải PlainDrive miễn phí từ Microsoft Store và nhấn “Dùng thử ổ đĩa demo không cần thiết lập” trong trình hướng dẫn đầu tiên để trải nghiệm ngay ổ đĩa demo chỉ đọc tích hợp sẵn—không cần JSON OAuth hay đăng nhập Google. Sau khi kiểm tra kết nối nhanh, mở khóa sử dụng không giới hạn với Google Drive của bạn bằng giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách Hướng dẫn PlainDrive</a></li>
+      <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Nguyên nhân bộ nhớ đệm ổ C phình to trên Google Drive cho máy tính và cách khắc phục</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cơ chế ngăn sự cố trùng tên tệp và ký tự cấm Windows trên Google Drive</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cách gắn kết Google Drive làm ổ USB ảo (D:/Z:) tiêu tốn 0 byte SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
+    <form method="dialog" class="store-dialog-body">
+      <h2 id="store-pending-title" data-i18n="dlgTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dlgP1Prefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dlgP1Suffix">）。</span></p>
+      <p data-i18n="dlgP2">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <div class="store-dialog-actions">
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dlgGitHub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dlgClose">閉じる</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -750,20 +2337,156 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
 
+  var TITLES = {
+    ja: 'パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと用途別の選び方｜Windows 11',
+    en: 'Google Drive for Desktop vs. rclone mount vs. PlainDrive (Windows 11) — PlainDrive',
+    'zh-Hans': '桌面版 Google 云端硬盘、rclone mount 与 PlainDrive 对比与选型｜Windows 11 — PlainDrive',
+    'zh-Hant': '電腦版 Google 雲端硬碟、rclone mount 與 PlainDrive 比較與選型｜Windows 11 — PlainDrive',
+    ko: '데스크톱용 Google 드라이브 · rclone mount · PlainDrive 비교 및 선택법｜Windows 11 — PlainDrive',
+    es: 'Google Drive para escritorio vs. rclone mount vs. PlainDrive (Windows 11) — PlainDrive',
+    'pt-BR': 'Google Drive para desktop vs. rclone mount vs. PlainDrive (Windows 11) — PlainDrive',
+    fr: 'Google Drive pour ordinateur vs rclone mount vs PlainDrive (Windows 11) — PlainDrive',
+    de: 'Google Drive für Desktop vs. rclone mount vs. PlainDrive (Windows 11) — PlainDrive',
+    id: 'Google Drive untuk Desktop vs. rclone mount vs. PlainDrive (Windows 11) — PlainDrive',
+    th: 'เปรียบเทียบ Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive (Windows 11) — PlainDrive',
+    vi: 'So sánh Google Drive cho máy tính, rclone mount và PlainDrive (Windows 11) — PlainDrive'
+  };
+
+  var UI = {
+    ja: {
+      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navPricing: '価格', navFaq: 'よくある質問', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート',
+      themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語',
+      footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード',
+      dlgTitle: 'Microsoft Store 公開審査中', dlgP1Prefix: '現在 Microsoft Store の公開審査中です（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。',
+      dlgGitHub: 'GitHub でソースコードを見る', dlgClose: '閉じる'
+    },
+    en: {
+      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navPricing: 'Pricing', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support',
+      themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language',
+      footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store',
+      dlgTitle: 'Microsoft Store Certification in Progress', dlgP1Prefix: 'PlainDrive is currently undergoing Microsoft Store publication review (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Once published, you can download the free app (including the setup-free built-in demo drive) and unlock the one-time in-app license from the Microsoft Store. Source code and design docs are already public on GitHub.',
+      dlgGitHub: 'View Source on GitHub', dlgClose: 'Close'
+    },
+    'zh-Hans': {
+      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navPricing: '价格', navFaq: '常见问题', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持',
+      themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言',
+      footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载',
+      dlgTitle: 'Microsoft Store 正在审核上架', dlgP1Prefix: '当前正在进行 Microsoft Store 上架审核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '审核通过后，即可通过 Microsoft Store 免费下载本体（含免配置内置演示驱动器）并购买应用内一次性买断许可。源代码和设计文档已在 GitHub 抢先公开。',
+      dlgGitHub: '在 GitHub 查看源代码', dlgClose: '关闭'
+    },
+    'zh-Hant': {
+      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navPricing: '價格', navFaq: '常見問題', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援',
+      themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言',
+      footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載',
+      dlgTitle: 'Microsoft Store 上架審核中', dlgP1Prefix: '目前正於 Microsoft Store 進行公開審核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '審核完成後，即可從 Microsoft Store 免費下載本體（附免設定內建展示磁碟）並購買應用程式內買斷授權。原始碼與設計文件已於 GitHub 搶先公開。',
+      dlgGitHub: '在 GitHub 查看原始碼', dlgClose: '關閉'
+    },
+    ko: {
+      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navPricing: '가격', navFaq: '자주 묻는 질문', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원',
+      themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어',
+      footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드',
+      dlgTitle: 'Microsoft Store 게시 심사 중', dlgP1Prefix: '현재 Microsoft Store 게시 심사가 진행 중입니다(Store ID: ', dlgP1Suffix: ').',
+      dlgP2: '게시가 완료되는 대로 Microsoft Store에서 무료 다운로드(설정 불필요 내장 데모 드라이브 포함) 및 앱 내 일회성 라이선스를 이용하실 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.',
+      dlgGitHub: 'GitHub에서 소스 코드 보기', dlgClose: '닫기'
+    },
+    es: {
+      skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navPricing: 'Precio', navFaq: 'Preguntas frecuentes', navArticles: 'Guías', navGuide: 'Guía de API', navSupport: 'Soporte',
+      themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store',
+      dlgTitle: 'Revisión de Microsoft Store en curso', dlgP1Prefix: 'PlainDrive está actualmente en revisión de publicación en Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'En cuanto se publique, podrás descargar la app gratuita (con unidad demo integrada sin configuración) y la licencia de pago único en Microsoft Store. El código fuente y la documentación ya están disponibles en GitHub.',
+      dlgGitHub: 'Ver código fuente en GitHub', dlgClose: 'Cerrar'
+    },
+    'pt-BR': {
+      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navPricing: 'Preço', navFaq: 'Perguntas frequentes', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte',
+      themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', storeAlt: 'Baixar na Microsoft Store',
+      dlgTitle: 'Certificação da Microsoft Store em andamento', dlgP1Prefix: 'O PlainDrive está em análise de publicação na Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Assim que for publicado, você poderá baixar o aplicativo gratuitamente (com unidade demo integrada sem configuração) e adquirir a licença única no app pela Microsoft Store. O código-fonte e os documentos já estão públicos no GitHub.',
+      dlgGitHub: 'Ver código-fonte no GitHub', dlgClose: 'Fechar'
+    },
+    fr: {
+      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navPricing: 'Tarif', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance',
+      themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', langLabel: 'Langue',
+      footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store',
+      dlgTitle: 'Certification Microsoft Store en cours', dlgP1Prefix: 'PlainDrive est actuellement en cours de validation sur le Microsoft Store (Store ID : ', dlgP1Suffix: ').',
+      dlgP2: 'Dès la publication, vous pourrez télécharger l’application gratuitement (avec lecteur démo intégré sans configuration) et activer la licence unique dans l’app. Le code source et la documentation sont déjà publics sur GitHub.',
+      dlgGitHub: 'Voir le code source sur GitHub', dlgClose: 'Fermer'
+    },
+    de: {
+      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navPricing: 'Preis', navFaq: 'FAQ', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support',
+      themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache',
+      footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen',
+      dlgTitle: 'Microsoft Store-Prüfung läuft', dlgP1Prefix: 'PlainDrive befindet sich derzeit in der Veröffentlichungsprüfung des Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Sobald die Freigabe erfolgt ist, stehen der kostenlose Download (mit integriertem Demolaufwerk ohne Einrichtung) und die Einmalkauf-Lizenz im Microsoft Store bereit. Quellcode und Designdokumente sind bereits auf GitHub öffentlich.',
+      dlgGitHub: 'Quellcode auf GitHub ansehen', dlgClose: 'Schließen'
+    },
+    id: {
+      skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navPricing: 'Harga', navFaq: 'FAQ', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan',
+      themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', langLabel: 'Bahasa',
+      footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store',
+      dlgTitle: 'Peninjauan Microsoft Store Sedang Berlangsung', dlgP1Prefix: 'PlainDrive saat ini sedang dalam proses peninjauan publikasi Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Segera setelah terbit, Anda dapat mengunduh aplikasi gratis (dengan drive demo bawaan tanpa konfigurasi) dan lisensi sekali beli di Microsoft Store. Kode sumber dan dokumen desain sudah tersedia di GitHub.',
+      dlgGitHub: 'Lihat Kode Sumber di GitHub', dlgClose: 'Tutup'
+    },
+    th: {
+      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navPricing: 'ราคา', navFaq: 'คำถามที่พบบ่อย', navArticles: 'คู่มือใช้งาน', navGuide: 'คู่มือตั้งค่า API', navSupport: 'ความช่วยเหลือ',
+      themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา',
+      footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store',
+      dlgTitle: 'กำลังอยู่ระหว่างการตรวจสอบของ Microsoft Store', dlgP1Prefix: 'ขณะนี้ PlainDrive กำลังอยู่ระหว่างการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ', dlgP1Suffix: ')',
+      dlgP2: 'เมื่อเผยแพร่เรียบร้อยแล้ว คุณสามารถดาวน์โหลดแอปฟรี (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และซื้อสิทธิ์ใช้งานแบบครั้งเดียวในแอปได้จาก Microsoft Store ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub',
+      dlgGitHub: 'ดูซอร์สโค้ดบน GitHub', dlgClose: 'ปิด'
+    },
+    vi: {
+      skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navPricing: 'Giá', navFaq: 'Câu hỏi thường gặp', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ',
+      themeGroup: 'Giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', langLabel: 'Ngôn ngữ',
+      footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store',
+      dlgTitle: 'Đang chờ Microsoft Store phê duyệt', dlgP1Prefix: 'PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Ngay khi phát hành, bạn có thể tải miễn phí ứng dụng (kèm ổ đĩa demo tích hợp không cần thiết lập) và mở khóa giấy phép mua một lần trên Microsoft Store. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.',
+      dlgGitHub: 'Xem mã nguồn trên GitHub', dlgClose: 'Đóng'
+    }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = normLang(root.getAttribute('data-lang')) || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -786,24 +2509,78 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var page = a.getAttribute('data-nav-page');
+      if (page) { a.setAttribute('href', page + '?lang=' + encodeURIComponent(code) + (a.hash || '')); }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive' : '\u00A9 hinatamaxxx \u00B7 PlainDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
+        ev.preventDefault();
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
         }

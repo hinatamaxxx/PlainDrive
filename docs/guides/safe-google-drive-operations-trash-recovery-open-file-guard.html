@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み｜ごみ箱移動と使用中ファイル保護</title>
 <meta name="description" content="Google ドライブへ直接つながるマウント運用で最も怖い「誤削除」と「編集・転送途中の終了」を防ぐ PlainDrive の安全設計（永久削除 API 不使用のごみ箱移動、標準モードの FileShare.None＋Windows Restart Manager と仮想 USB モードの Dokan ハンドル検知による使用中ファイル保護、OAuth とログの境界保護）を解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/safe-google-drive-operations-trash-recovery-open-file-guard.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,48 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang && navigator.languages && navigator.languages.length) {
+    for (var i = 0; i < navigator.languages.length; i++) {
+      lang = normLang(navigator.languages[i]);
+      if (lang) { break; }
+    }
+  }
+  if (!lang) {
+    lang = normLang(navigator.language || navigator.userLanguage) || 'en';
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +101,20 @@
       "description": "Google ドライブへ直接つながるマウント運用で最も怖い「誤削除」と「編集・転送途中の終了」を防ぐ PlainDrive の安全設計（永久削除 API 不使用のごみ箱移動、標準モードの FileShare.None＋Windows Restart Manager と仮想 USB モードの Dokan ハンドル検知による使用中ファイル保護、OAuth とログの境界保護）を解説します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -232,19 +300,39 @@
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.42);
   }
 
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
+
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
     font-size: var(--text-body);
     -webkit-font-smoothing: antialiased;
     font-variant-numeric: tabular-nums;
+  }
+  html:lang(ja) body {
+    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
+    font-weight: 500;
   }
   a { color: var(--accent); text-decoration: none; text-underline-offset: 3px; }
   a:hover { color: var(--accent-hover); text-decoration: underline; }
@@ -535,7 +623,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +649,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
+  <!-- ================= JAPANESE ================= -->
+  <div data-pane="ja" lang="ja">
   <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み</span>
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み</span>
   </nav>
   <article>
     <h1>クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み｜ごみ箱移動と使用中ファイル保護</h1>
@@ -657,45 +758,1025 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
-
-  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
-    <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
-      <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
-      </div>
-    </form>
-  </dialog>
 
   <section class="related">
     <h2>関連ガイド</h2>
     <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html">同名重複ファイルや Windows 禁止文字による同期トラブルを防ぐ仕組み</a></li>
-          <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</a></li>
-          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">同名重複ファイルや Windows 禁止文字による同期トラブルを防ぐ仕組み</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
     </ul>
   </section>
+  </div>
+
+  <!-- ================= ENGLISH ================= -->
+  <div data-pane="en" lang="en">
+  <nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Safety Design Preventing Accidental Deletion &amp; Unsaved Exits</span>
+  </nav>
+  <article>
+    <h1>How PlainDrive Prevents Accidental Deletion &amp; Unsaved Exits on Cloud-Connected Drives: Trash-Only Delete &amp; Open-File Guards</h1>
+    <div class="meta">Updated: December 21, 2026 &middot; Reading time: ~4 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Key Takeaways (3-Bullet Summary)</strong>
+      <ul>
+        <li>PlainDrive never calls Google Drive API’s permanent delete (<code>files.delete</code>); every delete operation moves items to <strong>Google Drive Trash (<code>trashed=true</code>)</strong> (normally recoverable from Google Drive for 30 days unless emptied and provided restore permission exists).</li>
+        <li>Removing a drive from the list, signing out of Google, or switching mount modes strictly blocks if active transfers, unsent files, or open files exist. Quitting the app from the tray blocks on open files and shows a confirmation dialog (“Active transfers will also be cancelled”) during active transfers, cancelling only if confirmed.</li>
+        <li>Open-file detection uses <code>FileShare.None</code> plus <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> in Standard mode and <code>%TEMP%\PlainDrive-open</code>, and Dokan’s in-memory open-handle/write-session tracking in Virtual USB mode.</li>
+      </ul>
+    </div>
+
+    <h2>1. The Two Scariest Failure Modes on a Direct-Mounted Cloud Drive</h2>
+    <p>When Google Drive is mounted directly as a Windows drive, Explorer actions immediately affect real cloud data. Convenient as that is, weak safety guards leave two catastrophic failure modes wide open:</p>
+    <ul>
+      <li><strong>Irreversible <code>Shift+Delete</code> mistakes:</strong> An implementation that calls permanent delete (<code>files.delete</code>) wipes cloud files instantly without even landing in Trash.</li>
+      <li><strong>Unmounting or quitting mid-edit or mid-transfer:</strong> Silently unmounting while Word or an editor holds an open file—or while a large upload is in progress—causes truncated writes or lost unsaved edits.</li>
+    </ul>
+
+    <h2>2. PlainDrive’s 4-Layer Safety Architecture</h2>
+    <h3>1) Zero Permanent-Delete API Calls: Every Deletion Moves to Google Drive Trash (<code>trashed=true</code>)</h3>
+    <p>Nowhere in PlainDrive’s codebase is the permanent deletion endpoint (<code>files.delete</code>) called. Every deletion moves items to Google Drive Trash (<code>trashed=true</code>), where they remain normally recoverable for 30 days as long as Trash has not been permanently emptied and you hold restore permission.</p>
+
+    <h3>2) Mode-Specific Open-File Protection &amp; Active-Transfer Operation Guards</h3>
+    <p>Protection behaviors and detection engines are explicitly tailored per operation:</p>
+    <ul>
+      <li><strong>Remove drive from list, Google sign-out, and mount mode switch:</strong> Strictly blocked with a notification if even one active transfer job, unsent file in the Standard mode sync folder, or file open in another app exists.</li>
+      <li><strong>Quit app from the notification tray:</strong> Blocked when any file is open in another app. When a transfer job is running, instead of a hard block, PlainDrive prompts a confirmation dialog (<strong>“Active transfers will also be cancelled”</strong>) and cancels active transfers to exit only if the user confirms.</li>
+      <li><strong>Standard mode &amp; <code>%TEMP%\PlainDrive-open</code> detection:</strong> Probes exclusive locks via <code>FileShare.None</code> and queries Windows’ built-in <strong>Restart Manager (<code>rstrtmgr.dll</code>)</strong> to display the locking application’s name.</li>
+      <li><strong>Virtual USB Drive mode detection:</strong> Directly inspects Dokan’s in-memory open-handle and write-session tracking table to detect open or actively written files (rather than querying Restart Manager for an app name, it notifies that the file is “opened by another program” and blocks).</li>
+    </ul>
+
+    <h3>3) My Drive Root Rename &amp; Delete Guard</h3>
+    <p>Because each account always mounts its entire My Drive storage, rename or delete requests targeting the mount root itself are rejected in code (individual files and folders directly inside My Drive work normally).</p>
+
+    <h3>4) Zero Developer Servers &amp; Local Security Boundaries</h3>
+    <p>PlainDrive operates no relay servers, telemetry endpoints, or analytics servers. All cloud traffic flows directly over HTTPS between your PC and Google’s official API, reinforced locally by:</p>
+    <ul>
+      <li><strong>OAuth Loopback Protection:</strong> Binds <code>redirect_uri</code> exclusively to local <code>http://127.0.0.1:47821</code> (falling back to a free loopback port if busy) with CSPRNG <code>state</code> verification and PKCE (<code>S256</code>), returning to the app via <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (or local HTML fallback) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>DPAPI Token Encryption &amp; Redacted Logs:</strong> Tokens and <code>SyncState</code> are encrypted with Windows DPAPI scoped to the current Windows user. On-disk logs replace drive item names/paths passed to <code>AppLog.Redacted</code> with <code>[item xxxxxxxx]</code> (summarizing handled exceptions via <code>AppLog.Describe</code>), and clicking the Support screen’s diagnostic copy button further masks emails, OAuth tokens, Windows SIDs, and local user profile paths via <code>SanitizeDiagnosticLine</code> (always use the in-app copy button rather than sharing raw <code>.log</code> files).</li>
+      <li><strong><code>System32</code>-Pinned DLL Loading:</strong> Virtual USB mode loads <code>dokan2.dll</code> exclusively by absolute path from <code>Environment.SystemDirectory</code> (<code>System32</code>), never from the app directory.</li>
+    </ul>
+
+    <h2>3. Why Independent Backups Still Matter</h2>
+    <div class="warn">
+      <strong>Keep a 3-2-1 Backup Even with Cloud Safety Guards</strong>
+      <ul>
+        <li>Trash protection cannot defend against Google account suspension, account hijacking, automatic/manual Trash emptying, or local ransomware modifying mounted files.</li>
+        <li>Always keep an <strong>independent backup copy</strong> of irreplaceable photos, documents, and creative work on an external HDD/SSD or separate storage outside Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Frequently Asked Questions</h2>
+    <h3>If I press Shift+Delete in File Explorer, is the file still protected from permanent deletion?</h3>
+    <p>Yes. Because PlainDrive never invokes Google Drive API’s permanent delete (<code>files.delete</code>), even <code>Shift+Delete</code> moves the item to Google Drive Trash (<code>trashed=true</code>).</p>
+    <h3>What should I do if open-file protection blocks quitting or removing a drive?</h3>
+    <p>Save and close any file open in another app (Standard mode shows the app name; Virtual USB mode indicates “opened by another program”), and for drive removal, sign-out, or mode switching wait until active transfers or unsent syncs finish before retrying. When quitting from the tray during active transfers, you can confirm the dialog (“Active transfers will also be cancelled”) to abort transfers and exit.</p>
+    <h3>Can my filenames or Google tokens end up in diagnostic logs?</h3>
+    <p>On-disk logs replace drive item names/paths passed through <code>AppLog.Redacted</code> with <code>[item xxxxxxxx]</code>, and copying diagnostics from the in-app Support screen additionally masks email addresses, OAuth tokens, Windows SIDs, and local profile paths via <code>SanitizeDiagnosticLine</code>. Logs are never sent automatically to any developer server; when sharing diagnostics, always use the in-app Copy button instead of raw <code>.log</code> files.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the Free Demo First</h2>
+    <p>Download PlainDrive free from the Microsoft Store and click “Try the demo drive without setup” in the welcome wizard to explore the built-in read-only demo drive—no OAuth JSON or Google sign-in required. Connect your own Google Drive with a quick pre-purchase connection check, then unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Download Free Trial</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Guides</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">How PlainDrive Prevents Duplicate Filename &amp; Forbidden Character Issues</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">How to Always-Mount Multiple Google Accounts Simultaneously</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">How to Direct-Mount Google Drive as a 0-Byte SSD Virtual USB Drive (D:/Z:)</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SIMPLIFIED CHINESE ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+  <nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南</a> &gt; <span aria-current="page">防止云端直连误删与未保存退出的安全架构设计</span>
+  </nav>
+  <article>
+    <h1>防止云端直连驱动器误删与保存前退出的安全机制｜仅移入回收站与占用文件保护</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 阅读时间：约4分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>核心结论（3 点速览）</strong>
+      <ul>
+        <li>PlainDrive 绝不调用 Google Drive API 的永久删除接口（<code>files.delete</code>），所有删除操作统一改为<strong>移入 Google 云端硬盘回收站（<code>trashed=true</code>）</strong>（通常 30 天内未清空且具备恢复权限时可在云端还原）。</li>
+        <li>从列表移除驱动器、退出 Google 登录或切换挂载模式时，只要存在进行中的传输、未上传文件或被占用文件就会严格阻止；从托盘退出应用时，文件被占用会阻止，若存在进行中的传输则弹出确认框（“正在进行的传输也会被中止”），仅在用户确认后中止退出。</li>
+        <li>占用文件检测机制在标准模式及 <code>%TEMP%\PlainDrive-open</code> 中使用 <code>FileShare.None</code> 与 <strong>Windows Restart Manager（<code>rstrtmgr.dll</code>）</strong>，在虚拟 USB 模式中则使用 Dokan 内存打开句柄与写入会话跟踪。</li>
+      </ul>
+    </div>
+
+    <h2>1. 云端直连挂载最致命的两类事故</h2>
+    <p>将 Google 云端硬盘直接挂载为 Windows 驱动器后，资源管理器中的每次操作都会实时反映到云端真实数据上。方便的同时，若安全设计不到位，以下两类事故极具破坏性：</p>
+    <ul>
+      <li><strong>手误按下 <code>Shift+Delete</code> 造成无法挽回的丢失：</strong>若实现中直接调用永久删除 API（<code>files.delete</code>），文件连回收站都不会经过便瞬间消失。</li>
+      <li><strong>在保存或传输中途卸载驱动器或关闭程序：</strong>Word 或编辑器正在编辑、或大文件正在上传时若无警告强行卸载，容易造成数据残缺或未保存内容丢失。</li>
+    </ul>
+
+    <h2>2. PlainDrive 的 4 层安全防护架构</h2>
+    <h3>① 禁用永久删除 API：所有删除一律移入回收站（<code>trashed=true</code>）</h3>
+    <p>PlainDrive 全部代码均不调用 Google Drive API 永久删除端点（<code>files.delete</code>），所有删除均只执行移入 Google 云端硬盘回收站（<code>trashed=true</code>）（通常 30 天内，在未被彻底清空且有恢复权限的情况下可从 Google 云端硬盘恢复）。</p>
+
+    <h3>② 按挂载模式区分的占用文件保护与传输中操作拦截</h3>
+    <p>不同操作对应的保护策略与检测方式如下：</p>
+    <ul>
+      <li><strong>移除驱动器、退出 Google 登录、切换挂载模式：</strong>只要存在任一进行中的传输任务、标准模式同步目录中尚未上传的文件，或被其他程序打开的文件，一律安全阻止并提示。</li>
+      <li><strong>从系统托盘退出应用：</strong>若有文件正被其他程序打开，则阻止退出；若仅有传输任务正在运行，则不硬性阻断，而是弹出确认对话框（<strong>“正在进行的传输也会被中止”</strong>），仅在用户确认后才中止传输并退出。</li>
+      <li><strong>标准模式与 <code>%TEMP%\PlainDrive-open</code> 检测方式：</strong>通过 <code>FileShare.None</code> 独占打开探测锁定状态，并调用 Windows 内置 <strong>Restart Manager（<code>rstrtmgr.dll</code>）</strong> 识别占用程序名称并告知用户。</li>
+      <li><strong>虚拟 USB 驱动器模式检测方式：</strong>直接查询 Dokan 内存中的打开句柄与写入会话表以检测占用/写入状态（不调用 Restart Manager 查询进程名，而是提示“正被其他程序打开”并阻止操作）。</li>
+    </ul>
+
+    <h3>③ “我的云端硬盘”根目录改名/删除防护</h3>
+    <p>由于每个账号始终常驻挂载完整“我的云端硬盘”，代码层面直接拒绝针对挂载根目录本身的重命名或删除请求（根目录下的普通文件与子文件夹仍可正常操作）。</p>
+
+    <h3>④ 零开发者服务器与本地安全边界</h3>
+    <p>PlainDrive 不设任何文件中转、遥测或统计服务器，所有网络请求仅在您的电脑与 Google 官方 API 之间通过 HTTPS 直连，并在本地强化三道边界：</p>
+    <ul>
+      <li><strong>OAuth 回环保护：</strong><code>redirect_uri</code> 独占绑定本地 <code>http://127.0.0.1:47821</code>（被占用时自动回退到空闲回环端口），配合 CSPRNG <code>state</code> 校验与 PKCE（<code>S256</code>）防劫持，授权完成后经由 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>（或本地 HTML 回退页）唤起 <code>plaindrive://auth-complete</code> 返回应用。</li>
+      <li><strong>DPAPI 令牌加密与脱敏日志：</strong>登录令牌与同步状态（<code>SyncState</code>）使用 Windows DPAPI 绑定当前 Windows 用户加密存储。磁盘日志将传入 <code>AppLog.Redacted</code> 的云端条目名与路径替换为 <code>[item xxxxxxxx]</code>（已知异常由 <code>AppLog.Describe</code> 摘要记录）；在应用内“支持”页点击复制诊断文本时，还会通过 <code>SanitizeDiagnosticLine</code> 进一步脱敏邮箱、OAuth 令牌、Windows SID 与本地用户目录路径（对外反馈请务必使用应用内复制按钮，勿直接发送原始 <code>.log</code> 文件）。</li>
+      <li><strong>固定从 <code>System32</code> 加载 DLL：</strong>虚拟 USB 模式所需的 <code>dokan2.dll</code> 绝不从程序目录搜索，仅通过 <code>Environment.SystemDirectory</code>（<code>System32</code>）绝对路径加载。</li>
+    </ul>
+
+    <h2>3. 仍不可忽视的“独立备份”原则</h2>
+    <div class="warn">
+      <strong>云端直连也应坚持 3-2-1 备份</strong>
+      <ul>
+        <li>即使具备移入回收站保护，也无法抵御 Google 账号被封禁或盗号、回收站自动/手动清空，或本机恶意软件批量篡改已挂载文件。</li>
+        <li>不可替代的重要照片、文档与创作素材切勿只存一份在 Google 云端硬盘，请同时在移动硬盘/SSD 或其他独立介质<strong>保留独立备份</strong>。</li>
+      </ul>
+    </div>
+
+    <h2>常见问题</h2>
+    <h3>在资源管理器按 Shift+Delete 也不会永久删除吗？</h3>
+    <p>是的。PlainDrive 从不调用 Google Drive API 的永久删除（<code>files.delete</code>），即使执行 <code>Shift+Delete</code> 也会按移入 Google 云端硬盘回收站（<code>trashed=true</code>）处理。</p>
+    <h3>因占用文件保护导致无法退出或删除驱动器时该怎么办？</h3>
+    <p>请先保存并关闭被其他程序打开的文件（标准模式会显示程序名称，虚拟 USB 模式会提示“正被其他程序打开”）；执行移除列表、登出或切换模式前，请等待当前传输与未上传同步完成再重试。从托盘退出应用时，若仅在传输中，可在确认框（“正在进行的传输也会被中止”）中确认后中止并退出。</p>
+    <h3>诊断日志会记录我的文件名或 Google 令牌吗？</h3>
+    <p>磁盘日志文件会把传入 <code>AppLog.Redacted</code> 的条目名与路径替换为 <code>[item xxxxxxxx]</code>，在应用内支持页复制诊断文本时还会通过 <code>SanitizeDiagnosticLine</code> 额外屏蔽邮箱、OAuth 令牌、Windows SID 和本地用户路径。日志绝不会自动上传至开发者服务器；对外分享时请使用应用内的诊断复制按钮，不要直接发送原始 <code>.log</code> 文件。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下载免费试用版亲自体验</h2>
+    <p>从 Microsoft Store 免费下载 PlainDrive，在欢迎向导中点击“无需配置，试用演示驱动器”，无需 OAuth 密钥 JSON 也无需登录 Google，即可通过应用内置的只读演示驱动器立即体验操作手感与响应速度。通过购前快速连接检测后，即可借助应用内买断许可（无订阅月费）无限制使用自己的 Google 云端硬盘。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（试用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">防范同目录重名文件与 Windows 禁用字符同步故障的原理</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">同时常驻挂载多个 Google 账号并在单界面统一管理</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">将 Google 云端硬盘直接挂载为 0 字节 SSD 占用的虚拟 USB（D:/Z:）</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TRADITIONAL CHINESE ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+  <nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南</a> &gt; <span aria-current="page">防止雲端直連誤刪與未存檔關閉的安全設計</span>
+  </nav>
+  <article>
+    <h1>防止雲端直連磁碟誤刪與存檔前關閉的安全機制｜垃圾桶移動與使用中檔案保護</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約4分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 點重點）</strong>
+      <ul>
+        <li>PlainDrive 絕不使用 Google Drive API 的永久刪除（<code>files.delete</code>），所有刪除動作統一改為<strong>移至 Google 雲端硬碟垃圾桶（<code>trashed=true</code>）</strong>（通常 30 天內在未被清空且具還原權限時可從雲端還原）。</li>
+        <li>從清單移除磁碟、登出 Google 或切換掛載模式時，只要有進行中傳輸、未傳送檔案或使用中檔案即嚴格阻擋；從通知區域關閉應用時，使用中檔案會阻擋，若有進行中傳輸則跳出確認對話框（「進行中的傳輸也會中止」），僅於使用者確認時中止退出。</li>
+        <li>使用中檔案偵測在標準模式與 <code>%TEMP%\PlainDrive-open</code> 採用 <code>FileShare.None</code> 搭配 <strong>Windows Restart Manager（<code>rstrtmgr.dll</code>）</strong>，在虛擬 USB 模式則採用 Dokan 記憶體內開啟控制代碼／寫入工作階段追蹤。</li>
+      </ul>
+    </div>
+
+    <h2>1. 雲端直連掛載最令人擔憂的 2 種意外</h2>
+    <p>將 Google 雲端硬碟直接掛載成 Windows 磁碟後，檔案總管的每次操作都會立即反映到雲端實際資料。方便之餘，若安全防護不足，以下兩類事故最具殺傷力：</p>
+    <ul>
+      <li><strong>誤按 <code>Shift+Delete</code> 導致無法復原：</strong>若程式呼叫永久刪除 API（<code>files.delete</code>），資料連垃圾桶都不會留下便瞬間消失。</li>
+      <li><strong>存檔或傳輸途中卸載磁碟或關閉應用：</strong>Word 或編輯器仍在編輯、或大型上傳進行中若未警告便卸載，可能造成檔案殘缺或未存檔內容遺失。</li>
+    </ul>
+
+    <h2>2. PlainDrive 的 4 層安全防護設計</h2>
+    <h3>① 禁用永久刪除 API：刪除一律移至 Google 雲端硬碟垃圾桶（<code>trashed=true</code>）</h3>
+    <p>PlainDrive 整個程式碼庫絕不呼叫 Google Drive API 永久刪除端點（<code>files.delete</code>），一律僅移至 Google 雲端硬碟垃圾桶（<code>trashed=true</code>）（通常 30 天內，在未被徹底清除且具備還原權限時可自雲端復原）。</p>
+
+    <h3>② 依掛載模式區分的使用中檔案保護與傳輸中操作防護</h3>
+    <p>各項操作的安全行為與偵測機制如下：</p>
+    <ul>
+      <li><strong>從清單移除、登出 Google、切換掛載模式：</strong>只要存在任一進行中傳輸、標準模式同步資料夾內的未上傳檔案，或被其他程式開啟的檔案，便會安全阻擋並通知。</li>
+      <li><strong>從通知區域關閉應用：</strong>若有檔案正被其他程式開啟則阻擋關閉；若僅有傳輸作業進行中，則不強制死鎖，而是顯示確認對話框（<strong>「進行中的傳輸也會中止」</strong>），僅在使用者確認後才中止傳輸並結束程式。</li>
+      <li><strong>標準模式與 <code>%TEMP%\PlainDrive-open</code> 偵測方式：</strong>透過 <code>FileShare.None</code> 獨佔開啟測試鎖定狀態，並以 Windows 內建 <strong>Restart Manager（<code>rstrtmgr.dll</code>）</strong> 查出鎖定程式名稱顯示給使用者。</li>
+      <li><strong>虛擬 USB 磁碟模式偵測方式：</strong>直接查閱 Dokan 記憶體內的開啟控制代碼／寫入工作階段表以偵測使用中或寫入中檔案（不經 Restart Manager 查詢程式名，而是顯示「正由其他程式開啟」並阻擋）。</li>
+    </ul>
+
+    <h3>③ 我的雲端硬碟根目錄改名／刪除防護</h3>
+    <p>由於每個帳戶皆常駐掛載完整「我的雲端硬碟」，程式碼層級會直接拒絕針對掛載根目錄本身的重新命名或刪除請求（根目錄底下的個別檔案與資料夾則正常操作）。</p>
+
+    <h3>④ 零開發者伺服器與本機安全邊界</h3>
+    <p>PlainDrive 沒有檔案中繼伺服器，也沒有遙測或分析伺服器。所有連線僅止於您的電腦與 Google 官方 API 的直接 HTTPS 通訊，並於本機落實以下邊界防護：</p>
+    <ul>
+      <li><strong>OAuth 本機迴路保護：</strong><code>redirect_uri</code> 獨佔綁定本機 <code>http://127.0.0.1:47821</code>（遭佔用時自動切換空閒迴路埠），搭配 CSPRNG <code>state</code> 驗證與 PKCE（<code>S256</code>）防止攔截，授權完成後經由 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>（或本機 HTML 後備頁）呼叫 <code>plaindrive://auth-complete</code> 回到應用程式。</li>
+      <li><strong>DPAPI 權杖保護與匿名化日誌：</strong>認證權杖與同步狀態（<code>SyncState</code>）使用 Windows DPAPI 綁定目前 Windows 使用者加密儲存。磁碟日誌將傳給 <code>AppLog.Redacted</code> 的雲端項目名稱與路徑替換為 <code>[item xxxxxxxx]</code>（已知例外以 <code>AppLog.Describe</code> 摘要）；透過應用程式「支援」畫面複製診斷文字時，還會以 <code>SanitizeDiagnosticLine</code> 追加遮罩電子郵件、OAuth 權杖、Windows SID 與本機使用者路徑（對外回報請務必使用應用內複製按鈕，勿分享原始 <code>.log</code> 檔）。</li>
+      <li><strong>固定自 <code>System32</code> 載入 DLL：</strong>虛擬 USB 模式所需的 <code>dokan2.dll</code> 絕不從程式安裝資料夾尋找，僅以 <code>Environment.SystemDirectory</code>（<code>System32</code>）絕對路徑載入。</li>
+    </ul>
+
+    <h2>3. 依然不可或缺的「獨立備份」基本功</h2>
+    <div class="warn">
+      <strong>雲端直連也請落實 3-2-1 備份</strong>
+      <ul>
+        <li>即使有垃圾桶移動保護，仍無法防範 Google 帳戶遭停權或盜用、垃圾桶自動／手動清空，或本機惡意軟體批次竄改掛載檔案。</li>
+        <li>不可遺失的重要照片、文件與創作資料請勿只放在 Google 雲端硬碟，務必同時在外接硬碟／SSD 或其他獨立媒體<strong>保留獨立備份</strong>。</li>
+      </ul>
+    </div>
+
+    <h2>常見問題</h2>
+    <h3>在檔案總管按下 Shift+Delete 也不會永久刪除嗎？</h3>
+    <p>是的。PlainDrive 絕不呼叫 Google Drive API 的永久刪除（<code>files.delete</code>），即使執行 <code>Shift+Delete</code> 也會改為移至 Google 雲端硬碟垃圾桶（<code>trashed=true</code>）。</p>
+    <h3>因使用中檔案保護被阻擋關閉或移除磁碟時該怎麼辦？</h3>
+    <p>請先存檔並關閉其他程式開啟中的檔案（標準模式會顯示程式名稱，虛擬 USB 模式則提示「正由其他程式開啟」）；移除清單、登出或切換模式前，請待進行中傳輸與未上傳同步完成後再操作。從通知區域結束應用時，若僅在傳輸中，可在確認對話框（「進行中的傳輸也會中止」）同意後中止並結束。</p>
+    <h3>應用程式的診斷日誌會記錄我的檔名或 Google 權杖嗎？</h3>
+    <p>磁碟日誌檔會將傳入 <code>AppLog.Redacted</code> 的項目名稱與路徑替換為 <code>[item xxxxxxxx]</code>，透過應用內支援畫面複製診斷文字時還會由 <code>SanitizeDiagnosticLine</code> 額外遮罩電子郵件、OAuth 權杖、Windows SID 與本機使用者路徑。日誌絕不會自動傳送至開發者伺服器；對外提供診斷資訊時請使用應用內複製按鈕，不要直接傳送原始 <code>.log</code> 檔。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先下載免費試用版親自體驗</h2>
+    <p>從 Microsoft Store 免費下載 PlainDrive，在初次精靈點擊「免設定試用展示磁碟」，無須 OAuth 金鑰 JSON 或 Google 登入，就能透過內建唯讀展示磁碟即刻感受操作手感與速度。完成購前簡易連線測試後，即可透過應用程式內買斷授權（無月費訂閱）無限制使用自己的 Google 雲端硬碟。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（試用版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">防範同名重複檔案與 Windows 禁用字元同步故障的原理</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">同時常駐掛載多個 Google 帳戶並在單一介面管理</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">將 Google 雲端硬碟直接掛載為 0 位元組 SSD 佔用的虛擬 USB（D:/Z:）</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KOREAN ================= -->
+  <div data-pane="ko" lang="ko">
+  <nav class="breadcrumb" aria-label="탐색 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드</a> &gt; <span aria-current="page">클라우드 직결 드라이브의 실수 삭제·저장 전 종료를 막는 안전 설계</span>
+  </nav>
+  <article>
+    <h1>클라우드 직결 드라이브의 실수 삭제와 저장 전 종료를 막는 구조｜휴지통 이동과 사용 중 파일 보호</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 예상 읽기 시간: 약 4분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 요약 (3줄 정리)</strong>
+      <ul>
+        <li>PlainDrive는 Google Drive API의 영구 삭제(<code>files.delete</code>)를 전혀 사용하지 않으며, 모든 삭제 동작을 <strong>Google 드라이브 휴지통 이동(<code>trashed=true</code>)</strong>으로 통일합니다(보통 30일간 휴지통에서 완전 삭제되지 않았고 복원 권한이 있으면 복구 가능).</li>
+        <li>목록에서 드라이브 삭제·Google 로그아웃·마운트 방식 전환은 진행 중인 전송·미전송 파일·사용 중 파일이 있으면 엄격히 차단합니다. 트레이에서 앱을 종료할 때는 사용 중 파일이 있으면 차단하고, 전송 중에는 확인 대화 상자(‘실행 중인 전송도 중지됩니다’)를 표시해 승인 시에만 중지합니다.</li>
+        <li>사용 중 파일 감지는 표준 모드와 <code>%TEMP%\PlainDrive-open</code>에서 <code>FileShare.None</code> 및 <strong>Windows Restart Manager(<code>rstrtmgr.dll</code>)</strong>를, 가상 USB 모드에서는 Dokan 메모리 내 오픈 핸들/쓰기 세션 추적을 사용합니다.</li>
+      </ul>
+    </div>
+
+    <h2>1. 클라우드 직결 마운트에서 가장 위험한 2가지 사고</h2>
+    <p>Google 드라이브를 Windows 드라이브로 직결하면 파일 탐색기의 동작이 즉시 클라우드 실데이터에 반영됩니다. 편리하지만 안전 설계가 부실하면 다음 두 사고가 치명적일 수 있습니다.</p>
+    <ul>
+      <li><strong>실수로 <code>Shift+Delete</code>를 눌러 복구 불가능해짐:</strong> 영구 삭제 API(<code>files.delete</code>)를 호출하는 구현이라면 클라우드 휴지통에도 남지 않고 데이터가 즉시 사라집니다.</li>
+      <li><strong>저장·전송 도중 드라이브를 해제하거나 앱을 종료함:</strong> Word나 텍스트 편집기로 작업 중이거나 대용량 업로드가 진행 중일 때 경고 없이 언마운트되면 파일 손상이나 미저장 데이터 유실이 발생합니다.</li>
+    </ul>
+
+    <h2>2. PlainDrive의 4중 안전 설계</h2>
+    <h3>① 영구 삭제 API 미사용: 모든 삭제는 Google 드라이브 휴지통 이동(<code>trashed=true</code>)</h3>
+    <p>PlainDrive는 코드 전체에서 Google Drive API의 영구 삭제 엔드포인트(<code>files.delete</code>)를 사용하지 않고 휴지통 이동(<code>trashed=true</code>)만 수행합니다(보통 30일간, 휴지통에서 완전 삭제되지 않았고 복원 권한이 있는 경우 Google 드라이브에서 복원 가능).</p>
+
+    <h3>② 마운트 방식별 사용 중 파일 보호 및 전송 중 작업 가드</h3>
+    <p>작업별 보호 동작과 감지 방식은 다음과 같이 설계되어 있습니다.</p>
+    <ul>
+      <li><strong>목록 삭제 · Google 로그아웃 · 마운트 방식 전환:</strong> 실행 중인 전송 작업, 표준 모드 동기화 폴더 내 미전송 파일, 다른 앱에서 열려 있는 파일이 하나라도 있으면 작업을 안전하게 차단하고 알립니다.</li>
+      <li><strong>알림 영역(트레이)에서 앱 종료:</strong> 다른 앱에서 열려 있는 파일이 있으면 종료를 차단합니다. 반면 전송 작업이 실행 중일 때는 무조건 차단하지 않고 확인 대화 상자(<strong>‘실행 중인 전송도 중지됩니다’</strong>)를 띄워 사용자가 승인한 경우에만 전송을 중단하고 종료합니다.</li>
+      <li><strong>표준 모드 및 <code>%TEMP%\PlainDrive-open</code> 감지 방식:</strong> <code>FileShare.None</code> 배타적 열기 시도로 잠긴 파일을 탐지하고 Windows 기본 <strong>Restart Manager(<code>rstrtmgr.dll</code>)</strong>로 잠금 앱 이름을 특정해 알립니다.</li>
+      <li><strong>가상 USB 드라이브 모드 감지 방식:</strong> Dokan 메모리 내 오픈 핸들/쓰기 세션 관리 테이블을 직접 참조해 사용 중·쓰기 중 파일을 감지합니다(Restart Manager 앱명 조회 대신 ‘다른 프로그램에서 열려 있음’으로 안내하며 차단).</li>
+    </ul>
+
+    <h3>③ 내 드라이브 루트 이름 변경·삭제 가드</h3>
+    <p>계정 전체 스토리지(내 드라이브 전체)를 상시 마운트하는 구조이므로, 마운트 루트 자체에 대한 이름 변경이나 삭제 요청이 실수로 통과하지 않도록 코드 수준에서 차단합니다(하위 개별 파일·폴더는 정상 조작 가능).</p>
+
+    <h3>④ 개발자 서버 제로 · 로컬 보안 경계 보호</h3>
+    <p>PlainDrive에는 파일 중계 서버도 텔레메트리·분석 서버도 없습니다. 통신은 내 PC와 Google 공식 API 간 직접 HTTPS로만 이뤄지며 로컬에서도 다음 경계를 지킵니다.</p>
+    <ul>
+      <li><strong>OAuth 루프백 보호:</strong> <code>redirect_uri</code>를 로컬 <code>http://127.0.0.1:47821</code>(사용 중이면 빈 루프백 포트로 자동 폴백)에 배타 바인딩하고 CSPRNG <code>state</code> 검증과 PKCE(<code>S256</code>)로 가로채기를 방어하며, 인증 후 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code>(또는 로컬 HTML 폴백)을 통해 <code>plaindrive://auth-complete</code>로 앱에 복귀합니다.</li>
+      <li><strong>DPAPI 토큰 보호 및 익명화 로그:</strong> 인증 토큰과 <code>SyncState</code>는 Windows DPAPI로 현재 Windows 사용자 전용으로 암호화 저장합니다. 디스크 로그에서는 <code>AppLog.Redacted</code>에 전달된 항목명·경로를 <code>[item xxxxxxxx]</code>로 치환(대상 예외는 <code>AppLog.Describe</code>로 요약)하고, 앱 내 지원 화면의 진단 복사 버튼 사용 시 <code>SanitizeDiagnosticLine</code>이 이메일·OAuth 토큰·Windows SID·사용자 프로필 경로를 추가 마스킹합니다(문의 시 원본 <code>.log</code> 대신 앱 내 복사 버튼을 이용해 주세요).</li>
+      <li><strong><code>System32</code> 고정 DLL 로드:</strong> 가상 USB 모드의 <code>dokan2.dll</code>은 앱 폴더에서 찾지 않고 <code>Environment.SystemDirectory</code>(<code>System32</code>) 절대 경로로만 로드합니다.</li>
+    </ul>
+
+    <h2>3. 그래도 필수인 ‘독립 백업’ 기본 원칙</h2>
+    <div class="warn">
+      <strong>클라우드 직결 운용에서도 3-2-1 백업을 유지하세요</strong>
+      <ul>
+        <li>휴지통 보호가 있더라도 Google 계정 정지·탈취, 휴지통 자동/수동 비우기, 로컬 PC 랜섬웨어에 의한 일괄 변조까지는 막을 수 없습니다.</li>
+        <li>잃으면 안 되는 중요한 사진·문서·작업물은 Google 드라이브에만 두지 말고 외장 HDD/SSD 등 <strong>독립된 별도 매체에도 백업</strong>해 두세요.</li>
+      </ul>
+    </div>
+
+    <h2>자주 묻는 질문</h2>
+    <h3>파일 탐색기에서 Shift+Delete를 눌러도 영구 삭제되지 않나요?</h3>
+    <p>네. PlainDrive는 Google Drive API의 영구 삭제(<code>files.delete</code>)를 절대 호출하지 않으므로 <code>Shift+Delete</code>를 실행해도 Google 드라이브 휴지통 이동(<code>trashed=true</code>)으로 처리됩니다.</p>
+    <h3>사용 중 파일 보호로 종료나 드라이브 삭제가 차단되면 어떻게 해야 하나요?</h3>
+    <p>다른 앱에서 열어 둔 파일(표준 모드는 앱 이름, 가상 USB 모드는 ‘다른 프로그램에서 열려 있음’ 표시)을 저장하고 닫은 뒤, 목록 삭제·로그아웃·방식 전환 시에는 진행 중인 전송과 미전송 동기화가 끝난 후 다시 시도해 주세요. 트레이에서 앱을 종료할 때 전송이 진행 중이라면 확인 대화 상자(‘실행 중인 전송도 중지됩니다’)에서 승인해 중단하고 종료할 수 있습니다.</p>
+    <h3>앱 진단 로그에 내 파일명이나 Google 토큰이 남나요?</h3>
+    <p>디스크 로그 파일에서는 <code>AppLog.Redacted</code>로 전달된 항목명과 경로를 <code>[item xxxxxxxx]</code>로 치환해 저장하며, 앱 내 지원 화면에서 진단 텍스트를 복사할 때 <code>SanitizeDiagnosticLine</code>이 이메일·OAuth 토큰·Windows SID·로컬 사용자 경로를 추가 마스킹합니다. 개발자 서버로 자동 전송되지 않으며 외부 공유 시 원본 <code>.log</code> 파일 대신 앱 내 진단 복사 버튼을 사용해 주세요.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 무료 체험판으로 직접 써보세요</h2>
+    <p>Microsoft Store에서 무료 다운로드 후 첫 마법사의 ‘설정 없이 데모 드라이브 체험’을 누르면, OAuth 키(JSON)도 Google 로그인도 필요 없는 앱 내장 읽기 전용 데모 드라이브로 조작감과 속도를 바로 확인할 수 있습니다. 구매 전 간편 연결 확인 후 앱 내 일회성 라이선스(구독 없음)로 내 Google 드라이브를 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">중복 파일명과 Windows 금지 문자 동기화 문제를 막는 구조</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">여러 Google 계정을 동시에 상시 마운트해 한 화면에서 다루는 방법</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= SPANISH ================= -->
+  <div data-pane="es" lang="es">
+  <nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guías</a> &gt; <span aria-current="page">Diseño de seguridad contra borrados accidentales y cierres sin guardar</span>
+  </nav>
+  <article>
+    <h1>Cómo evita PlainDrive borrados accidentales y cierres sin guardar en unidades conectadas a la nube: Papelera y protección de archivos en uso</h1>
+    <div class="meta">Actualizado: 21 de diciembre de 2026 &middot; Lectura: ~4 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen clave (3 puntos)</strong>
+      <ul>
+        <li>PlainDrive nunca llama a la API de eliminación permanente de Google Drive (<code>files.delete</code>); todo borrado mueve el elemento a la <strong>Papelera de Google Drive (<code>trashed=true</code>)</strong> (normalmente recuperable durante 30 días si no se vació y tienes permiso de restauración).</li>
+        <li>Quitar una unidad, cerrar sesión de Google o cambiar el modo de montaje se bloquea estrictamente si hay transferencias activas, archivos sin enviar o archivos abiertos. Cerrar la app desde la bandeja bloquea si hay archivos abiertos y muestra un diálogo de confirmación («Las transferencias en curso también se cancelarán») durante transferencias activas, cancelando solo si confirmas.</li>
+        <li>La detección de archivos abiertos usa <code>FileShare.None</code> más <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> en modo Estándar y <code>%TEMP%\PlainDrive-open</code>, y el seguimiento en memoria de manejadores/sesiones de escritura de Dokan en modo USB virtual.</li>
+      </ul>
+    </div>
+
+    <h2>1. Los dos incidentes más peligrosos al montar la nube directamente</h2>
+    <p>Al conectar Google Drive directamente como unidad de Windows, cada acción en el Explorador se refleja al instante en tus datos reales en la nube. Sin buenas barreras de seguridad, dos fallos pueden ser críticos:</p>
+    <ul>
+      <li><strong>Pulsar <code>Shift+Delete</code> por error sin vuelta atrás:</strong> Si una app llama a borrado permanente (<code>files.delete</code>), los archivos desaparecen al instante sin pasar por la Papelera.</li>
+      <li><strong>Desmontar o cerrar en mitad de una edición o subida:</strong> Desmontar sin aviso mientras Word edita un archivo o sube un archivo grande provoca datos incompletos o pérdida de cambios sin guardar.</li>
+    </ul>
+
+    <h2>2. Arquitectura de seguridad en 4 capas de PlainDrive</h2>
+    <h3>1) Sin API de borrado permanente: todo va a la Papelera de Google Drive (<code>trashed=true</code>)</h3>
+    <p>PlainDrive no utiliza en ningún punto del código el endpoint <code>files.delete</code>; toda eliminación mueve elementos a la Papelera (<code>trashed=true</code>), recuperables normalmente durante 30 días siempre que no se vacíe definitivamente y cuentes con permiso de restauración.</p>
+
+    <h3>2) Protección de archivos en uso según modo y guarda de transferencias</h3>
+    <p>Cada operación sigue reglas de protección explícitas:</p>
+    <ul>
+      <li><strong>Quitar unidad de la lista, cerrar sesión de Google o cambiar de modo:</strong> Se bloquea de forma segura con aviso si existe al menos una transferencia activa, un archivo sin subir en la carpeta sincronizada del modo Estándar o un archivo abierto en otra app.</li>
+      <li><strong>Salir de la app desde la bandeja del sistema:</strong> Se bloquea si hay archivos abiertos en otra aplicación. Si hay transferencias activas, en lugar de bloqueo rígido muestra una confirmación (<strong>«Las transferencias en curso también se cancelarán»</strong>) y solo cancela y sale tras tu aprobación.</li>
+      <li><strong>Detección en modo Estándar y <code>%TEMP%\PlainDrive-open</code>:</strong> Comprueba bloqueos exclusivos con <code>FileShare.None</code> y consulta <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> para mostrar qué aplicación mantiene abierto el archivo.</li>
+      <li><strong>Detección en modo USB virtual:</strong> Inspecciona directamente la tabla en memoria de manejadores abiertos y sesiones de escritura de Dokan (no consulta nombres de app en Restart Manager; indica que «está abierto por otro programa» y bloquea).</li>
+    </ul>
+
+    <h3>3) Protección contra renombrar o eliminar la raíz de Mi unidad</h3>
+    <p>Al montar siempre la totalidad de Mi unidad por cuenta, el código rechaza cualquier petición de renombrado o eliminación sobre la propia raíz montada (los archivos y carpetas dentro de Mi unidad operan con normalidad).</p>
+
+    <h3>4) Cero servidores del desarrollador y límites locales estrictos</h3>
+    <p>PlainDrive no tiene servidores intermediarios, ni telemetría ni analítica. Todo el tráfico va por HTTPS directo entre tu PC y la API oficial de Google, con defensas locales adicionales:</p>
+    <ul>
+      <li><strong>Protección OAuth en loopback:</strong> Vincula <code>redirect_uri</code> exclusivamente a <code>http://127.0.0.1:47821</code> (o un puerto loopback libre si está ocupado) con validación CSPRNG <code>state</code> y PKCE (<code>S256</code>), regresando a la app mediante <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (o respaldo HTML local) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>Tokens protegidos por DPAPI y registros anonimizados:</strong> Los tokens y <code>SyncState</code> se cifran con Windows DPAPI para el usuario actual de Windows. Los logs en disco sustituyen nombres/rutas pasados a <code>AppLog.Redacted</code> por <code>[item xxxxxxxx]</code> (resumiendo excepciones con <code>AppLog.Describe</code>), y el botón Copiar diagnóstico de la pantalla de Soporte enmascara además correos, tokens OAuth, SID de Windows y rutas de perfil mediante <code>SanitizeDiagnosticLine</code> (usa siempre el botón interno y no compartas el archivo <code>.log</code> sin procesar).</li>
+      <li><strong>Carga de DLL fijada a <code>System32</code>:</strong> En modo USB virtual, <code>dokan2.dll</code> se carga exclusivamente por ruta absoluta desde <code>Environment.SystemDirectory</code> (<code>System32</code>), nunca desde la carpeta de la app.</li>
+    </ul>
+
+    <h2>3. Por qué siguen siendo esenciales las copias independientes</h2>
+    <div class="warn">
+      <strong>Mantén respaldo 3-2-1 incluso con protección de Papelera</strong>
+      <ul>
+        <li>Mover a la Papelera no protege frente a suspensión o robo de la cuenta de Google, vaciado automático/manual de la Papelera o ransomware local que altere archivos montados.</li>
+        <li>Conserva siempre una <strong>copia de seguridad independiente</strong> de tus fotos, documentos y proyectos irremplazables en un disco externo u otro almacenamiento aparte de Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Preguntas frecuentes</h2>
+    <h3>Si pulso Shift+Delete en el Explorador, ¿tampoco se elimina de forma permanente?</h3>
+    <p>Exacto. Como PlainDrive nunca invoca <code>files.delete</code>, incluso <code>Shift+Delete</code> mueve el archivo a la Papelera de Google Drive (<code>trashed=true</code>).</p>
+    <h3>¿Qué debo hacer si la protección de archivos abiertos bloquea el cierre o la eliminación de una unidad?</h3>
+    <p>Guarda y cierra los archivos abiertos en otras apps (el modo Estándar muestra el nombre de la app y el modo USB virtual indica «abierto por otro programa»); para quitar unidades, cerrar sesión o cambiar de modo, espera a que terminen las transferencias o subidas pendientes. Al salir desde la bandeja con transferencias activas, puedes aprobar el diálogo de confirmación («Las transferencias en curso también se cancelarán») para cancelarlas y cerrar.</p>
+    <h3>¿Quedan mis nombres de archivo o tokens de Google guardados en los logs de diagnóstico?</h3>
+    <p>Los archivos de log en disco reemplazan los nombres/rutas pasados a <code>AppLog.Redacted</code> por <code>[item xxxxxxxx]</code>, y al copiar diagnósticos desde la pantalla de Soporte se enmascaran adicionalmente correos, tokens OAuth, SID de Windows y rutas de perfil mediante <code>SanitizeDiagnosticLine</code>. Nunca se envían automáticamente a ningún servidor; al compartir diagnósticos usa el botón interno de copia y no el archivo <code>.log</code> bruto.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Pruébalo gratis con la versión de demostración</h2>
+    <p>Descarga PlainDrive gratis desde Microsoft Store y pulsa «Probar la unidad demo sin configuración» en el asistente inicial para explorar la unidad demo de solo lectura integrada en la app, sin JSON de OAuth ni inicio de sesión de Google. Luego verifica tu propia conexión y desbloquea uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Descargar prueba gratuita</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver a las guías de PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cómo evita PlainDrive errores de nombres duplicados y caracteres prohibidos</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cómo montar varias cuentas de Google a la vez en una sola pantalla</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cómo montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PORTUGUESE (BRAZIL) ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+  <nav class="breadcrumb" aria-label="Navegação estrutural">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guias</a> &gt; <span aria-current="page">Arquitetura de segurança contra exclusão acidental e saída sem salvar</span>
+  </nav>
+  <article>
+    <h1>Como o PlainDrive evita exclusões acidentais e saídas sem salvar em unidades conectadas à nuvem: Lixeira e proteção de arquivos em uso</h1>
+    <div class="meta">Atualizado em: 21 de dezembro de 2026 &middot; Leitura: ~4 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo prático (3 pontos)</strong>
+      <ul>
+        <li>O PlainDrive nunca chama a API de exclusão permanente do Google Drive (<code>files.delete</code>); toda exclusão move os itens para a <strong>Lixeira do Google Drive (<code>trashed=true</code>)</strong> (normalmente recuperável por 30 dias enquanto não esvaziada e com permissão de restauração).</li>
+        <li>Remover unidade da lista, sair da conta Google ou alternar modo de montagem bloqueia estritamente se houver transferências ativas, arquivos pendentes ou arquivos abertos. Fechar o app pela bandeja bloqueia se houver arquivos abertos e exibe confirmação (“As transferências em andamento também serão canceladas”) se houver transferências ativas, cancelando apenas com sua aprovação.</li>
+        <li>A detecção de arquivos abertos usa <code>FileShare.None</code> + <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> no modo Padrão e em <code>%TEMP%\PlainDrive-open</code>, e o rastreamento em memória de handles/sessões de escrita do Dokan no modo USB virtual.</li>
+      </ul>
+    </div>
+
+    <h2>1. Os dois acidentes mais temidos em montagens diretas na nuvem</h2>
+    <p>Ao conectar o Google Drive direto como unidade do Windows, cada ação no Explorador reflete imediatamente nos dados reais na nuvem. Sem proteções sólidas, dois acidentes podem ser graves:</p>
+    <ul>
+      <li><strong>Pressionar <code>Shift+Delete</code> por engano sem volta:</strong> Uma implementação que chame exclusão permanente (<code>files.delete</code>) apaga dados instantaneamente sem sequer passar pela Lixeira.</li>
+      <li><strong>Desmontar ou fechar no meio de uma edição ou envio:</strong> Desmontar sem aviso enquanto o Word edita um documento ou um upload grande está em curso provoca dados corrompidos ou perda de alterações não salvas.</li>
+    </ul>
+
+    <h2>2. Arquitetura de segurança em 4 camadas do PlainDrive</h2>
+    <h3>1) Sem API de exclusão permanente: tudo vai para a Lixeira do Google Drive (<code>trashed=true</code>)</h3>
+    <p>O código do PlainDrive nunca chama o endpoint <code>files.delete</code>. Toda exclusão apenas move itens para a Lixeira do Google Drive (<code>trashed=true</code>), recuperáveis normalmente por 30 dias caso a Lixeira não tenha sido esvaziada e você tenha permissão de restauração.</p>
+
+    <h3>2) Proteção de arquivos em uso por modo e guarda de transferências</h3>
+    <p>Cada operação segue regras explícitas de segurança:</p>
+    <ul>
+      <li><strong>Remover da lista, sair da conta Google e trocar modo de montagem:</strong> Bloqueados com aviso se houver ao menos uma transferência ativa, arquivo ainda não enviado na pasta sincronizada do modo Padrão ou arquivo aberto em outro aplicativo.</li>
+      <li><strong>Sair do aplicativo pela bandeja do sistema:</strong> Bloqueado quando houver arquivos abertos em outro app. Se houver transferências em curso, em vez de bloqueio absoluto exibe uma caixa de confirmação (<strong>“As transferências em andamento também serão canceladas”</strong>) e só cancela e encerra se você confirmar.</li>
+      <li><strong>Detecção no modo Padrão e <code>%TEMP%\PlainDrive-open</code>:</strong> Testa bloqueios exclusivos via <code>FileShare.None</code> e consulta o <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> para identificar o nome do aplicativo que está usando o arquivo.</li>
+      <li><strong>Detecção no modo USB virtual:</strong> Consulta diretamente a tabela em memória de handles abertos e sessões de gravação do Dokan (sem consultar nomes no Restart Manager; informa que está “aberto por outro programa” e bloqueia).</li>
+    </ul>
+
+    <h3>3) Proteção contra renomear ou excluir a raiz de Meu Drive</h3>
+    <p>Como cada conta monta permanentemente todo o Meu Drive, pedidos de renomeação ou exclusão na própria raiz montada são recusados em código (arquivos e pastas dentro de Meu Drive funcionam normalmente).</p>
+
+    <h3>4) Zero servidores do desenvolvedor e fronteiras locais de segurança</h3>
+    <p>O PlainDrive não opera servidores intermediários, telemetria nem analítica. Toda comunicação ocorre diretamente por HTTPS entre seu PC e a API oficial do Google, reforçada localmente por:</p>
+    <ul>
+      <li><strong>Proteção OAuth em loopback:</strong> Vincula <code>redirect_uri</code> exclusivamente a <code>http://127.0.0.1:47821</code> (ou outra porta loopback livre) com validação CSPRNG <code>state</code> e PKCE (<code>S256</code>), retornando ao app via <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (ou fallback HTML local) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>Tokens via DPAPI e logs anonimizados:</strong> Tokens e <code>SyncState</code> são criptografados com Windows DPAPI exclusivamente para o usuário atual do Windows. Os logs em disco trocam nomes/caminhos passados a <code>AppLog.Redacted</code> por <code>[item xxxxxxxx]</code> (resumindo exceções com <code>AppLog.Describe</code>), e ao copiar diagnósticos na tela de Suporte o método <code>SanitizeDiagnosticLine</code> mascara também e-mails, tokens OAuth, SIDs do Windows e caminhos de perfil (use sempre o botão interno de cópia, nunca envie arquivos <code>.log</code> brutos).</li>
+      <li><strong>Carregamento de DLL fixado em <code>System32</code>:</strong> No modo USB virtual, <code>dokan2.dll</code> é carregada apenas pelo caminho absoluto de <code>Environment.SystemDirectory</code> (<code>System32</code>), nunca da pasta do app.</li>
+    </ul>
+
+    <h2>3. Por que o backup independente continua indispensável</h2>
+    <div class="warn">
+      <strong>Mantenha backup 3-2-1 mesmo com proteção da Lixeira</strong>
+      <ul>
+        <li>A Lixeira não protege contra suspensão ou invasão da conta Google, esvaziamento automático/manual da Lixeira ou ransomware local alterando arquivos montados.</li>
+        <li>Mantenha sempre um <strong>backup independente</strong> de fotos, documentos e projetos insubstituíveis em HD/SSD externo ou outra mídia fora do Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Perguntas frequentes</h2>
+    <h3>Se eu pressionar Shift+Delete no Explorador, o arquivo ainda fica protegido contra exclusão permanente?</h3>
+    <p>Sim. Como o PlainDrive nunca chama <code>files.delete</code>, até <code>Shift+Delete</code> move o item para a Lixeira do Google Drive (<code>trashed=true</code>).</p>
+    <h3>O que fazer quando a proteção de arquivos em uso bloqueia o encerramento ou a remoção da unidade?</h3>
+    <p>Salve e feche arquivos abertos em outros aplicativos (o modo Padrão mostra o nome do app e o modo USB virtual indica “aberto por outro programa”); para remover a unidade, sair da conta ou trocar modo, aguarde a conclusão das transferências e envios pendentes. Ao sair pela bandeja durante transferências ativas, você pode confirmar o diálogo (“As transferências em andamento também serão canceladas”) para cancelar e sair.</p>
+    <h3>Os logs de diagnóstico gravam meus nomes de arquivo ou tokens do Google?</h3>
+    <p>Nos arquivos de log em disco, nomes e caminhos passados a <code>AppLog.Redacted</code> são substituídos por <code>[item xxxxxxxx]</code>, e ao copiar diagnósticos na tela de Suporte <code>SanitizeDiagnosticLine</code> mascara ainda e-mails, tokens OAuth, SIDs do Windows e caminhos locais de perfil. Nada é enviado automaticamente ao desenvolvedor; para compartilhar diagnósticos, use o botão interno de cópia em vez do arquivo <code>.log</code> bruto.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe o PlainDrive gratuitamente na Microsoft Store e clique em “Testar a unidade de demonstração sem configurar” no assistente inicial para explorar a unidade demo somente leitura integrada ao app — sem JSON de OAuth nem login Google. Depois verifique sua própria conexão e desbloqueie o uso ilimitado com uma licença única no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar aos guias do PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Como o PlainDrive evita conflitos de nomes duplicados e caracteres proibidos</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Como montar várias contas Google ao mesmo tempo em uma só tela</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Como montar o Google Drive como unidade USB virtual (D:/Z:) com 0 byte de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FRENCH ================= -->
+  <div data-pane="fr" lang="fr">
+  <nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Guides</a> &gt; <span aria-current="page">Architecture de sécurité contre les suppressions accidentelles</span>
+  </nav>
+  <article>
+    <h1>Comment PlainDrive empêche suppressions accidentelles et fermetures avant enregistrement sur les lecteurs cloud : Corbeille &amp; garde des fichiers ouverts</h1>
+    <div class="meta">Mis à jour : 21 décembre 2026 &middot; Lecture : ~4 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+        <li>PlainDrive n’appelle jamais l’API de suppression définitive de Google Drive (<code>files.delete</code>) : toute suppression déplace les éléments vers la <strong>Corbeille Google Drive (<code>trashed=true</code>)</strong> (normalement récupérables 30 jours tant que la corbeille n’est pas vidée et si vous avez les droits).</li>
+        <li>Retirer un lecteur, se déconnecter de Google ou changer de mode bloque strictement en cas de transfert actif, fichier non envoyé ou fichier ouvert. Quitter l’app depuis la zone de notification bloque si un fichier est ouvert et affiche une confirmation (« Les transferts en cours seront également annulés ») si un transfert tourne, n’annulant qu’après validation.</li>
+        <li>La détection des fichiers ouverts repose sur <code>FileShare.None</code> + <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> en mode Standard et <code>%TEMP%\PlainDrive-open</code>, et sur la table en mémoire de handles/sessions d’écriture Dokan en mode USB virtuel.</li>
+      </ul>
+    </div>
+
+    <h2>1. Les deux risques majeurs d’un montage cloud direct</h2>
+    <p>Lorsque Google Drive est monté directement sous Windows, chaque action dans l’Explorateur s’applique aussitôt aux vraies données cloud. Sans protections rigoureuses, deux erreurs peuvent être fatales :</p>
+    <ul>
+      <li><strong>Appuyer sur <code>Shift+Delete</code> par mégarde :</strong> Si le programme appelle la suppression définitive (<code>files.delete</code>), les fichiers disparaissent instantanément sans même passer par la Corbeille.</li>
+      <li><strong>Démonter ou fermer pendant une édition ou un envoi :</strong> Un démontage silencieux alors que Word édite un document ou qu’un gros envoi progresse entraîne données incomplètes ou perte de modifications.</li>
+    </ul>
+
+    <h2>2. L’architecture de sécurité en 4 couches de PlainDrive</h2>
+    <h3>1) Zéro appel à la suppression définitive : tout passe par la Corbeille Google Drive (<code>trashed=true</code>)</h3>
+    <p>L’endpoint <code>files.delete</code> n’existe nulle part dans PlainDrive. Chaque suppression place l’élément dans la Corbeille (<code>trashed=true</code>), où il reste normalement récupérable pendant 30 jours sauf vidage manuel et sous réserve de droits de restauration.</p>
+
+    <h3>2) Protection des fichiers ouverts selon le mode &amp; garde des transferts</h3>
+    <p>Les comportements de blocage et moteurs de détection sont adaptés à chaque action :</p>
+    <ul>
+      <li><strong>Retrait de la liste, déconnexion Google, changement de mode :</strong> Bloqués avec notification dès qu’un transfert actif, un fichier non envoyé du dossier Standard ou un fichier ouvert dans une autre application est détecté.</li>
+      <li><strong>Quitter l’app depuis la zone de notification :</strong> Bloqué si un fichier est ouvert dans une autre app. Si des transferts sont actifs, au lieu d’un blocage sec, une boîte de confirmation (<strong>« Les transferts en cours seront également annulés »</strong>) s’affiche et n’interrompt les transferts pour quitter qu’après votre accord.</li>
+      <li><strong>Détection en mode Standard et <code>%TEMP%\PlainDrive-open</code> :</strong> Tente un verrou exclusif via <code>FileShare.None</code> et interroge <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> pour afficher le nom de l’application verrouillante.</li>
+      <li><strong>Détection en mode USB virtuel :</strong> Inspecte directement la table mémoire des handles ouverts et sessions d’écriture de Dokan (sans interroger Restart Manager pour le nom de l’app ; signale « ouvert par un autre programme » et bloque).</li>
+    </ul>
+
+    <h3>3) Protection contre le renommage ou la suppression de la racine Mon Drive</h3>
+    <p>Chaque compte montant en continu tout Mon Drive, le code rejette toute requête visant à renommer ou supprimer la racine montée elle-même (les fichiers et dossiers enfants fonctionnent normalement).</p>
+
+    <h3>4) Zéro serveur développeur &amp; frontières locales strictes</h3>
+    <p>PlainDrive n’exploite aucun serveur relais, aucune télémétrie ni analytique. Le trafic circule directement en HTTPS entre votre PC et l’API officielle Google, complété localement par :</p>
+    <ul>
+      <li><strong>Protection OAuth en boucle locale :</strong> Lie <code>redirect_uri</code> exclusivement à <code>http://127.0.0.1:47821</code> (repli automatique sur un port loopback libre) avec vérification CSPRNG <code>state</code> et PKCE (<code>S256</code>), retour via <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (ou HTML local) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>Jetons DPAPI &amp; journaux anonymisés :</strong> Les jetons et <code>SyncState</code> sont chiffrés via Windows DPAPI pour l’utilisateur Windows courant. Sur disque, <code>AppLog.Redacted</code> remplace noms et chemins par <code>[item xxxxxxxx]</code> (exceptions résumées par <code>AppLog.Describe</code>), et le bouton Copier le diagnostic de l’écran Assistance masque en plus e-mails, jetons OAuth, SID Windows et chemins de profil via <code>SanitizeDiagnosticLine</code> (utilisez toujours le bouton intégré plutôt que le fichier <code>.log</code> brut).</li>
+      <li><strong>Chargement DLL verrouillé sur <code>System32</code> :</strong> En mode USB virtuel, <code>dokan2.dll</code> est chargée uniquement par chemin absolu depuis <code>Environment.SystemDirectory</code> (<code>System32</code>), jamais depuis le dossier de l’application.</li>
+    </ul>
+
+    <h2>3. Pourquoi une sauvegarde indépendante reste indispensable</h2>
+    <div class="warn">
+      <strong>Conservez une sauvegarde 3-2-1 même avec la Corbeille</strong>
+      <ul>
+        <li>La Corbeille ne protège ni contre la suspension ou le piratage d’un compte Google, ni contre son vidage automatique/manuel, ni contre un rançongiciel local chiffrant les lecteurs montés.</li>
+        <li>Gardez toujours une <strong>sauvegarde indépendante</strong> de vos photos, documents et projets essentiels sur disque externe ou autre support hors Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Foire aux questions</h2>
+    <h3>Si j’appuie sur Shift+Delete dans l’Explorateur, le fichier est-il aussi protégé contre la suppression définitive ?</h3>
+    <p>Oui. Comme PlainDrive n’appelle jamais <code>files.delete</code>, même <code>Shift+Delete</code> déplace l’élément vers la Corbeille Google Drive (<code>trashed=true</code>).</p>
+    <h3>Que faire si la protection des fichiers ouverts bloque la fermeture ou le retrait d’un lecteur ?</h3>
+    <p>Enregistrez et fermez les fichiers ouverts dans les autres applications (le mode Standard indique le nom de l’app, le mode USB virtuel indique « ouvert par un autre programme ») ; pour retirer un lecteur, vous déconnecter ou changer de mode, attendez la fin des transferts ou envois en attente. Pour quitter depuis la barre des tâches pendant un transfert, confirmez la boîte (« Les transferts en cours seront également annulés ») pour interrompre et fermer.</p>
+    <h3>Les journaux de diagnostic peuvent-ils contenir mes noms de fichiers ou jetons Google ?</h3>
+    <p>Sur disque, les noms et chemins transmis à <code>AppLog.Redacted</code> sont remplacés par <code>[item xxxxxxxx]</code>, et la copie depuis l’écran Assistance applique en plus <code>SanitizeDiagnosticLine</code> pour masquer adresses e-mail, jetons OAuth, SID Windows et chemins de profil. Aucun envoi automatique n’a lieu ; partagez toujours via le bouton intégré et non le fichier <code>.log</code> brut.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez PlainDrive gratuitement sur le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant initial pour explorer le lecteur démo intégré en lecture seule, sans JSON OAuth ni connexion Google. Après une rapide vérification de connexion, débloquez l’usage illimité de votre Google Drive par licence unique dans l’app (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Comment PlainDrive évite les problèmes de doublons et caractères interdits</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Monter plusieurs comptes Google en permanence dans un seul écran</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet de SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= GERMAN ================= -->
+  <div data-pane="de" lang="de">
+  <nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber</a> &gt; <span aria-current="page">Sicherheitsarchitektur gegen versehentliches Löschen &amp; ungespeichertes Beenden</span>
+  </nav>
+  <article>
+    <h1>Schutz vor versehentlichem Löschen &amp; vorzeitigem Beenden bei Cloud-Laufwerken: Papierkorb-Pflicht &amp; Schutz geöffneter Dateien</h1>
+    <div class="meta">Aktualisiert: 21. Dezember 2026 &middot; Lesezeit: ca. 4 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Wichtigste in 3 Punkten</strong>
+      <ul>
+        <li>PlainDrive ruft die permanente Lösch-API von Google Drive (<code>files.delete</code>) niemals auf – jeder Löschvorgang verschiebt Objekte in den <strong>Google-Drive-Papierkorb (<code>trashed=true</code>)</strong> (regulär 30 Tage wiederherstellbar, sofern nicht geleert und Rechte vorhanden).</li>
+        <li>Laufwerk entfernen, Google-Abmeldung und Moduswechsel werden bei laufenden Transfers, ungesendeten oder offenen Dateien strikt blockiert. Das Beenden über das Infobereich-Symbol blockiert bei offenen Dateien und zeigt bei aktiven Transfers einen Bestätigungsdialog („Laufende Übertragungen werden ebenfalls abgebrochen“), der erst nach Bestätigung abbricht.</li>
+        <li>Die Erkennung geöffneter Dateien nutzt im Standard-Modus und in <code>%TEMP%\PlainDrive-open</code> <code>FileShare.None</code> plus <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> und im virtuellen USB-Modus Dokans In-Memory-Tracking für offene Handles und Schreibsitzungen.</li>
+      </ul>
+    </div>
+
+    <h2>1. Die zwei kritischsten Risiken direkt verbundener Cloud-Laufwerke</h2>
+    <p>Ist Google Drive direkt als Windows-Laufwerk eingebunden, wirken sich Explorer-Aktionen sofort auf echte Cloud-Daten aus. Ohne robuste Schutzmechanismen drohen zwei gravierende Unfälle:</p>
+    <ul>
+      <li><strong>Versehentliches <code>Shift+Delete</code> ohne Rückweg:</strong> Ruft eine App <code>files.delete</code> auf, verschwinden Daten sofort und landen nicht einmal im Papierkorb.</li>
+      <li><strong>Trennen oder Beenden mitten im Bearbeiten oder Hochladen:</strong> Wird ohne Warnung ausgehängt, während Word eine Datei bearbeitet oder ein großer Upload läuft, gehen Änderungen verloren oder Dateien werden unvollständig.</li>
+    </ul>
+
+    <h2>2. PlainDrives 4-stufiges Sicherheitskonzept</h2>
+    <h3>1) Keine permanente Lösch-API: Alles geht in den Google-Drive-Papierkorb (<code>trashed=true</code>)</h3>
+    <p>Der Endpunkt <code>files.delete</code> wird im gesamten Code von PlainDrive nicht verwendet. Jede Löschung verschiebt Dateien ausschließlich in den Google-Drive-Papierkorb (<code>trashed=true</code>), wo sie regulär 30 Tage wiederherstellbar bleiben.</p>
+
+    <h3>2) Modusspezifischer Schutz geöffneter Dateien &amp; Transfer-Wächter</h3>
+    <p>Schutzverhalten und Erkennung sind je Aktion exakt definiert:</p>
+    <ul>
+      <li><strong>Aus Liste entfernen, Google-Abmeldung, Moduswechsel:</strong> Werden mit Hinweis sicher blockiert, sobald mindestens ein aktiver Transfer, eine noch ungesendete Datei im Standard-Sync-Ordner oder eine in einer anderen App geöffnete Datei vorliegt.</li>
+      <li><strong>App über den Infobereich beenden:</strong> Wird bei geöffneten Dateien blockiert. Laufen hingegen Transfers, erscheint statt harter Sperre ein Bestätigungsdialog (<strong>„Laufende Übertragungen werden ebenfalls abgebrochen“</strong>), der erst nach Ihrer Zustimmung abbricht und beendet.</li>
+      <li><strong>Erkennung im Standard-Modus &amp; <code>%TEMP%\PlainDrive-open</code>:</strong> Prüft exklusive Sperren mit <code>FileShare.None</code> und ermittelt über <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> den Namen der sperrenden Anwendung.</li>
+      <li><strong>Erkennung im virtuellen USB-Modus:</strong> Prüft direkt Dokans interne Tabelle offener Handles und Schreibsitzungen (ohne App-Namensabfrage über Restart Manager; meldet „von einem anderen Programm geöffnet“ und blockiert).</li>
+    </ul>
+
+    <h3>3) Schutz der „Meine Ablage“-Wurzel vor Umbenennen &amp; Löschen</h3>
+    <p>Da jedes Konto stets die gesamte „Meine Ablage“ einbindet, lehnt der Code Umbenennungs- oder Löschaufrufe auf den Mount-Stammordner selbst ab (einzelne Dateien und Unterordner funktionieren normal).</p>
+
+    <h3>4) Keine Entwickler-Server &amp; strikte lokale Grenzen</h3>
+    <p>PlainDrive betreibt weder Relay-Server noch Telemetrie oder Analyse-Server. Der Datenverkehr läuft direkt per HTTPS zwischen Ihrem PC und der offiziellen Google-API, lokal abgesichert durch:</p>
+    <ul>
+      <li><strong>OAuth-Loopback-Schutz:</strong> Bindet <code>redirect_uri</code> exklusiv an lokales <code>http://127.0.0.1:47821</code> (automatischer Fallback auf freien Loopback-Port) mit CSPRNG-<code>state</code> und PKCE (<code>S256</code>), Rücksprung über <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (oder lokales HTML) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>DPAPI-Tokenschutz &amp; anonymisierte Logs:</strong> Tokens und <code>SyncState</code> werden via Windows DPAPI benutzergebunden verschlüsselt. Auf der Festplatte ersetzt <code>AppLog.Redacted</code> Namen/Pfade durch <code>[item xxxxxxxx]</code> (Ausnahmen via <code>AppLog.Describe</code>), und der Diagnose-Kopierbutton im Support-Bereich maskiert über <code>SanitizeDiagnosticLine</code> zusätzlich E-Mails, OAuth-Tokens, Windows-SIDs und Benutzerpfade (teilen Sie stets den kopierten Diagnosetext, nie rohe <code>.log</code>-Dateien).</li>
+      <li><strong><code>System32</code>-fixiertes DLL-Laden:</strong> Im virtuellen USB-Modus wird <code>dokan2.dll</code> ausschließlich per absolutem Pfad aus <code>Environment.SystemDirectory</code> (<code>System32</code>) geladen, niemals aus dem App-Ordner.</li>
+    </ul>
+
+    <h2>3. Warum unabhängige Backups dennoch Pflicht bleiben</h2>
+    <div class="warn">
+      <strong>Auch mit Papierkorb-Schutz gilt die 3-2-1-Backup-Regel</strong>
+      <ul>
+        <li>Der Papierkorb schützt nicht vor Kontosperrung oder -übernahme, automatischem/manuellem Leeren oder lokaler Ransomware auf eingebundenen Laufwerken.</li>
+        <li>Bewahren Sie unersetzliche Fotos, Dokumente und Projekte stets zusätzlich als <strong>unabhängiges Backup</strong> auf einer externen Festplatte/SSD oder einem zweiten Medium auf.</li>
+      </ul>
+    </div>
+
+    <h2>Häufig gestellte Fragen</h2>
+    <h3>Bleiben Dateien auch bei Shift+Delete im Explorer vor endgültigem Löschen geschützt?</h3>
+    <p>Ja. Da PlainDrive <code>files.delete</code> niemals aufruft, verschiebt selbst <code>Shift+Delete</code> Dateien nur in den Google-Drive-Papierkorb (<code>trashed=true</code>).</p>
+    <h3>Was tun, wenn der Schutz geöffneter Dateien das Beenden oder Entfernen eines Laufwerks blockiert?</h3>
+    <p>Speichern und schließen Sie Dateien in anderen Apps (Standard-Modus nennt die App, virtueller USB-Modus zeigt „von einem anderen Programm geöffnet“); warten Sie vor Entfernen, Abmeldung oder Moduswechsel laufende Transfers und ausstehende Uploads ab. Beim Beenden über das Tray-Symbol während aktiver Transfers können Sie im Bestätigungsdialog („Laufende Übertragungen werden ebenfalls abgebrochen“) abbrechen und beenden.</p>
+    <h3>Landen meine Dateinamen oder Google-Tokens in den Diagnose-Logs?</h3>
+    <p>In Logdateien auf der Festplatte werden über <code>AppLog.Redacted</code> übergebene Namen und Pfade durch <code>[item xxxxxxxx]</code> ersetzt; beim Kopieren über die Support-Ansicht maskiert <code>SanitizeDiagnosticLine</code> zusätzlich E-Mail-Adressen, OAuth-Tokens, Windows-SIDs und lokale Profilpfade. Es erfolgt kein automatischer Versand; nutzen Sie zum Teilen immer den In-App-Kopierbutton statt roher <code>.log</code>-Dateien.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Zuerst kostenlos mit der Testversion ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos aus dem Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demolaufwerk ohne Einrichtung testen“, um das integrierte schreibgeschützte Demolaufwerk ganz ohne OAuth-JSON oder Google-Anmeldung auszuprobieren. Nach einem kurzen Verbindungstest schalten Sie Ihr eigenes Google Drive per Einmalkauf-Lizenz in der App (ohne Abo) frei.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos testen</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Verwandte Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive-Ratgeberübersicht</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Wie PlainDrive Probleme mit doppelten Dateinamen &amp; verbotenen Zeichen verhindert</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Mehrere Google-Konten dauerhaft gleichzeitig einbinden</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD einbinden</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= INDONESIAN ================= -->
+  <div data-pane="id" lang="id">
+  <nav class="breadcrumb" aria-label="Navigasi breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Panduan</a> &gt; <span aria-current="page">Desain Keamanan Pencegah Hapus Tak Sengaja &amp; Tutup Sebelum Simpan</span>
+  </nav>
+  <article>
+    <h1>Cara PlainDrive Mencegah Hapus Tak Sengaja &amp; Tutup Sebelum Simpan pada Drive Terhubung Cloud: Pindah ke Sampah &amp; Proteksi File Terbuka</h1>
+    <div class="meta">Diperbarui: 21 Desember 2026 &middot; Waktu baca: ~4 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Inti Panduan (3 Poin)</strong>
+      <ul>
+        <li>PlainDrive tidak pernah memanggil API hapus permanen Google Drive (<code>files.delete</code>); semua penghapusan diarahkan ke <strong>Sampah Google Drive (<code>trashed=true</code>)</strong> (biasanya dapat dipulihkan 30 hari selama belum dikosongkan dan ada izin pemulihan).</li>
+        <li>Menghapus drive dari daftar, keluar akun Google, atau mengganti mode mount diblokir ketat bila ada transfer aktif, file belum terkirim, atau file terbuka. Keluar aplikasi dari baki sistem memblokir bila ada file terbuka dan menampilkan konfirmasi (“Transfer yang sedang berjalan juga akan dibatalkan”) saat transfer aktif, hanya membatalkan jika disetujui.</li>
+        <li>Deteksi file terbuka memakai <code>FileShare.None</code> + <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> di mode Standar dan <code>%TEMP%\PlainDrive-open</code>, serta pelacakan handle terbuka/sesi tulis dalam memori Dokan di mode USB Virtual.</li>
+      </ul>
+    </div>
+
+    <h2>1. Dua Kecelakaan Paling Berbahaya pada Mount Cloud Langsung</h2>
+    <p>Saat Google Drive dipasang langsung sebagai drive Windows, setiap tindakan di Explorer langsung berlaku pada data cloud asli. Tanpa pagar pengaman yang kuat, dua kecelakaan ini bisa berakibat fatal:</p>
+    <ul>
+      <li><strong>Tak sengaja menekan <code>Shift+Delete</code> tanpa jalan kembali:</strong> Aplikasi yang memanggil <code>files.delete</code> langsung melenyapkan data tanpa sempat masuk ke Sampah.</li>
+      <li><strong>Melepas drive atau menutup aplikasi saat edit/transfer berlangsung:</strong> Unmount tanpa peringatan ketika Word sedang mengedit atau unggahan besar berjalan menyebabkan data terpotong atau perubahan hilang.</li>
+    </ul>
+
+    <h2>2. Desain Keamanan 4 Lapis PlainDrive</h2>
+    <h3>1) Tanpa API Hapus Permanen: Semua Penghapusan Masuk Sampah Google Drive (<code>trashed=true</code>)</h3>
+    <p>Di seluruh basis kode PlainDrive, endpoint <code>files.delete</code> tidak pernah digunakan. Setiap penghapusan hanya memindahkan item ke Sampah Google Drive (<code>trashed=true</code>), yang biasanya bisa dipulihkan dalam 30 hari.</p>
+
+    <h3>2) Proteksi File Terbuka Sesuai Mode &amp; Penjaga Transfer Aktif</h3>
+    <p>Perilaku perlindungan dan metode deteksi dibedakan per operasi:</p>
+    <ul>
+      <li><strong>Hapus dari daftar, keluar Google, ganti mode mount:</strong> Diblokir aman dengan pemberitahuan jika ada satu saja transfer aktif, file belum terkirim di folder sinkronisasi mode Standar, atau file yang sedang dibuka aplikasi lain.</li>
+      <li><strong>Keluar aplikasi dari baki notifikasi:</strong> Diblokir jika ada file terbuka di aplikasi lain. Jika ada transfer aktif, alih-alih blokir kaku, muncul dialog konfirmasi (<strong>“Transfer yang sedang berjalan juga akan dibatalkan”</strong>) dan hanya membatalkan lalu keluar setelah Anda menyetujui.</li>
+      <li><strong>Deteksi mode Standar &amp; <code>%TEMP%\PlainDrive-open</code>:</strong> Menguji kunci eksklusif lewat <code>FileShare.None</code> lalu menanyakan <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> untuk menampilkan nama aplikasi pengunci.</li>
+      <li><strong>Deteksi mode Drive USB Virtual:</strong> Memeriksa langsung tabel handle terbuka dan sesi penulisan dalam memori Dokan (tidak mencari nama aplikasi via Restart Manager; menampilkan keterangan “sedang dibuka oleh program lain” lalu memblokir).</li>
+    </ul>
+
+    <h3>3) Penjaga Ganti Nama &amp; Hapus Akar Drive Saya</h3>
+    <p>Karena setiap akun memasang seluruh penyimpanan Drive Saya, permintaan ganti nama atau hapus terhadap akar mount itu sendiri ditolak di tingkat kode (file dan folder di dalam Drive Saya tetap normal).</p>
+
+    <h3>4) Nol Server Pengembang &amp; Batas Keamanan Lokal</h3>
+    <p>PlainDrive tidak memiliki server perantara, telemetri, maupun analitik. Semua lalu lintas langsung via HTTPS antara PC Anda dan API resmi Google, diperkuat secara lokal oleh:</p>
+    <ul>
+      <li><strong>Proteksi Loopback OAuth:</strong> Mengikat <code>redirect_uri</code> secara eksklusif ke <code>http://127.0.0.1:47821</code> (otomatis beralih ke port loopback kosong bila terpakai) dengan validasi CSPRNG <code>state</code> dan PKCE (<code>S256</code>), kembali lewat <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (atau fallback HTML lokal) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>Enkripsi Token DPAPI &amp; Log Anonim:</strong> Token dan <code>SyncState</code> dienkripsi dengan Windows DPAPI khusus pengguna Windows saat ini. Log di disk mengganti nama/jalur yang lewat <code>AppLog.Redacted</code> menjadi <code>[item xxxxxxxx]</code> (pengecualian diringkas via <code>AppLog.Describe</code>), dan tombol salin diagnostik di layar Dukungan memakai <code>SanitizeDiagnosticLine</code> untuk menyamarkan email, token OAuth, Windows SID, dan jalur profil pengguna (selalu pakai tombol salin di aplikasi, jangan bagikan file <code>.log</code> mentah).</li>
+      <li><strong>Pemuatan DLL Terkunci ke <code>System32</code>:</strong> Di mode USB Virtual, <code>dokan2.dll</code> dimuat hanya lewat jalur absolut <code>Environment.SystemDirectory</code> (<code>System32</code>), tidak pernah dari folder aplikasi.</li>
+    </ul>
+
+    <h2>3. Mengapa Cadangan Independen Tetap Wajib</h2>
+    <div class="warn">
+      <strong>Terapkan Cadangan 3-2-1 Meski Ada Perlindungan Sampah</strong>
+      <ul>
+        <li>Perlindungan Sampah tidak dapat mencegah pembekuan/pembajakan akun Google, pengosongan Sampah otomatis/manual, atau ransomware lokal yang mengubah file terpasang.</li>
+        <li>Simpan selalu <strong>cadangan independen</strong> untuk foto, dokumen, dan karya penting di HDD/SSD eksternal atau media terpisah di luar Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Pertanyaan Umum</h2>
+    <h3>Jika saya menekan Shift+Delete di File Explorer, apakah file tetap tidak terhapus permanen?</h3>
+    <p>Ya. Karena PlainDrive tidak pernah memanggil <code>files.delete</code>, bahkan <code>Shift+Delete</code> tetap memindahkan file ke Sampah Google Drive (<code>trashed=true</code>).</p>
+    <h3>Apa yang harus dilakukan jika proteksi file terbuka memblokir penutupan atau penghapusan drive?</h3>
+    <p>Simpan dan tutup file yang terbuka di aplikasi lain (mode Standar menampilkan nama aplikasi; mode USB Virtual menampilkan “dibuka oleh program lain”), lalu untuk hapus drive, keluar akun, atau ganti mode tunggu hingga transfer dan unggahan tertunda selesai. Saat keluar dari baki selama transfer aktif, Anda dapat menyetujui dialog konfirmasi (“Transfer yang sedang berjalan juga akan dibatalkan”) untuk membatalkan dan keluar.</p>
+    <h3>Apakah nama file atau token Google saya tercatat di log diagnostik?</h3>
+    <p>Di file log pada disk, nama/jalur yang melewati <code>AppLog.Redacted</code> diganti menjadi <code>[item xxxxxxxx]</code>, dan saat menyalin diagnostik di layar Dukungan, <code>SanitizeDiagnosticLine</code> menyamarkan email, token OAuth, Windows SID, dan jalur profil lokal. Log tidak pernah dikirim otomatis; gunakan tombol salin dalam aplikasi daripada file <code>.log</code> mentah.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba Versi Uji Coba Gratis Terlebih Dahulu</h2>
+    <p>Unduh PlainDrive gratis dari Microsoft Store lalu klik “Coba drive demo tanpa pengaturan” di wizard awal untuk menjajal drive demo baca-saja bawaan aplikasi—tanpa JSON OAuth maupun login Google. Setelah uji koneksi singkat, buka penggunaan tanpa batas untuk Google Drive Anda sendiri lewat lisensi sekali beli di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Unduh Gratis (Uji Coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke daftar Panduan PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cara PlainDrive Mencegah Masalah Duplikat Nama File &amp; Karakter Terlarang</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cara Memasang Beberapa Akun Google Secara Permanen Bersamaan</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cara Memasang Google Drive Sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= THAI ================= -->
+  <div data-pane="th" lang="th">
+  <nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">คู่มือใช้งาน</a> &gt; <span aria-current="page">การออกแบบความปลอดภัยป้องกันการลบพลาดและปิดก่อนบันทึก</span>
+  </nav>
+  <article>
+    <h1>กลไกป้องกันการลบพลาดและปิดก่อนบันทึกบนไดรฟ์เชื่อมต่อคลาวด์โดยตรง: ย้ายลงถังขยะและปกป้องไฟล์ที่กำลังใช้งาน</h1>
+    <div class="meta">อัปเดต: 21 ธันวาคม 2026 &middot; เวลาอ่าน: ประมาณ 4 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปประเด็นสำคัญ (3 ข้อ)</strong>
+      <ul>
+        <li>PlainDrive ไม่เรียกใช้ API ลบถาวรของ Google Drive (<code>files.delete</code>) โดยเด็ดขาด ทุกการลบจะ<strong>ย้ายลงถังขยะ Google Drive (<code>trashed=true</code>)</strong> เท่านั้น (กู้คืนได้ปกติ 30 วันหากยังไม่ล้างถังขยะและมีสิทธิ์กู้คืน)</li>
+        <li>การลบไดรฟ์ออกจากรายการ ออกจากระบบ Google หรือสลับโหมดเมาต์จะบล็อกอย่างเข้มงวดหากมีการโอนถ่าย ไฟล์ที่ยังไม่ส่ง หรือไฟล์ที่เปิดอยู่ ส่วนการปิดแอปจากถาดระบบจะบล็อกเมื่อมีไฟล์เปิดอยู่ และขึ้นกล่องยืนยัน (“การโอนถ่ายที่กำลังทำงานจะถูกยกเลิกด้วย”) เมื่อมีการโอนถ่าย โดยจะยกเลิกเฉพาะเมื่อคุณกดยืนยัน</li>
+        <li>การตรวจจับไฟล์ที่ใช้งานอยู่ใช้ <code>FileShare.None</code> ร่วมกับ <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> ในโหมดมาตรฐานและ <code>%TEMP%\PlainDrive-open</code> และใช้ตารางติดตามแฮนเดิล/เซสชันการเขียนในหน่วยความจำของ Dokan ในโหมด USB เสมือน</li>
+      </ul>
+    </div>
+
+    <h2>1. อุบัติเหตุ 2 อย่างที่น่ากลัวที่สุดในการเมาต์คลาวด์โดยตรง</h2>
+    <p>เมื่อเชื่อม Google Drive เป็นไดรฟ์บน Windows โดยตรง ทุกคำสั่งใน Explorer จะส่งผลกับข้อมูลจริงบนคลาวด์ทันที หากระบบป้องกันหละหลวมจะเกิดความเสียหายร้ายแรงได้ 2 รูปแบบ:</p>
+    <ul>
+      <li><strong>เผลอกด <code>Shift+Delete</code> จนกู้คืนไม่ได้:</strong> หากโปรแกรมเรียก API ลบถาวร (<code>files.delete</code>) ไฟล์จะหายทันทีโดยไม่เข้าถังขยะ</li>
+      <li><strong>อันเมาต์หรือปิดแอประหว่างแก้ไขหรืออัปโหลด:</strong> การตัดการเชื่อมต่อโดยไม่เตือนขณะ Word เปิดแก้ไฟล์หรือกำลังอัปโหลดไฟล์ใหญ่ อาจทำให้ข้อมูลขาดหายหรือสูญเสียสิ่งที่ยังไม่ได้บันทึก</li>
+    </ul>
+
+    <h2>2. สถาปัตยกรรมความปลอดภัย 4 ชั้นของ PlainDrive</h2>
+    <h3>1) ไม่ใช้ API ลบถาวร: ทุกการลบย้ายลงถังขยะ Google Drive (<code>trashed=true</code>)</h3>
+    <p>โค้ดทั้งหมดของ PlainDrive ไม่เคยเรียกใช้ปลายทาง <code>files.delete</code> ทุกการลบเป็นการย้ายลงถังขยะ Google Drive (<code>trashed=true</code>) ซึ่งปกติสามารถกู้คืนได้ภายใน 30 วัน</p>
+
+    <h3>2) การป้องกันไฟล์ที่เปิดอยู่ตามโหมดและการ์ดระหว่างโอนถ่าย</h3>
+    <p>พฤติกรรมการป้องกันและวิธีตรวจจับแบ่งชัดเจนตามการกระทำ:</p>
+    <ul>
+      <li><strong>ลบจากรายการ, ออกจากระบบ Google, สลับโหมดเมาต์:</strong> บล็อกพร้อมแจ้งเตือนอย่างปลอดภัยทันทีหากมีงานโอนถ่ายที่กำลังวิ่ง ไฟล์ที่ยังไม่ได้อัปโหลดในโฟลเดอร์ซิงก์โหมดมาตรฐาน หรือไฟล์ที่เปิดอยู่ในแอปอื่น</li>
+      <li><strong>ปิดแอปจากถาดแจ้งเตือน:</strong> บล็อกหากมีไฟล์เปิดอยู่ในแอปอื่น แต่หากมีเฉพาะงานโอนถ่ายกำลังทำงาน จะไม่บล็อกตายตัวแต่แสดงกล่องยืนยัน (<strong>“การโอนถ่ายที่กำลังทำงานจะถูกยกเลิกด้วย”</strong>) และยกเลิกเพื่อปิดแอปเฉพาะเมื่อคุณยืนยัน</li>
+      <li><strong>วิธีตรวจจับในโหมดมาตรฐานและ <code>%TEMP%\PlainDrive-open</code>:</strong> ทดสอบล็อกแบบพิเศษด้วย <code>FileShare.None</code> แล้วสอบถาม <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> เพื่อระบุชื่อแอปที่ล็อกไฟล์อยู่</li>
+      <li><strong>วิธีตรวจจับในโหมดไดรฟ์ USB เสมือน:</strong> ตรวจตารางแฮนเดิลที่เปิดอยู่และเซสชันการเขียนในหน่วยความจำของ Dokan โดยตรง (ไม่สอบถามชื่อแอปผ่าน Restart Manager แต่แจ้งว่า “ถูกเปิดโดยโปรแกรมอื่น” และบล็อก)</li>
+    </ul>
+
+    <h3>3) ป้องกันการเปลี่ยนชื่อหรือลบรากของไดรฟ์ของฉัน</h3>
+    <p>เพราะแต่ละบัญชีเมาต์พื้นที่ไดรฟ์ของฉันทั้งหมดไว้ตลอด โค้ดจึงปฏิเสธคำสั่งเปลี่ยนชื่อหรือลบที่ตัวรากเมาต์โดยตรง (ไฟล์และโฟลเดอร์ข้างในใช้งานได้ตามปกติ)</p>
+
+    <h3>4) ไร้เซิร์ฟเวอร์ผู้พัฒนาและแนวป้องกันระดับเครื่อง</h3>
+    <p>PlainDrive ไม่มีเซิร์ฟเวอร์ส่งต่อไฟล์ ไม่มีเทเลเมทรีหรือเซิร์ฟเวอร์วิเคราะห์ การเชื่อมต่อวิ่งตรงด้วย HTTPS ระหว่างเครื่องคุณกับ Google API เท่านั้น พร้อมแนวป้องกันในเครื่อง:</p>
+    <ul>
+      <li><strong>ป้องกัน OAuth Loopback:</strong> ผูก <code>redirect_uri</code> แบบเฉพาะกับ <code>http://127.0.0.1:47821</code> (สลับไปพอร์ต loopback ว่างอัตโนมัติเมื่อไม่ว่าง) พร้อมตรวจ CSPRNG <code>state</code> และ PKCE (<code>S256</code>) แล้วกลับสู่แอปผ่าน <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (หรือ HTML สำรองในเครื่อง) &rarr; <code>plaindrive://auth-complete</code></li>
+      <li><strong>ปกป้องโทเค็นด้วย DPAPI และล็อกแบบปิดบังข้อมูล:</strong> โทเค็นและ <code>SyncState</code> เข้ารหัสด้วย Windows DPAPI เฉพาะผู้ใช้ Windows ปัจจุบัน ไฟล์ล็อกบนดิสก์แทนที่ชื่อ/พาธที่ส่งผ่าน <code>AppLog.Redacted</code> เป็น <code>[item xxxxxxxx]</code> (สรุปข้อยกเว้นผ่าน <code>AppLog.Describe</code>) และปุ่มคัดลอกข้อมูลวินิจฉัยในหน้าความช่วยเหลือจะใช้ <code>SanitizeDiagnosticLine</code> ปิดบังอีเมล โทเค็น OAuth, Windows SID และพาธโปรไฟล์เพิ่มเติม (กรุณาใช้ปุ่มคัดลอกในแอปแทนการส่งไฟล์ <code>.log</code> ดิบ)</li>
+      <li><strong>โหลด DLL แบบล็อกพาธ <code>System32</code>:</strong> ในโหมด USB เสมือนจะโหลด <code>dokan2.dll</code> จากพาธสมบูรณ์ของ <code>Environment.SystemDirectory</code> (<code>System32</code>) เท่านั้น ไม่ค้นหาจากโฟลเดอร์แอป</li>
+    </ul>
+
+    <h2>3. เหตุใดการสำรองข้อมูลแยกต่างหากยังคงจำเป็น</h2>
+    <div class="warn">
+      <strong>ยังคงควรสำรองข้อมูลแบบ 3-2-1 แม้มีระบบป้องกันถังขยะ</strong>
+      <ul>
+        <li>ระบบถังขยะไม่สามารถป้องกันการถูกระงับหรือแฮ็กบัญชี Google การล้างถังขยะอัตโนมัติ/ด้วยตนเอง หรือแรนซัมแวร์บนเครื่องที่แก้ไขไฟล์ที่เมาต์อยู่</li>
+        <li>โปรดเก็บ<strong>สำเนาสำรองแยกอิสระ</strong>สำหรับภาพ เอกสาร และงานสำคัญไว้บนฮาร์ดดิสก์/SSD ภายนอกหรือสื่ออื่นนอกเหนือจาก Google Drive เสมอ</li>
+      </ul>
+    </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+    <h3>ถ้ากด Shift+Delete ใน File Explorer จะยังคงไม่ถูกลบถาวรใช่ไหม?</h3>
+    <p>ใช่ครับ เพราะ PlainDrive ไม่เคยเรียกใช้ <code>files.delete</code> แม้จะกด <code>Shift+Delete</code> ก็ยังคงย้ายลงถังขยะ Google Drive (<code>trashed=true</code>) เท่านั้น</p>
+    <h3>ต้องทำอย่างไรเมื่อระบบป้องกันไฟล์ที่กำลังใช้งานบล็อกการปิดแอปหรือการลบไดรฟ์?</h3>
+    <p>บันทึกและปิดไฟล์ที่เปิดอยู่ในแอปอื่นก่อน (โหมดมาตรฐานจะแสดงชื่อแอป ส่วนโหมด USB เสมือนจะระบุว่า “ถูกเปิดโดยโปรแกรมอื่น”) และสำหรับการลบไดรฟ์ ออกจากระบบ หรือสลับโหมด ให้รอจนการโอนถ่ายและซิงก์ที่ค้างอยู่เสร็จสิ้น ส่วนการปิดแอปจากถาดระหว่างมีการโอนถ่าย คุณสามารถยืนยันในกล่องข้อความ (“การโอนถ่ายที่กำลังทำงานจะถูกยกเลิกด้วย”) เพื่อยกเลิกและปิดแอปได้</p>
+    <h3>ล็อกวินิจฉัยของแอปจะบันทึกชื่อไฟล์หรือโทเค็น Google ของฉันไว้ไหม?</h3>
+    <p>ไฟล์ล็อกบนดิสก์จะแทนที่ชื่อรายการและพาธที่ผ่าน <code>AppLog.Redacted</code> ด้วย <code>[item xxxxxxxx]</code> และเมื่อคัดลอกข้อความวินิจฉัยจากหน้าความช่วยเหลือในแอป <code>SanitizeDiagnosticLine</code> จะปิดบังอีเมล โทเค็น OAuth, Windows SID และพาธโปรไฟล์ในเครื่องเพิ่มเติม ไม่มีส่งอัตโนมัติไปยังเซิร์ฟเวอร์ผู้พัฒนา กรุณาใช้ปุ่มคัดลอกในแอปแทนไฟล์ <code>.log</code> ดิบเมื่อต้องการส่งให้ฝ่ายสนับสนุน</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้งานเวอร์ชันทดลองฟรีก่อนได้เลย</h2>
+    <p>ดาวน์โหลด PlainDrive ฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้น เพื่อสัมผัสไดรฟ์เดโมแบบอ่านอย่างเดียวในตัวแอปได้ทันทีโดยไม่ต้องใช้ไฟล์ JSON ของ OAuth หรือลงชื่อเข้าใช้ Google หลังจากทดสอบการเชื่อมต่อแล้ว สามารถปลดล็อกใช้งาน Google Drive ของคุณได้ไม่จำกัดด้วยสิทธิ์ซื้อขาดในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (ทดลองใช้)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังหน้ารวมคู่มือ PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">กลไกป้องกันปัญหาไฟล์ชื่อซ้ำและอักขระต้องห้ามบน Windows</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">วิธีเมาต์หลายบัญชี Google พร้อมกันถาวรในหน้าจอเดียว</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">วิธีเมาต์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) ใช้ SSD 0 ไบต์</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VIETNAMESE ================= -->
+  <div data-pane="vi" lang="vi">
+  <nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Hướng dẫn</a> &gt; <span aria-current="page">Thiết kế an toàn chống xóa nhầm và thoát trước khi lưu</span>
+  </nav>
+  <article>
+    <h1>Cơ chế ngăn xóa nhầm và thoát trước khi lưu trên ổ đĩa kết nối đám mây trực tiếp: Chuyển vào Thùng rác &amp; Bảo vệ tệp đang mở</h1>
+    <div class="meta">Cập nhật: 21 tháng 12, 2026 &middot; Thời gian đọc: ~4 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt cốt lõi (3 ý chính)</strong>
+      <ul>
+        <li>PlainDrive tuyệt đối không dùng API xóa vĩnh viễn của Google Drive (<code>files.delete</code>); mọi thao tác xóa đều chuyển vào <strong>Thùng rác Google Drive (<code>trashed=true</code>)</strong> (thường khôi phục được trong 30 ngày nếu chưa dọn sạch và có quyền khôi phục).</li>
+        <li>Xóa ổ khỏi danh sách, đăng xuất Google hoặc chuyển chế độ gắn kết sẽ chặn nghiêm ngặt nếu đang có lượt truyền, tệp chưa gửi hoặc tệp đang mở. Thoát ứng dụng từ khay hệ thống sẽ chặn khi có tệp đang mở và hiển thị hộp thoại xác nhận (“Các lượt truyền đang chạy cũng sẽ bị hủy”) khi đang truyền, chỉ hủy khi bạn đồng ý.</li>
+        <li>Phát hiện tệp đang mở sử dụng <code>FileShare.None</code> cùng <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> ở chế độ Chuẩn và <code>%TEMP%\PlainDrive-open</code>, còn chế độ USB ảo theo dõi trực tiếp bảng handle mở/phiên ghi trong bộ nhớ của Dokan.</li>
+      </ul>
+    </div>
+
+    <h2>1. Hai sự cố đáng sợ nhất khi gắn kết đám mây trực tiếp</h2>
+    <p>Khi Google Drive gắn trực tiếp thành ổ Windows, mọi thao tác trên File Explorer phản ánh ngay lên dữ liệu thật trên đám mây. Nếu thiết kế bảo vệ lỏng lẻo, hai sự cố sau có thể gây thiệt hại nặng:</p>
+    <ul>
+      <li><strong>Lỡ nhấn <code>Shift+Delete</code> không thể cứu vãn:</strong> Nếu ứng dụng gọi API xóa vĩnh viễn (<code>files.delete</code>), dữ liệu biến mất ngay lập tức mà không vào Thùng rác.</li>
+      <li><strong>Ngắt kết nối hoặc đóng ứng dụng khi đang lưu/truyền:</strong> Gỡ ổ không cảnh báo lúc Word đang chỉnh sửa hoặc đang tải tệp lớn sẽ gây hỏng dữ liệu hoặc mất nội dung chưa lưu.</li>
+    </ul>
+
+    <h2>2. Kiến trúc an toàn 4 lớp của PlainDrive</h2>
+    <h3>1) Không gọi API xóa vĩnh viễn: Mọi thao tác xóa đều vào Thùng rác Google Drive (<code>trashed=true</code>)</h3>
+    <p>Toàn bộ mã nguồn PlainDrive không gọi điểm cuối <code>files.delete</code>; mọi thao tác xóa chỉ chuyển mục vào Thùng rác Google Drive (<code>trashed=true</code>), thường khôi phục được trong vòng 30 ngày.</p>
+
+    <h3>2) Bảo vệ tệp đang mở theo từng chế độ &amp; Lớp chắn khi đang truyền</h3>
+    <p>Hành vi bảo vệ và cơ chế phát hiện được thiết kế riêng cho từng thao tác:</p>
+    <ul>
+      <li><strong>Xóa khỏi danh sách, đăng xuất Google, chuyển chế độ gắn kết:</strong> Chặn an toàn kèm thông báo nếu còn dù chỉ một tác vụ truyền đang chạy, tệp chưa tải lên trong thư mục đồng bộ chế độ Chuẩn, hoặc tệp đang mở ở ứng dụng khác.</li>
+      <li><strong>Thoát ứng dụng từ khay thông báo:</strong> Chặn nếu có tệp đang mở ở ứng dụng khác. Nếu chỉ có lượt truyền đang chạy, thay vì chặn cứng, PlainDrive hiện hộp thoại xác nhận (<strong>“Các lượt truyền đang chạy cũng sẽ bị hủy”</strong>) và chỉ hủy rồi thoát khi bạn xác nhận.</li>
+      <li><strong>Phát hiện ở chế độ Chuẩn &amp; <code>%TEMP%\PlainDrive-open</code>:</strong> Kiểm tra khóa độc quyền bằng <code>FileShare.None</code> và truy vấn <strong>Windows Restart Manager (<code>rstrtmgr.dll</code>)</strong> để hiển thị tên ứng dụng đang giữ tệp.</li>
+      <li><strong>Phát hiện ở chế độ Ổ USB ảo:</strong> Kiểm tra trực tiếp bảng handle đang mở và phiên ghi trong bộ nhớ của Dokan (không tra tên ứng dụng qua Restart Manager mà thông báo “đang được mở bởi chương trình khác” và chặn).</li>
+    </ul>
+
+    <h3>3) Lớp chắn đổi tên &amp; xóa gốc Drive của tôi</h3>
+    <p>Vì mỗi tài khoản luôn gắn toàn bộ Drive của tôi, mã nguồn từ chối mọi yêu cầu đổi tên hoặc xóa chính thư mục gốc gắn kết (các tệp và thư mục con bên trong hoạt động bình thường).</p>
+
+    <h3>4) Không máy chủ nhà phát triển &amp; Ranh giới bảo mật cục bộ</h3>
+    <p>PlainDrive không có máy chủ trung chuyển tệp, đo từ xa hay phân tích. Mọi kết nối chỉ đi trực tiếp qua HTTPS giữa máy bạn và API chính thức của Google, kết hợp bảo vệ cục bộ:</p>
+    <ul>
+      <li><strong>Bảo vệ OAuth Loopback:</strong> Ràng buộc độc quyền <code>redirect_uri</code> vào <code>http://127.0.0.1:47821</code> (tự chuyển cổng loopback trống nếu bận) kèm kiểm tra CSPRNG <code>state</code> và PKCE (<code>S256</code>), quay lại ứng dụng qua <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> (hoặc HTML dự phòng cục bộ) &rarr; <code>plaindrive://auth-complete</code>.</li>
+      <li><strong>Bảo vệ token bằng DPAPI &amp; Nhật ký ẩn danh:</strong> Token và <code>SyncState</code> được mã hóa bằng Windows DPAPI riêng cho người dùng Windows hiện tại. Tệp nhật ký trên đĩa thay tên/đường dẫn qua <code>AppLog.Redacted</code> thành <code>[item xxxxxxxx]</code> (tóm tắt ngoại lệ bằng <code>AppLog.Describe</code>), và khi sao chép chẩn đoán từ màn hình Hỗ trợ, <code>SanitizeDiagnosticLine</code> tiếp tục che email, OAuth token, Windows SID và đường dẫn hồ sơ người dùng (luôn dùng nút sao chép trong ứng dụng thay vì chia sẻ tệp <code>.log</code> thô).</li>
+      <li><strong>Tải DLL cố định từ <code>System32</code>:</strong> Chế độ USB ảo chỉ tải <code>dokan2.dll</code> theo đường dẫn tuyệt đối từ <code>Environment.SystemDirectory</code> (<code>System32</code>), không tìm trong thư mục ứng dụng.</li>
+    </ul>
+
+    <h2>3. Vì sao bản sao lưu độc lập vẫn không thể thiếu</h2>
+    <div class="warn">
+      <strong>Vẫn cần sao lưu 3-2-1 ngay cả khi có bảo vệ Thùng rác</strong>
+      <ul>
+        <li>Bảo vệ Thùng rác không thể ngăn tài khoản Google bị khóa/chiếm đoạt, tự động/thủ công dọn Thùng rác hoặc mã độc tống tiền cục bộ sửa đổi tệp đang gắn kết.</li>
+        <li>Luôn giữ <strong>bản sao lưu độc lập</strong> cho ảnh, tài liệu và dự án quan trọng trên ổ cứng/SSD rời hoặc phương tiện khác ngoài Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+    <h3>Nếu tôi nhấn Shift+Delete trong File Explorer thì tệp có vẫn tránh được xóa vĩnh viễn không?</h3>
+    <p>Có. Vì PlainDrive không bao giờ gọi <code>files.delete</code>, ngay cả <code>Shift+Delete</code> cũng chỉ chuyển mục vào Thùng rác Google Drive (<code>trashed=true</code>).</p>
+    <h3>Tôi nên làm gì khi bảo vệ tệp đang mở chặn việc thoát hoặc xóa ổ đĩa?</h3>
+    <p>Hãy lưu và đóng các tệp đang mở ở ứng dụng khác (chế độ Chuẩn hiện tên ứng dụng, chế độ USB ảo báo “đang được mở bởi chương trình khác”); trước khi xóa ổ, đăng xuất hoặc đổi chế độ, hãy đợi các lượt truyền và tệp chờ đồng bộ hoàn tất. Khi thoát từ khay hệ thống lúc đang truyền, bạn có thể xác nhận hộp thoại (“Các lượt truyền đang chạy cũng sẽ bị hủy”) để hủy và thoát.</p>
+    <h3>Nhật ký chẩn đoán của ứng dụng có ghi lại tên tệp hoặc token Google của tôi không?</h3>
+    <p>Tệp nhật ký trên đĩa thay tên/đường dẫn qua <code>AppLog.Redacted</code> thành <code>[item xxxxxxxx]</code>, còn khi sao chép văn bản chẩn đoán ở màn hình Hỗ trợ thì <code>SanitizeDiagnosticLine</code> tiếp tục che email, OAuth token, Windows SID và đường dẫn hồ sơ máy. Nhật ký không bao giờ tự gửi lên máy chủ nhà phát triển; khi cần gửi hỗ trợ, hãy dùng nút sao chép trong ứng dụng thay vì tệp <code>.log</code> thô.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Trải nghiệm trước với bản dùng thử miễn phí</h2>
+    <p>Tải PlainDrive miễn phí từ Microsoft Store và nhấn “Dùng thử ổ đĩa demo không cần thiết lập” trong trình hướng dẫn đầu tiên để trải nghiệm ngay ổ đĩa demo chỉ đọc tích hợp sẵn—không cần JSON OAuth hay đăng nhập Google. Sau khi kiểm tra kết nối nhanh, mở khóa sử dụng không giới hạn với Google Drive của bạn bằng giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" data-store-cta href="https://apps.microsoft.com/detail/9NVXQS885BFS" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách Hướng dẫn PlainDrive</a></li>
+      <li><a href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">Cơ chế ngăn sự cố trùng tên tệp và ký tự cấm Windows trên Google Drive</a></li>
+      <li><a href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">Cách gắn kết thường trực nhiều tài khoản Google cùng lúc</a></li>
+      <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cách gắn kết Google Drive làm ổ USB ảo (D:/Z:) tiêu tốn 0 byte SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
+    <form method="dialog" class="store-dialog-body">
+      <h2 id="store-pending-title" data-i18n="dlgTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dlgP1Prefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dlgP1Suffix">）。</span></p>
+      <p data-i18n="dlgP2">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <div class="store-dialog-actions">
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dlgGitHub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dlgClose">閉じる</button>
+      </div>
+    </form>
+  </dialog>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -704,20 +1785,156 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
 
+  var TITLES = {
+    ja: 'クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み｜ごみ箱移動と使用中ファイル保護',
+    en: 'How PlainDrive Prevents Accidental Deletion & Unsaved Exits on Cloud-Connected Drives — PlainDrive',
+    'zh-Hans': '防止云端直连驱动器误删与保存前退出的安全机制 — PlainDrive',
+    'zh-Hant': '防止雲端直連磁碟誤刪與存檔前關閉的安全機制 — PlainDrive',
+    ko: '클라우드 직결 드라이브의 실수 삭제·저장 전 종료를 막는 안전 설계 — PlainDrive',
+    es: 'Cómo evita PlainDrive borrados accidentales y cierres sin guardar en la nube — PlainDrive',
+    'pt-BR': 'Como o PlainDrive evita exclusões acidentais e saídas sem salvar na nuvem — PlainDrive',
+    fr: 'Comment PlainDrive empêche suppressions accidentelles et fermetures avant enregistrement — PlainDrive',
+    de: 'Schutz vor versehentlichem Löschen & vorzeitigem Beenden bei Cloud-Laufwerken — PlainDrive',
+    id: 'Cara PlainDrive Mencegah Hapus Tak Sengaja & Tutup Sebelum Simpan — PlainDrive',
+    th: 'กลไกป้องกันการลบพลาดและปิดก่อนบันทึกบนไดรฟ์เชื่อมต่อคลาวด์โดยตรง — PlainDrive',
+    vi: 'Cơ chế ngăn xóa nhầm và thoát trước khi lưu trên ổ đĩa đám mây — PlainDrive'
+  };
+
+  var UI = {
+    ja: {
+      skip: '本文へスキップ', navAria: 'サイトナビゲーション', navHow: '仕組み', navPricing: '価格', navFaq: 'よくある質問', navArticles: '活用ガイド', navGuide: 'API 設定ガイド', navSupport: 'サポート',
+      themeGroup: '外観テーマ', themeLight: 'ライト', themeDark: 'ダーク', themeAuto: '自動（OSの設定）', langLabel: '言語',
+      footHome: 'ホーム', footGuide: 'Google API 設定ガイド', footSupport: 'サポート', footContact: 'お問い合わせ', footPrivacy: 'プライバシーポリシー', storeAlt: 'Microsoft Store からダウンロード',
+      dlgTitle: 'Microsoft Store 公開審査中', dlgP1Prefix: '現在 Microsoft Store の公開審査中です（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。',
+      dlgGitHub: 'GitHub でソースコードを見る', dlgClose: '閉じる'
+    },
+    en: {
+      skip: 'Skip to main content', navAria: 'Site navigation', navHow: 'How it works', navPricing: 'Pricing', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'API Setup', navSupport: 'Support',
+      themeGroup: 'Color theme', themeLight: 'Light', themeDark: 'Dark', themeAuto: 'Auto (System)', langLabel: 'Language',
+      footHome: 'Home', footGuide: 'Google API Setup Guide', footSupport: 'Support', footContact: 'Contact', footPrivacy: 'Privacy Policy', storeAlt: 'Download from Microsoft Store',
+      dlgTitle: 'Microsoft Store Certification in Progress', dlgP1Prefix: 'PlainDrive is currently undergoing Microsoft Store publication review (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Once published, you can download the free app (including the setup-free built-in demo drive) and unlock the one-time in-app license from the Microsoft Store. Source code and design docs are already public on GitHub.',
+      dlgGitHub: 'View Source on GitHub', dlgClose: 'Close'
+    },
+    'zh-Hans': {
+      skip: '跳至正文', navAria: '站点导航', navHow: '原理', navPricing: '价格', navFaq: '常见问题', navArticles: '使用指南', navGuide: 'API 指南', navSupport: '支持',
+      themeGroup: '外观主题', themeLight: '浅色', themeDark: '深色', themeAuto: '自动（跟随系统）', langLabel: '语言',
+      footHome: '首页', footGuide: 'Google API 配置指南', footSupport: '支持', footContact: '联系表单', footPrivacy: '隐私政策', storeAlt: '前往 Microsoft Store 下载',
+      dlgTitle: 'Microsoft Store 正在审核上架', dlgP1Prefix: '当前正在进行 Microsoft Store 上架审核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '审核通过后，即可通过 Microsoft Store 免费下载本体（含免配置内置演示驱动器）并购买应用内一次性买断许可。源代码和设计文档已在 GitHub 抢先公开。',
+      dlgGitHub: '在 GitHub 查看源代码', dlgClose: '关闭'
+    },
+    'zh-Hant': {
+      skip: '跳至主內容', navAria: '網站導覽', navHow: '運作方式', navPricing: '價格', navFaq: '常見問題', navArticles: '活用指南', navGuide: 'API 指南', navSupport: '支援',
+      themeGroup: '外觀主題', themeLight: '淺色', themeDark: '深色', themeAuto: '自動（依系統設定）', langLabel: '語言',
+      footHome: '首頁', footGuide: 'Google API 設定指南', footSupport: '支援', footContact: '聯繫表單', footPrivacy: '隱私權政策', storeAlt: '前往 Microsoft Store 下載',
+      dlgTitle: 'Microsoft Store 上架審核中', dlgP1Prefix: '目前正於 Microsoft Store 進行公開審核（Store ID: ', dlgP1Suffix: '）。',
+      dlgP2: '審核完成後，即可從 Microsoft Store 免費下載本體（附免設定內建展示磁碟）並購買應用程式內買斷授權。原始碼與設計文件已於 GitHub 搶先公開。',
+      dlgGitHub: '在 GitHub 查看原始碼', dlgClose: '關閉'
+    },
+    ko: {
+      skip: '본문으로 건너뛰기', navAria: '사이트 탐색', navHow: '작동 방식', navPricing: '가격', navFaq: '자주 묻는 질문', navArticles: '활용 가이드', navGuide: 'API 가이드', navSupport: '지원',
+      themeGroup: '테마', themeLight: '라이트', themeDark: '다크', themeAuto: '자동 (시스템 설정)', langLabel: '언어',
+      footHome: '홈', footGuide: 'Google API 설정 가이드', footSupport: '지원', footContact: '문의하기', footPrivacy: '개인정보 처리방침', storeAlt: 'Microsoft Store에서 다운로드',
+      dlgTitle: 'Microsoft Store 게시 심사 중', dlgP1Prefix: '현재 Microsoft Store 게시 심사가 진행 중입니다(Store ID: ', dlgP1Suffix: ').',
+      dlgP2: '게시가 완료되는 대로 Microsoft Store에서 무료 다운로드(설정 불필요 내장 데모 드라이브 포함) 및 앱 내 일회성 라이선스를 이용하실 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.',
+      dlgGitHub: 'GitHub에서 소스 코드 보기', dlgClose: '닫기'
+    },
+    es: {
+      skip: 'Ir al contenido principal', navAria: 'Navegación del sitio', navHow: 'Cómo funciona', navPricing: 'Precio', navFaq: 'Preguntas frecuentes', navArticles: 'Guías', navGuide: 'Guía de API', navSupport: 'Soporte',
+      themeGroup: 'Tema de color', themeLight: 'Claro', themeDark: 'Oscuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Inicio', footGuide: 'Guía de Google API', footSupport: 'Soporte', footContact: 'Contacto', footPrivacy: 'Política de privacidad', storeAlt: 'Descargar en Microsoft Store',
+      dlgTitle: 'Revisión de Microsoft Store en curso', dlgP1Prefix: 'PlainDrive está actualmente en revisión de publicación en Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'En cuanto se publique, podrás descargar la app gratuita (con unidad demo integrada sin configuración) y la licencia de pago único en Microsoft Store. El código fuente y la documentación ya están disponibles en GitHub.',
+      dlgGitHub: 'Ver código fuente en GitHub', dlgClose: 'Cerrar'
+    },
+    'pt-BR': {
+      skip: 'Pular para o conteúdo principal', navAria: 'Navegação do site', navHow: 'Como funciona', navPricing: 'Preço', navFaq: 'Perguntas frequentes', navArticles: 'Guias', navGuide: 'Guia da API', navSupport: 'Suporte',
+      themeGroup: 'Tema de cores', themeLight: 'Claro', themeDark: 'Escuro', themeAuto: 'Automático (Sistema)', langLabel: 'Idioma',
+      footHome: 'Início', footGuide: 'Guia de configuração da Google API', footSupport: 'Suporte', footContact: 'Contato', footPrivacy: 'Política de Privacidade', storeAlt: 'Baixar na Microsoft Store',
+      dlgTitle: 'Certificação da Microsoft Store em andamento', dlgP1Prefix: 'O PlainDrive está em análise de publicação na Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Assim que for publicado, você poderá baixar o aplicativo gratuitamente (com unidade demo integrada sem configuração) e adquirir a licença única no app pela Microsoft Store. O código-fonte e os documentos já estão públicos no GitHub.',
+      dlgGitHub: 'Ver código-fonte no GitHub', dlgClose: 'Fechar'
+    },
+    fr: {
+      skip: 'Aller au contenu principal', navAria: 'Navigation du site', navHow: 'Fonctionnement', navPricing: 'Tarif', navFaq: 'FAQ', navArticles: 'Guides', navGuide: 'Guide API', navSupport: 'Assistance',
+      themeGroup: 'Thème visuel', themeLight: 'Clair', themeDark: 'Sombre', themeAuto: 'Automatique (Système)', langLabel: 'Langue',
+      footHome: 'Accueil', footGuide: 'Guide de configuration Google API', footSupport: 'Assistance', footContact: 'Contact', footPrivacy: 'Politique de confidentialité', storeAlt: 'Télécharger sur le Microsoft Store',
+      dlgTitle: 'Certification Microsoft Store en cours', dlgP1Prefix: 'PlainDrive est actuellement en cours de validation sur le Microsoft Store (Store ID : ', dlgP1Suffix: ').',
+      dlgP2: 'Dès la publication, vous pourrez télécharger l’application gratuitement (avec lecteur démo intégré sans configuration) et activer la licence unique dans l’app. Le code source et la documentation sont déjà publics sur GitHub.',
+      dlgGitHub: 'Voir le code source sur GitHub', dlgClose: 'Fermer'
+    },
+    de: {
+      skip: 'Zum Hauptinhalt springen', navAria: 'Seitennavigation', navHow: 'Funktionen', navPricing: 'Preis', navFaq: 'FAQ', navArticles: 'Ratgeber', navGuide: 'API-Setup', navSupport: 'Support',
+      themeGroup: 'Farbdesign', themeLight: 'Hell', themeDark: 'Dunkel', themeAuto: 'Automatisch (System)', langLabel: 'Sprache',
+      footHome: 'Start', footGuide: 'Google-API-Anleitung', footSupport: 'Support', footContact: 'Kontakt', footPrivacy: 'Datenschutz', storeAlt: 'Im Microsoft Store herunterladen',
+      dlgTitle: 'Microsoft Store-Prüfung läuft', dlgP1Prefix: 'PlainDrive befindet sich derzeit in der Veröffentlichungsprüfung des Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Sobald die Freigabe erfolgt ist, stehen der kostenlose Download (mit integriertem Demolaufwerk ohne Einrichtung) und die Einmalkauf-Lizenz im Microsoft Store bereit. Quellcode und Designdokumente sind bereits auf GitHub öffentlich.',
+      dlgGitHub: 'Quellcode auf GitHub ansehen', dlgClose: 'Schließen'
+    },
+    id: {
+      skip: 'Lompat ke konten utama', navAria: 'Navigasi situs', navHow: 'Cara kerja', navPricing: 'Harga', navFaq: 'FAQ', navArticles: 'Panduan', navGuide: 'Panduan API', navSupport: 'Dukungan',
+      themeGroup: 'Tema warna', themeLight: 'Terang', themeDark: 'Gelap', themeAuto: 'Otomatis (Sistem)', langLabel: 'Bahasa',
+      footHome: 'Beranda', footGuide: 'Panduan Penyiapan Google API', footSupport: 'Dukungan', footContact: 'Kontak', footPrivacy: 'Kebijakan Privasi', storeAlt: 'Unduh dari Microsoft Store',
+      dlgTitle: 'Peninjauan Microsoft Store Sedang Berlangsung', dlgP1Prefix: 'PlainDrive saat ini sedang dalam proses peninjauan publikasi Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Segera setelah terbit, Anda dapat mengunduh aplikasi gratis (dengan drive demo bawaan tanpa konfigurasi) dan lisensi sekali beli di Microsoft Store. Kode sumber dan dokumen desain sudah tersedia di GitHub.',
+      dlgGitHub: 'Lihat Kode Sumber di GitHub', dlgClose: 'Tutup'
+    },
+    th: {
+      skip: 'ข้ามไปยังเนื้อหาหลัก', navAria: 'การนำทางเว็บไซต์', navHow: 'การทำงาน', navPricing: 'ราคา', navFaq: 'คำถามที่พบบ่อย', navArticles: 'คู่มือใช้งาน', navGuide: 'คู่มือตั้งค่า API', navSupport: 'ความช่วยเหลือ',
+      themeGroup: 'ธีมสี', themeLight: 'สว่าง', themeDark: 'มืด', themeAuto: 'อัตโนมัติ (ตามระบบ)', langLabel: 'ภาษา',
+      footHome: 'หน้าแรก', footGuide: 'คู่มือการตั้งค่า Google API', footSupport: 'ความช่วยเหลือ', footContact: 'ติดต่อเรา', footPrivacy: 'นโยบายความเป็นส่วนตัว', storeAlt: 'ดาวน์โหลดจาก Microsoft Store',
+      dlgTitle: 'กำลังอยู่ระหว่างการตรวจสอบของ Microsoft Store', dlgP1Prefix: 'ขณะนี้ PlainDrive กำลังอยู่ระหว่างการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ', dlgP1Suffix: ')',
+      dlgP2: 'เมื่อเผยแพร่เรียบร้อยแล้ว คุณสามารถดาวน์โหลดแอปฟรี (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และซื้อสิทธิ์ใช้งานแบบครั้งเดียวในแอปได้จาก Microsoft Store ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub',
+      dlgGitHub: 'ดูซอร์สโค้ดบน GitHub', dlgClose: 'ปิด'
+    },
+    vi: {
+      skip: 'Chuyển đến nội dung chính', navAria: 'Điều hướng trang web', navHow: 'Cách hoạt động', navPricing: 'Giá', navFaq: 'Câu hỏi thường gặp', navArticles: 'Hướng dẫn', navGuide: 'Thiết lập API', navSupport: 'Hỗ trợ',
+      themeGroup: 'Giao diện', themeLight: 'Sáng', themeDark: 'Tối', themeAuto: 'Tự động (Hệ thống)', langLabel: 'Ngôn ngữ',
+      footHome: 'Trang chủ', footGuide: 'Hướng dẫn thiết lập Google API', footSupport: 'Hỗ trợ', footContact: 'Liên hệ', footPrivacy: 'Chính sách quyền riêng tư', storeAlt: 'Tải xuống từ Microsoft Store',
+      dlgTitle: 'Đang chờ Microsoft Store phê duyệt', dlgP1Prefix: 'PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ', dlgP1Suffix: ').',
+      dlgP2: 'Ngay khi phát hành, bạn có thể tải miễn phí ứng dụng (kèm ổ đĩa demo tích hợp không cần thiết lập) và mở khóa giấy phép mua một lần trên Microsoft Store. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.',
+      dlgGitHub: 'Xem mã nguồn trên GitHub', dlgClose: 'Đóng'
+    }
+  };
+
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = normLang(root.getAttribute('data-lang')) || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -740,24 +1957,78 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var page = a.getAttribute('data-nav-page');
+      if (page) { a.setAttribute('href', page + '?lang=' + encodeURIComponent(code) + (a.hash || '')); }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) { footerCopy.textContent = (code === 'ja') ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive' : '\u00A9 hinatamaxxx \u00B7 PlainDrive'; }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
+        ev.preventDefault();
         if (typeof dialog.showModal === 'function') {
           dialog.showModal();
         }

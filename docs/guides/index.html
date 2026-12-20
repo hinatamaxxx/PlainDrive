@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Google ドライブ直接マウントの目的別活用ガイド8選｜PlainDrive</title>
 <meta name="description" content="SSD 消費 0 バイトの仮想 USB ドライブ運用、パソコン版 Google ドライブのキャッシュ肥大化対策、複数アカウント同時マウント、追加ドライバー不要の標準統合や rclone 比較を目的別に解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/index.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,47 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    var navLangs = Array.isArray(navigator.languages) ? navigator.languages : [];
+    for (var i = 0; i < navLangs.length; i++) {
+      lang = normLang(navLangs[i]);
+      if (lang) { break; }
+    }
+    if (!lang) { lang = normLang(navigator.language || navigator.userLanguage) || 'en'; }
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -45,7 +99,20 @@
       "name": "PlainDrive 活用ガイド・コラム一覧",
       "description": "SSD 消費 0 バイトの仮想 USB マウント、パソコン版 Google ドライブのキャッシュ肥大化対策、複数アカウント同時マウント、ドライバー不要の標準統合やツール比較まで、Windows 11 で Google ドライブを快適に使う手順を目的別に紹介します。",
       "url": "https://hinatamaxxx.github.io/PlainDrive/guides/index.html",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -246,10 +313,24 @@
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
@@ -303,6 +384,7 @@
     vertical-align: middle;
   }
 
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
   .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
@@ -602,7 +684,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -628,35 +710,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html" aria-current="page">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles" aria-current="page">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <span aria-current="page">活用ガイド一覧</span>
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <span aria-current="page">活用ガイド一覧</span>
   </nav>
 
   <section class="masthead">
@@ -668,25 +763,25 @@
     <h2 id="section-practical">用途・目的から選ぶ実践ガイド</h2>
     <p class="section-intro">仮想 USB ドライブ（D:/Z:）の 0 バイト運用、パソコン版 Google ドライブからの乗り換え、複数アカウント同時常時マウント、追加ドライバー不要の標準統合、4K 動画・生成 AI 素材のストリーミング活用まで、具体的な運用手順をまとめています。</p>
     <div class="guide-grid">
-        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
           <span class="guide-meta">SSD 消費 0 バイト・仮想 USB ドライブ</span>
           <h3>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法｜Windows 11</h3>
           <p>Dokan Library v2 を別途導入し、HTTP Range と RAM 1 MiB 先読みでファイル本体のローカル SSD 消費 0 バイトを実現する仮想 USB ドライブ（D:/Z:）モードの導入手順と制限事項を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html">
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
           <span class="guide-meta">C ドライブ圧迫・キャッシュ肥大化対策</span>
           <h3>パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と 0 バイト運用の解決策</h3>
           <p>「ファイルをストリーミングする」設定でも C ドライブの DriveFS キャッシュが膨らみ続ける理由と、PlainDrive でファイル本体キャッシュ 0 バイト運用へ切り替える手順を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html">
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
           <span class="guide-meta">複数アカウント同時マウント</span>
           <h3>複数の Google アカウント（個人・仕事・サブ）を同時に常時マウントして 1 画面で扱う方法</h3>
           <p>個人・仕事・サブなど複数 Google アカウントのマイドライブ全体を同時に常時マウントし、ブラウザー切り替えなしでエクスプローラーから横断操作する手順と安全設計を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html">
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
           <span class="guide-meta">4K 動画・写真・生成 AI 素材</span>
           <h3>4K 動画・RAW 写真・生成 AI 素材で埋まる 256GB/512GB ノート PC の SSD を解放するストリーミング活用術</h3>
           <p>4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放する手順。専用エクスプローラーからの一時コピーなし直接アップロード、仮想 USB シーク再生、Google の 1 日 750 GB 上限対策まで解説します。</p>
@@ -699,25 +794,25 @@
     <h2 id="section-columns">開発よもやま話・技術コラム・比較ガイド</h2>
     <p class="section-intro">追加ドライバー不要の標準統合の仕組み、パソコン版 Google ドライブ・<code>rclone mount</code> との比較、暗号化版ベースから生マウントを作った際の開発裏話や安全設計をまとめています。</p>
     <div class="guide-grid">
-        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
           <span class="guide-meta">追加ドライバー不要・標準モード</span>
           <h3>追加ドライバー・管理者権限なしで Google ドライブを Windows 11 エクスプローラーに統合する方法</h3>
           <p>Windows 11 標準の Cloud Files API（cldapi.dll）に直接接続し、追加ドライバーも管理者権限もなしで ☁ / ✓ 状態アイコン付きエクスプローラー統合を実現する方法を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
           <span class="guide-meta">ツール比較・選び方</span>
           <h3>パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと用途別の選び方｜Windows 11</h3>
           <p>パソコン版 Google ドライブ・rclone mount・PlainDrive の仕組みと長所・短所を表で整理し、自分の使い方に合うツールを見極める基準を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
           <span class="guide-meta">誤削除防止・使用中ファイル保護</span>
           <h3>クラウド直結ドライブでの誤削除・保存前終了を防ぐ仕組み｜ごみ箱移動と使用中ファイル保護</h3>
           <p>永久削除 API を一切使わないごみ箱移動（trashed=true・通常 30 日間復元可能）、使用中ファイル保護（標準モードの FileShare.None＋Restart Manager ／仮想 USB モードの Dokan ハンドル検知）、マイドライブルート誤削除防止など安全設計の裏側を解説します。</p>
           <span class="guide-link">この記事を読む &rarr;</span>
         </a>
-        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
           <span class="guide-meta">開発よもやま話・技術裏話</span>
           <h3>【開発よもやま話】暗号化ドライブ基盤から「生マウント専用アプリ」を作ったら想像以上に大変だった話</h3>
           <p>普段は誰も意識しない「同じフォルダーに同名ファイルが複数置ける」「Windows で使えない記号が入る」という Google ドライブ特有の仕様差と、利用者が意識せず使えるようにした開発裏話です。</p>
@@ -730,21 +825,957 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <span aria-current="page">Usage Guides</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>PlainDrive Guides & Technical Columns</h1>
+    <p>Want to stop C: drive cache bloat, mount multiple Google accounts at once, or reclaim SSD space filled with large videos and AI assets? Start with "Practical Guides." For tool comparisons, filename compatibility, and safety architecture, see "Dev Notes, Tech Columns & Comparisons" below.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-en">
+    <h2 id="section-practical-en">Practical Guides by Use Case</h2>
+    <p class="section-intro">Step-by-step workflows covering 0-byte local SSD Virtual USB Drive (D:/Z:) usage, switching from Google Drive for desktop, simultaneous multi-account always-on mounting, and streaming 4K videos and generative AI assets.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0-Byte Local SSD · Virtual USB Drive</span>
+          <h3>How to Mount Google Drive Directly as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11</h3>
+          <p>Step-by-step setup for Virtual USB Drive mode (D:/Z:) using separately installed Dokan Library v2, HTTP Range streaming with a 1 MiB RAM read-ahead buffer for 0-byte local file-body SSD usage, plus key write limits.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">C: Drive Full · Cache Bloat Fix</span>
+          <h3>Why Google Drive for Desktop Bloats Your C: Drive Cache and How to Switch to 0-Byte Usage</h3>
+          <p>Explains why Google Drive for desktop keeps growing its DriveFS cache on C: even in "Stream files" mode, and how to switch to PlainDrive for 0-byte file-body caching.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Multi-Account Simultaneous Mount</span>
+          <h3>How to Mount Multiple Google Accounts (Personal, Work, Secondary) Always-On in One Window</h3>
+          <p>Mount the full My Drive of multiple personal, work, and archive Google accounts simultaneously without switching browser profiles, backed by root-protection safeguards.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">4K Video · RAW Photos · Generative AI Assets</span>
+          <h3>Streaming Workflows to Free Up a 256 GB / 512 GB Laptop SSD Filled with 4K Videos, RAW Photos & AI Assets</h3>
+          <p>Reclaim internal SSD space with direct zero-temp-copy uploads via the dedicated PlainDrive Explorer, Virtual USB seek playback, and strategies for Google’s 750 GB/day upload cap.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
     </div>
   </section>
 
+  <section class="hub-section" aria-labelledby="section-columns-en">
+    <h2 id="section-columns-en">Dev Notes, Tech Columns & Comparisons</h2>
+    <p class="section-intro">Deep dives into driver-free Windows 11 native integration, comparisons with Google Drive for desktop and <code>rclone mount</code>, behind-the-scenes engineering stories from building a dedicated raw-mount app, and file-safety design.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Driver-Free · Standard Mode</span>
+          <h3>How to Integrate Google Drive into Windows 11 File Explorer Without Extra Drivers or Admin Rights</h3>
+          <p>Connect directly to Windows 11’s built-in Cloud Files API (cldapi.dll) for native File Explorer integration with ☁ / ✓ status icons—no kernel driver and no admin privileges required.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Tool Comparison & Selection Guide</span>
+          <h3>Google Drive for Desktop vs. rclone mount vs. PlainDrive: Differences & How to Choose on Windows 11</h3>
+          <p>Objective side-by-side comparison of architecture, setup effort, multi-account support, and pros/cons so you can pick the right tool for your workflow.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Accidental Deletion & Open-File Safety</span>
+          <h3>How PlainDrive Prevents Accidental Permanent Deletion and Unsaved Data Loss on Direct Cloud Drives</h3>
+          <p>Inside the safety architecture: trash-only deletion (trashed=true, typically recoverable for 30 days) with zero permanent-delete API calls, open-file protection (FileShare.None + Restart Manager in Standard Mode / Dokan handle detection in Virtual USB Mode), and My Drive root protection.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Dev Notes · Behind the Scenes</span>
+          <h3>[Dev Story] Why Building a Dedicated Raw-Mount App from an Encrypted Drive Engine Was Harder Than Expected</h3>
+          <p>Behind-the-scenes look at Google Drive quirks most users never notice—multiple files sharing the same name in one folder and characters disallowed on Windows—and how PlainDrive handles them seamlessly.</p>
+          <span class="guide-link">Read this guide &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Try the free trial first</h2>
+    <p>Download for free from Microsoft Store and click "Try Demo Drive without setup" in the first-launch wizard to immediately test the feel and speed of the app with the built-in read-only Demo Drive—no OAuth connection key (JSON) and no Google login required. For your own Google Drive, run the quick pre-purchase connection check and unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Download for free (Trial)</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+<nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <span aria-current="page">使用指南一览</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>PlainDrive 使用指南与技术专栏一览</h1>
+    <p>想彻底解决 C 盘缓存膨胀、同时挂载多个 Google 账号，或释放被大视频与 AI 素材占满的 SSD 空间？请先看“实战指南”。想了解工具对比、文件名兼容机制与安全设计幕后，请参阅下方的“开发杂谈、技术专栏与对比指南”。</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-zh-Hans">
+    <h2 id="section-practical-zh-Hans">按场景选择实战指南</h2>
+    <p class="section-intro">涵盖虚拟 USB 驱动器（D:/Z:）0 字节本地缓存方案、告别桌面版 Google 云端硬盘缓存膨胀、多账号同时常驻挂载，以及 4K 视频与生成式 AI 素材流式调用的具体操作步骤。</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD 消耗 0 字节·虚拟 USB 驱动器</span>
+          <h3>在 Windows 11 上将 Google 云端硬盘直接挂载为 0 字节本机 SSD 虚拟 USB 驱动器（D:/Z:）的方法</h3>
+          <p>详解如何单独安装 Dokan Library v2，借助 HTTP Range 与 RAM 1 MiB 预读缓冲实现文件本体本地 SSD 消耗 0 字节的虚拟 USB 模式配置步骤与写入限制。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">C 盘告急·缓存膨胀对策</span>
+          <h3>桌面版 Google 云端硬盘导致 C 盘缓存持续膨胀的原因与 0 字节方案</h3>
+          <p>解析为何即使开启“流式传输文件”仍会在 C 盘不断堆积 DriveFS 缓存，以及切换到 PlainDrive 实现文件本体 0 字节缓存的具体步骤。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">多账号同时挂载</span>
+          <h3>同时常驻挂载多个 Google 账号（个人·工作·备用）并在同一界面统一管理的方法</h3>
+          <p>无需在浏览器中反复切换，即可将个人、工作、归档等多个 Google 账号的整个“我的云端硬盘”同时常驻挂载，并在资源管理器中跨盘操作。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">4K 视频·RAW 照片·生成式 AI 素材</span>
+          <h3>用流式访问解放被 4K 视频、RAW 照片与生成式 AI 素材塞满的 256GB/512GB 笔记本 SSD</h3>
+          <p>详解如何通过专用资源管理器无临时副本直传云端、用虚拟 USB 流畅拖动播放视频，以及应对 Google 每日 750 GB 上传上限的实用技巧。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-zh-Hans">
+    <h2 id="section-columns-zh-Hans">开发杂谈·技术专栏·工具对比指南</h2>
+    <p class="section-intro">深入解析免额外驱动的标准模式集成原理、与桌面版 Google 云端硬盘及 <code>rclone mount</code> 的对比、基于加密驱动器底座打造原生直挂专用应用的开发故事，以及防误删与安全边界设计。</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">免额外驱动·标准模式</span>
+          <h3>无需额外驱动和管理员权限，将 Google 云端硬盘直接集成至 Windows 11 资源管理器</h3>
+          <p>直连 Windows 11 内置 Cloud Files API（cldapi.dll），免装内核驱动与管理员权限即可获得带 ☁ / ✓ 状态图标的原生资源管理器体验。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">工具对比·选型指南</span>
+          <h3>桌面版 Google 云端硬盘·rclone mount·PlainDrive 的差异与按用途选型指南｜Windows 11</h3>
+          <p>以对比表梳理三者在架构、配置门槛、多账号支持与优缺点上的差异，助您找到最契合自身使用习惯的方案。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">防误删·打开中文件保护</span>
+          <h3>云端直连驱动器如何防止误删与未保存关闭｜回收站机制与占用中文件保护</h3>
+          <p>拆解完全不调用永久删除 API 的回收站移入机制（trashed=true，通常 30 天内可恢复）、占用中文件保护（标准模式 FileShare.None + Restart Manager / 虚拟 USB 模式 Dokan 句柄检测）及根目录误删防护。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">开发杂谈·技术幕后</span>
+          <h3>【开发杂谈】从加密驱动器底座打造“非加密原生挂载专用应用”比想象中难得多</h3>
+          <p>分享平时不易察觉的 Google 云端硬盘特性差异——同文件夹允许多个同名文件、包含 Windows 禁用符号——以及如何让用户毫无感知地顺畅使用的幕后故事。</p>
+          <span class="guide-link">阅读本文 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>先试试免费体验版</h2>
+    <p>从 Microsoft Store 免费下载并在首次设置向导中点击“免设置试用演示驱动器”，无需 OAuth 连接密钥（JSON）也无需登录 Google，即可直接通过应用内置只读演示驱动器体验操作手感和响应速度。连接您自己的 Google 云端硬盘时，先在购买前完成简易连接检查，再通过应用内一次性买断授权（无月费）无限使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（体验版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+<nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <span aria-current="page">活用指南一覽</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>PlainDrive 活用指南與技術專欄一覽</h1>
+    <p>想停止 C 槽快取膨脹、同時掛載多個 Google 帳號，或釋放被大型影片與生成式 AI 素材塞滿的 SSD 空間？請前往「實戰指南」。想瞭解工具比較、檔名相容機制與安全設計幕後，請見下方的「開發閒談、技術專欄與比較指南」。</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-zh-Hant">
+    <h2 id="section-practical-zh-Hant">依用途與目的選擇實戰指南</h2>
+    <p class="section-intro">整理虛擬 USB 磁碟機（D:/Z:）0 位元組運用、從電腦版 Google 雲端硬碟轉換、多帳號同時常駐掛載，以及 4K 影片與生成式 AI 素材串流活用的具體操作步驟。</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD 消耗 0 位元組·虛擬 USB 磁碟機</span>
+          <h3>在 Windows 11 上將 Google 雲端硬碟直接掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）</h3>
+          <p>說明如何另行安裝 Dokan Library v2，透過 HTTP Range 與 RAM 1 MiB 預讀緩衝區實現檔案本體本機 SSD 消耗 0 位元組的虛擬 USB 模式設定步驟與寫入限制。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">C 槽吃緊·快取膨脹對策</span>
+          <h3>電腦版 Google 雲端硬碟造成 C 槽快取膨脹的原因與 0 位元組運用解法</h3>
+          <p>解析為何設定為「串流檔案」仍會讓 C 槽 DriveFS 快取不斷膨脹，以及改用 PlainDrive 達成檔案本體 0 位元組快取的切換步驟。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">多帳號同時掛載</span>
+          <h3>同時常駐掛載多個 Google 帳號（個人·工作·備用）並於單一畫面操作的方法</h3>
+          <p>免去瀏覽器反覆切換，同時常駐掛載多個 Google 帳號的整個「我的雲端硬碟」，直接從檔案總管跨帳號操作並具備根目錄防誤刪保護。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">4K 影片·RAW 照片·生成式 AI 素材</span>
+          <h3>釋放被 4K 影片、RAW 照片與生成式 AI 素材塞滿的 256GB/512GB 筆電 SSD 串流活用術</h3>
+          <p>介紹透過專用檔案總管免暫存副本直接上傳、虛擬 USB 拖曳播放大型影片，以及因應 Google 每日 750 GB 上傳上限的實務技巧。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-zh-Hant">
+    <h2 id="section-columns-zh-Hant">開發閒談·技術專欄·比較指南</h2>
+    <p class="section-intro">深入說明免額外驅動程式的標準模式整合機制、與電腦版 Google 雲端硬碟及 <code>rclone mount</code> 的比較、從加密磁碟機底座打造原生直掛專用應用的開發幕後與安全防護設計。</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">免額外驅動·標準模式</span>
+          <h3>免額外驅動程式與系統管理員權限，將 Google 雲端硬碟整合至 Windows 11 檔案總管</h3>
+          <p>直接銜接 Windows 11 內建 Cloud Files API（cldapi.dll），無需核心驅動與管理員權限即可擁有 ☁ / ✓ 狀態圖示的原生整合體驗。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">工具比較·挑選基準</span>
+          <h3>電腦版 Google 雲端硬碟·rclone mount·PlainDrive 的差異與依用途挑選方式｜Windows 11</h3>
+          <p>透過表格整理三款工具的運作原理、優缺點與多帳號支援度，協助您挑選最符合需求的方案。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">防誤刪·使用中檔案保護</span>
+          <h3>雲端直連磁碟機防止誤刪與未存檔關閉的機制｜移至垃圾桶與使用中檔案保護</h3>
+          <p>深入解析完全不呼叫永久刪除 API 的垃圾桶移入機制（trashed=true，通常 30 天內可還原）、使用中檔案保護（標準模式 FileShare.None＋Restart Manager／虛擬 USB 模式 Dokan 控制代碼偵測）與根目錄誤刪防護。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">開發閒談·技術幕後</span>
+          <h3>【開發閒談】從加密磁碟機底座打造「原生掛載專用 App」竟然比想像中還費工</h3>
+          <p>聊聊平常不易察覺的 Google 雲端硬碟規格差異——同資料夾可放多個同名檔案、含 Windows 禁用符號——以及如何讓使用者無感順暢操作的開發幕後。</p>
+          <span class="guide-link">閱讀這篇文章 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>先試試免費體驗版</h2>
+    <p>從 Microsoft Store 免費下載並於首次設定精靈中點擊「免設定試用示範磁碟機」，無需 OAuth 連線金鑰（JSON）也不用登入 Google，就能立即以應用程式內建唯讀示範磁碟機體驗操作手感與顯示速度。若要使用自己的 Google 雲端硬碟，於購買前完成簡易連線檢查後，透過應用程式內一次買斷授權（無月費）即可無限制使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（體驗版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+<nav class="breadcrumb" aria-label="이동 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <span aria-current="page">활용 가이드 목록</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>PlainDrive 활용 가이드 및 기술 칼럼 목록</h1>
+    <p>C 드라이브 캐시 비대화를 멈추고 싶거나, 여러 Google 계정을 동시에 마운트하고 싶거나, 대용량 영상과 생성형 AI 소재로 가득 찬 SSD를 비우고 싶다면 ‘실전 가이드’를 보세요. 도구 비교와 파일명 호환·안전 설계의 뒷이야기는 아래 ‘개발 뒷이야기·기술 칼럼·비교 가이드’에서 확인할 수 있습니다.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-ko">
+    <h2 id="section-practical-ko">용도·목적별 실전 가이드</h2>
+    <p class="section-intro">가상 USB 드라이브(D:/Z:) 0바이트 운용, 데스크톱용 Google 드라이브에서 전환하는 방법, 다중 계정 동시 상시 마운트, 4K 영상 및 생성형 AI 소재 스트리밍 활용까지 구체적인 절차를 정리했습니다.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">SSD 소비 0바이트 · 가상 USB 드라이브</span>
+          <h3>Windows 11에서 Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</h3>
+          <p>Dokan Library v2 별도 설치, HTTP Range와 RAM 1 MiB 선읽기 버퍼로 파일 본체 로컬 SSD 소비 0바이트를 구현하는 가상 USB 모드 설정 방법과 쓰기 제한을 설명합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">C 드라이브 부족 · 캐시 비대화 해결</span>
+          <h3>데스크톱용 Google 드라이브에서 C 드라이브 캐시가 계속 커지는 원인과 0바이트 운용 해결책</h3>
+          <p>‘파일 스트리밍’ 설정인데도 C 드라이브의 DriveFS 캐시가 불어나는 이유와 PlainDrive로 파일 본체 0바이트 캐시 운용으로 전환하는 방법을 안내합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">다중 계정 동시 마운트</span>
+          <h3>여러 Google 계정(개인·업무·보조)을 동시에 상시 마운트해 한 화면에서 다루는 방법</h3>
+          <p>브라우저 전환 없이 여러 Google 계정의 내 드라이브 전체를 동시에 상시 마운트하고 탐색기에서 넘나들며 관리하는 절차와 안전 설계를 정리했습니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">4K 영상 · RAW 사진 · 생성형 AI 소재</span>
+          <h3>4K 영상·RAW 사진·생성형 AI 소재로 가득 찬 256GB/512GB 노트북 SSD를 해방하는 스트리밍 활용법</h3>
+          <p>전용 탐색기에서 임시 복사본 없이 직접 업로드하는 법, 가상 USB 탐색 재생, Google의 하루 750 GB 업로드 한도 대처법까지 안내합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-ko">
+    <h2 id="section-columns-ko">개발 뒷이야기 · 기술 칼럼 · 비교 가이드</h2>
+    <p class="section-intro">추가 드라이버 없는 표준 통합 구조, 데스크톱용 Google 드라이브 및 <code>rclone mount</code> 비교, 암호화 드라이브 기반에서 원본 마운트 전용 앱을 만들며 겪은 개발 비화와 안전 설계를 다룹니다.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">추가 드라이버 불필요 · 표준 모드</span>
+          <h3>추가 드라이버·관리자 권한 없이 Google 드라이브를 Windows 11 파일 탐색기에 통합하는 방법</h3>
+          <p>Windows 11 내장 Cloud Files API(cldapi.dll)에 직접 연결해 추가 드라이버와 관리자 권한 없이 ☁ / ✓ 상태 아이콘으로 탐색기에 통합하는 방법을 해설합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">도구 비교 · 선택 기준</span>
+          <h3>데스크톱용 Google 드라이브 · rclone mount · PlainDrive 차이점과 용도별 선택법 | Windows 11</h3>
+          <p>세 도구의 동작 방식, 장단점, 다중 계정 지원 여부를 표로 비교해 내 작업 환경에 맞는 도구를 고르는 기준을 제시합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">오삭제 방지 · 사용 중 파일 보호</span>
+          <h3>클라우드 직결 드라이브에서 오삭제와 저장 전 종료를 막는 구조 | 휴지통 이동과 사용 중 파일 보호</h3>
+          <p>영구 삭제 API를 일절 쓰지 않는 휴지통 이동(trashed=true, 보통 30일 복구 가능), 사용 중 파일 보호(표준 모드 FileShare.None + Restart Manager / 가상 USB 모드 Dokan 핸들 감지), 루트 오삭제 방지 설계를 설명합니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">개발 뒷이야기 · 기술 비화</span>
+          <h3>[개발 뒷이야기] 암호화 드라이브 기반에서 ‘원본 마운트 전용 앱’을 만들었더니 상상 이상으로 힘들었던 이야기</h3>
+          <p>같은 폴더에 동일 이름 파일이 공존하거나 Windows 금지 문자가 포함되는 Google 드라이브 특유의 사양 차이를 사용자가 의식하지 않고 쓰게 만든 개발 비화입니다.</p>
+          <span class="guide-link">이 가이드 읽기 &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>먼저 체험판으로 직접 사용해 보세요</h2>
+    <p>Microsoft Store에서 무료로 다운로드한 뒤 최초 설정 마법사에서 ‘설정 없이 데모 드라이브 체험하기’를 누르면 OAuth 연결 키(JSON)나 Google 로그인 없이 앱 내장 읽기 전용 데모 드라이브로 조작감과 표시 속도를 바로 확인할 수 있습니다. 본인 Google 드라이브는 구매 전 간단 연결 확인 후 앱 내 1회 구매 라이선스(월 구독 없음)로 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+<nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <span aria-current="page">Lista de guías</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>Guías prácticas y columnas técnicas de PlainDrive</h1>
+    <p>Si quieres frenar el crecimiento de la caché en la unidad C:, montar varias cuentas de Google a la vez o liberar un SSD lleno de vídeos grandes y archivos de IA, empieza por las «Guías prácticas». Para comparativas de herramientas, compatibilidad de nombres y diseño de seguridad, consulta las columnas técnicas más abajo.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-es">
+    <h2 id="section-practical-es">Guías prácticas por caso de uso</h2>
+    <p class="section-intro">Procedimientos paso a paso para usar la unidad USB virtual (D:/Z:) con 0 bytes en SSD local, migrar desde Google Drive para ordenadores, montar varias cuentas siempre activas y reproducir vídeos 4K y recursos de IA generativa en streaming.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 bytes en SSD · Unidad USB virtual</span>
+          <h3>Cómo montar Google Drive directamente como unidad USB virtual (D:/Z:) con 0 bytes en SSD en Windows 11</h3>
+          <p>Instalación separada de Dokan Library v2, streaming por HTTP Range con búfer anticipado de 1 MiB en RAM para 0 bytes de caché de archivos en SSD local y límites de escritura.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Unidad C: llena · Solución de caché</span>
+          <h3>Por qué Google Drive para ordenadores infla la caché de la unidad C: y cómo pasar al uso con 0 bytes</h3>
+          <p>Explica por qué la caché DriveFS sigue creciendo incluso en modo «Reproducir archivos en streaming» y cómo cambiar a PlainDrive para eliminar la caché local de archivos.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Montaje simultáneo multicuenta</span>
+          <h3>Cómo montar varias cuentas de Google (personal, trabajo, secundaria) a la vez desde una sola pantalla</h3>
+          <p>Monta de forma permanente toda la unidad Mi unidad de varias cuentas de Google simultáneamente sin cambiar de navegador, con protección de carpeta raíz.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">Vídeos 4K · Fotos RAW · Recursos de IA</span>
+          <h3>Flujo en streaming para liberar SSD de 256 GB / 512 GB llenos de vídeos 4K, fotos RAW y recursos de IA</h3>
+          <p>Subidas directas sin copias temporales desde el explorador integrado, reproducción con avance rápido en USB virtual y gestión del límite diario de 750 GB de Google.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-es">
+    <h2 id="section-columns-es">Notas de desarrollo, columnas técnicas y comparativas</h2>
+    <p class="section-intro">Cómo funciona la integración nativa sin controladores adicionales, comparativa con Google Drive para ordenadores y <code>rclone mount</code>, historia técnica de la creación de una app de montaje directo y arquitectura de protección de archivos.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Sin controladores · Modo Estándar</span>
+          <h3>Cómo integrar Google Drive en el Explorador de Windows 11 sin controladores adicionales ni permisos de administrador</h3>
+          <p>Conexión directa a Cloud Files API (cldapi.dll) nativa de Windows 11 para integrarlo en el Explorador con iconos de estado ☁ / ✓ sin instalar controladores ni usar privilegios de administrador.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Comparativa de herramientas</span>
+          <h3>Google Drive para ordenadores vs. rclone mount vs. PlainDrive: diferencias y cómo elegir en Windows 11</h3>
+          <p>Tabla comparativa de arquitectura, facilidad de uso, soporte multicuenta y ventajas/inconvenientes para elegir la herramienta adecuada.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Protección contra borrado y archivos abiertos</span>
+          <h3>Cómo evitar borrados accidentales y cierres antes de guardar en unidades en la nube directas</h3>
+          <p>Papelera obligatoria sin API de borrado permanente (trashed=true, normalmente recuperable durante 30 días), protección de archivos en uso (FileShare.None + Restart Manager / detección de identificadores Dokan) y protección de la raíz.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Notas de desarrollo · Entre bastidores</span>
+          <h3>[Historia de desarrollo] Por qué crear una app dedicada al montaje directo desde una base cifrada fue mucho más difícil de lo previsto</h3>
+          <p>Cómo gestiona PlainDrive de forma transparente peculiaridades de Google Drive como archivos duplicados en la misma carpeta o caracteres prohibidos en Windows.</p>
+          <span class="guide-link">Leer esta guía &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Prueba primero la versión gratuita</h2>
+    <p>Descárgalo gratis desde Microsoft Store y pulsa «Probar unidad de demostración sin configuración» en el asistente inicial para comprobar al instante la fluidez y la velocidad con la unidad de demostración integrada de solo lectura, sin clave OAuth (JSON) ni inicio de sesión en Google. Para tu propio Google Drive, realiza la comprobación rápida previa a la compra y desbloquea el uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Descargar gratis (Prueba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+<nav class="breadcrumb" aria-label="Trilha de navegação">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <span aria-current="page">Lista de guias</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>Guias práticos e colunas técnicas do PlainDrive</h1>
+    <p>Quer parar o inchaço de cache no disco C:, montar várias contas Google ao mesmo tempo ou liberar um SSD lotado de vídeos e arquivos de IA? Comece pelos «Guias práticos». Para comparativos, compatibilidade de nomes e arquitetura de segurança, veja as colunas técnicas abaixo.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-pt-BR">
+    <h2 id="section-practical-pt-BR">Guias práticos por objetivo</h2>
+    <p class="section-intro">Tutoriais passo a passo para usar a unidade USB virtual (D:/Z:) com 0 bytes no SSD local, migrar do Google Drive para computador, manter múltiplas contas sempre montadas e fazer streaming de vídeos 4K e recursos de IA generativa.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 bytes no SSD · Unidade USB virtual</span>
+          <h3>Como montar o Google Drive diretamente como unidade USB virtual (D:/Z:) com 0 bytes no SSD no Windows 11</h3>
+          <p>Como instalar separadamente o Dokan Library v2 e usar HTTP Range com buffer antecipado de 1 MiB na RAM para 0 bytes de cache de arquivos no SSD local, além das restrições de gravação.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Disco C: cheio · Solução de cache</span>
+          <h3>Por que o Google Drive para computador infla o cache do disco C: e como mudar para uso com 0 bytes</h3>
+          <p>Entenda por que o cache DriveFS continua crescendo no disco C: mesmo no modo «Fazer streaming dos arquivos» e como migrar para o PlainDrive com 0 bytes de cache de arquivos.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Montagem simultânea de várias contas</span>
+          <h3>Como montar várias contas Google (pessoal, trabalho, secundária) simultaneamente em uma única tela</h3>
+          <p>Mantenha o Meu Drive completo de várias contas Google sempre montado ao mesmo tempo sem alternar abas no navegador, com proteção contra exclusão acidental da raiz.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">Vídeos 4K · Fotos RAW · Recursos de IA</span>
+          <h3>Streaming para liberar SSDs de 256 GB / 512 GB lotados com vídeos 4K, fotos RAW e arquivos de IA</h3>
+          <p>Envio direto sem cópia temporária pelo explorador dedicado, reprodução com busca rápida via USB virtual e como lidar com o limite diário de 750 GB do Google.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-pt-BR">
+    <h2 id="section-columns-pt-BR">Bastidores de desenvolvimento, colunas técnicas e comparativos</h2>
+    <p class="section-intro">Como funciona a integração nativa sem drivers extras, comparação entre Google Drive para computador, <code>rclone mount</code> e PlainDrive, bastidores de engenharia da montagem direta e mecanismos de proteção contra perda de dados.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Sem drivers extras · Modo Padrão</span>
+          <h3>Como integrar o Google Drive ao Explorador de Arquivos do Windows 11 sem drivers extras nem privilégios de administrador</h3>
+          <p>Conexão direta à Cloud Files API (cldapi.dll) nativa do Windows 11 para integração com ícones de status ☁ / ✓ sem driver de kernel nem permissão de administrador.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Comparativo de ferramentas</span>
+          <h3>Google Drive para computador vs. rclone mount vs. PlainDrive: diferenças e como escolher no Windows 11</h3>
+          <p>Comparação clara de arquitetura, praticidade, suporte a várias contas e prós e contras para ajudar você a escolher a melhor ferramenta.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Proteção contra exclusão e arquivos abertos</span>
+          <h3>Como evitar exclusões acidentais e perda de dados em unidades conectadas diretamente à nuvem</h3>
+          <p>Exclusão apenas via lixeira sem API de exclusão permanente (trashed=true, normalmente recuperável por 30 dias), proteção de arquivos em uso (FileShare.None + Restart Manager / detecção de handles Dokan) e proteção da raiz.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Bastidores · História de desenvolvimento</span>
+          <h3>[Bastidores] Por que criar um app dedicado de montagem direta a partir de uma base criptografada foi mais difícil do que parecia</h3>
+          <p>As diferenças ocultas do Google Drive — vários arquivos com o mesmo nome na mesma pasta e caracteres proibidos no Windows — e como o PlainDrive as resolve de forma transparente.</p>
+          <span class="guide-link">Ler este guia &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe gratuitamente na Microsoft Store e clique em «Testar unidade de demonstração sem configuração» no assistente inicial para conferir na hora a fluidez e a velocidade com a unidade de demonstração integrada somente leitura — sem chave OAuth (JSON) nem login do Google. Para usar seu próprio Google Drive, faça a verificação rápida de conexão antes da compra e libere o uso ilimitado com uma licença de pagamento único no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+<nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <span aria-current="page">Liste des guides</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>Guides pratiques et chroniques techniques PlainDrive</h1>
+    <p>Vous souhaitez stopper le gonflement du cache sur le lecteur C:, monter plusieurs comptes Google en même temps ou libérer un SSD saturé par des vidéos et des fichiers IA ? Commencez par les « Guides pratiques ». Pour les comparatifs, la compatibilité des noms de fichiers et la sécurité, consultez les chroniques techniques ci-dessous.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-fr">
+    <h2 id="section-practical-fr">Guides pratiques par cas d’usage</h2>
+    <p class="section-intro">Procédures détaillées pour utiliser le lecteur USB virtuel (D:/Z:) à 0 octet sur SSD local, remplacer Google Drive pour ordinateur, monter plusieurs comptes simultanément en continu et lire en streaming vos vidéos 4K et ressources IA.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 octet sur SSD · Lecteur USB virtuel</span>
+          <h3>Monter Google Drive directement en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD sous Windows 11</h3>
+          <p>Installation séparée de Dokan Library v2, streaming par HTTP Range avec tampon anticipé de 1 MiB en RAM pour 0 octet de cache fichier sur SSD local et limites d’écriture.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Disque C: saturé · Correctif cache</span>
+          <h3>Pourquoi Google Drive pour ordinateur fait gonfler le cache du lecteur C: et comment passer à 0 octet</h3>
+          <p>Comprendre pourquoi le cache DriveFS grossit même en mode « Streaming des fichiers » et comment basculer sur PlainDrive pour un cache fichier local de 0 octet.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Montage multi-compte simultané</span>
+          <h3>Monter plusieurs comptes Google (personnel, professionnel, secondaire) simultanément dans une seule interface</h3>
+          <p>Montez en permanence tout « Mon Drive » de plusieurs comptes Google à la fois sans jongler entre profils navigateur, avec protection de la racine.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">Vidéos 4K · Photos RAW · Ressources IA</span>
+          <h3>Libérer un SSD portable 256 Go / 512 Go saturé de vidéos 4K, photos RAW et créations IA grâce au streaming</h3>
+          <p>Envoi direct sans copie temporaire via l’explorateur dédié, lecture fluide sur USB virtuel et gestion de la limite Google de 750 Go/jour.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-fr">
+    <h2 id="section-columns-fr">Coulisses de développement, chroniques techniques et comparatifs</h2>
+    <p class="section-intro">Fonctionnement de l’intégration native sans pilote supplémentaire, comparatif avec Google Drive pour ordinateur et <code>rclone mount</code>, coulisses d’ingénierie du montage direct et conception de la sécurité des fichiers.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Sans pilote · Mode Standard</span>
+          <h3>Intégrer Google Drive dans l’Explorateur Windows 11 sans pilote supplémentaire ni droits administrateur</h3>
+          <p>Connexion directe à l’API Cloud Files native de Windows 11 (cldapi.dll) pour obtenir les icônes d’état ☁ / ✓ dans l’Explorateur sans pilote noyau ni élévation administrateur.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Comparatif d’outils</span>
+          <h3>Google Drive pour ordinateur vs rclone mount vs PlainDrive : différences et comment choisir sous Windows 11</h3>
+          <p>Tableau comparatif de l’architecture, de la simplicité, du multi-compte et des points forts/limites pour choisir l’outil adapté à vos besoins.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Anti-suppression · Protection des fichiers ouverts</span>
+          <h3>Comment éviter les suppressions accidentelles et pertes de données sur un lecteur cloud direct</h3>
+          <p>Envoi vers la corbeille sans API de suppression définitive (trashed=true, généralement récupérable 30 jours), protection des fichiers ouverts (FileShare.None + Restart Manager / détection de handles Dokan) et protection de la racine.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Coulisses · Récit technique</span>
+          <h3>[Coulisses] Pourquoi créer une app dédiée au montage direct depuis un moteur chiffré a été plus complexe que prévu</h3>
+          <p>Les spécificités méconnues de Google Drive — doublons de noms dans un même dossier et caractères interdits sous Windows — résolues de façon transparente par PlainDrive.</p>
+          <span class="guide-link">Lire ce guide &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez gratuitement depuis le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant de démarrage pour tester immédiatement la fluidité et la réactivité grâce au lecteur de démonstration intégré en lecture seule, sans clé OAuth (JSON) ni connexion Google. Pour votre propre Google Drive, effectuez la vérification rapide avant achat puis débloquez l’utilisation illimitée avec une licence en achat unique dans l’application (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+<nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <span aria-current="page">Ratgeber-Übersicht</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>PlainDrive Praxis-Ratgeber & Fachartikel</h1>
+    <p>Sie möchten das Cache-Wachstum auf Laufwerk C: stoppen, mehrere Google-Konten gleichzeitig einbinden oder eine volle SSD mit großen Videos und KI-Dateien entlasten? Starten Sie bei den „Praxis-Ratgebern“. Werkzeugvergleiche, Dateinamen-Kompatibilität und Sicherheitsarchitektur finden Sie in den Technik-Beiträgen darunter.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-de">
+    <h2 id="section-practical-de">Praxis-Ratgeber nach Anwendungsfall</h2>
+    <p class="section-intro">Schritt-für-Schritt-Anleitungen für den 0-Byte-Betrieb als virtuelles USB-Laufwerk (D:/Z:), den Umstieg von Google Drive für Desktop, das gleichzeitige Einbinden mehrerer Konten sowie das Streaming von 4K-Videos und generativen KI-Daten.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 Byte SSD-Verbrauch · Virtuelles USB-Laufwerk</span>
+          <h3>Google Drive unter Windows 11 direkt als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte lokalem SSD-Verbrauch einbinden</h3>
+          <p>Einrichtung mit separat installierter Dokan Library v2, HTTP-Range-Streaming samt 1-MiB-RAM-Vorauslesepuffer für 0 Byte lokalen Dateicache und alle wichtigen Schreibgrenzen.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Laufwerk C: voll · Cache-Problem lösen</span>
+          <h3>Warum Google Drive für Desktop den Cache auf C: aufbläht und wie der 0-Byte-Betrieb Abhilfe schafft</h3>
+          <p>Erklärt, warum der DriveFS-Cache selbst im Modus „Dateien streamen“ weiter wächst und wie Sie mit PlainDrive auf 0 Byte lokalen Dateicache umsteigen.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Mehrere Konten gleichzeitig einbinden</span>
+          <h3>Mehrere Google-Konten (privat, beruflich, Zweitkonto) gleichzeitig dauerhaft in einer Ansicht nutzen</h3>
+          <p>Binden Sie „Meine Ablage“ mehrerer Google-Konten parallel ohne Browser-Wechsel direkt im Explorer ein – inklusive Schutz vor versehentlichem Löschen des Stammordners.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">4K-Videos · RAW-Fotos · KI-Assets</span>
+          <h3>Streaming-Workflow für volle 256-GB-/512-GB-Notebook-SSDs bei 4K-Videos, RAW-Fotos & generativen KI-Daten</h3>
+          <p>Direktes Hochladen ohne lokale Kopie über den eigenen Explorer, flüssiges Video-Seeking per virtuellem USB-Laufwerk und Tipps zum Google-Tageslimit von 750 GB.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-de">
+    <h2 id="section-columns-de">Entwicklungsnotizen, Technik-Beiträge & Vergleiche</h2>
+    <p class="section-intro">Wie die treiberfreie Standard-Integration unter Windows 11 funktioniert, Vergleiche mit Google Drive für Desktop und <code>rclone mount</code>, Hintergründe zur Entwicklung einer reinen Klartext-Mount-App sowie das Sicherheitskonzept.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Ohne Zusatztreiber · Standardmodus</span>
+          <h3>Google Drive ohne Zusatztreiber und ohne Administratorrechte in den Windows-11-Explorer integrieren</h3>
+          <p>Direkte Anbindung an die in Windows 11 integrierte Cloud Files API (cldapi.dll) mit ☁-/✓-Statussymbolen – ganz ohne Kernel-Treiber und Admin-Rechte.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Werkzeugvergleich · Entscheidungshilfe</span>
+          <h3>Google Drive für Desktop vs. rclone mount vs. PlainDrive: Unterschiede und Auswahlhilfe für Windows 11</h3>
+          <p>Tabellarischer Vergleich von Technik, Einrichtungsaufwand, Multi-Account-Fähigkeit sowie Stärken und Schwächen für Ihren Anwendungsfall.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Löschschutz · Schutz geöffneter Dateien</span>
+          <h3>So verhindert PlainDrive versehentliches endgültiges Löschen und Datenverlust bei Cloud-Direktlaufwerken</h3>
+          <p>Einblick in das Sicherheitskonzept: reines Verschieben in den Papierkorb (trashed=true, i. d. R. 30 Tage wiederherstellbar), Schutz geöffneter Dateien (FileShare.None + Restart Manager / Dokan-Handle-Erkennung) und Stammordnerschutz.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Entwicklungsnotizen · Hintergründe</span>
+          <h3>[Hinter den Kulissen] Warum eine reine Direkt-Mount-App auf Basis einer verschlüsselten Drive-Engine erstaunlich knifflig war</h3>
+          <p>Warum doppelte Dateinamen im selben Ordner und unter Windows verbotene Zeichen bei Google Drive besondere Herausforderungen schaffen – und wie PlainDrive sie unsichtbar löst.</p>
+          <span class="guide-link">Ratgeber lesen &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Erst kostenlos ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos im Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demo-Laufwerk ohne Einrichtung testen“, um Bedienung und Geschwindigkeit sofort mit dem integrierten schreibgeschützten Demo-Laufwerk zu prüfen – ohne OAuth-Schlüssel (JSON) und ohne Google-Anmeldung. Für Ihr eigenes Google Drive führen Sie vor dem Kauf die kurze Verbindungsprüfung aus und nutzen es nach einmaligem In-App-Kauf (ohne Abo) uneingeschränkt.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos herunterladen (Testversion)</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+<nav class="breadcrumb" aria-label="Jalur navigasi">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <span aria-current="page">Daftar Panduan</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>Daftar Panduan Penggunaan & Kolom Teknis PlainDrive</h1>
+    <p>Ingin menghentikan pembengkakan cache drive C:, me-mount banyak akun Google sekaligus, atau melegakan SSD yang penuh video dan aset AI? Mulai dari «Panduan Praktis». Untuk perbandingan alat, kompatibilitas nama file, dan desain keamanan, lihat kolom teknis di bawah.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-id">
+    <h2 id="section-practical-id">Panduan Praktis Berdasarkan Tujuan</h2>
+    <p class="section-intro">Langkah konkret untuk operasional 0 byte SSD dengan Drive USB Virtual (D:/Z:), beralih dari Google Drive untuk desktop, mount multi-akun selalu aktif, serta streaming video 4K dan aset AI generatif.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">Konsumsi SSD 0 Byte · Drive USB Virtual</span>
+          <h3>Cara Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11</h3>
+          <p>Panduan memasang Dokan Library v2 secara terpisah, streaming HTTP Range dengan buffer baca-awal RAM 1 MiB untuk konsumsi SSD isi file 0 byte, serta batasan penulisan.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Drive C: Penuh · Solusi Pembengkakan Cache</span>
+          <h3>Penyebab Cache Drive C: Membengkak di Google Drive untuk Desktop dan Solusi Operasional 0 Byte</h3>
+          <p>Menjelaskan mengapa cache DriveFS di drive C: tetap membesar walau memakai mode «Streaming file», serta cara beralih ke PlainDrive tanpa cache isi file di SSD.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Mount Multi-Akun Sekaligus</span>
+          <h3>Cara Mount Beberapa Akun Google (Pribadi, Kerja, Cadangan) Sekaligus Selalu Aktif dalam 1 Layar</h3>
+          <p>Mount seluruh Drive Saya dari banyak akun Google secara bersamaan tanpa bolak-balik browser, lengkap dengan perlindungan penghapusan root tidak sengaja.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">Video 4K · Foto RAW · Aset AI Generatif</span>
+          <h3>Alur Kerja Streaming untuk Melegakan SSD Laptop 256 GB / 512 GB yang Penuh Video 4K, Foto RAW & Aset AI</h3>
+          <p>Unggah langsung tanpa salinan sementara melalui Explorer khusus PlainDrive, pemutaran seek via USB virtual, dan strategi menghadapi batas unggah 750 GB/hari dari Google.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-id">
+    <h2 id="section-columns-id">Catatan Pengembang, Kolom Teknis & Perbandingan</h2>
+    <p class="section-intro">Pembahasan mendalam tentang integrasi standar tanpa driver tambahan, perbandingan dengan Google Drive untuk desktop dan <code>rclone mount</code>, kisah teknis membangun aplikasi raw-mount khusus, dan arsitektur keamanan file.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Tanpa Driver Tambahan · Mode Standar</span>
+          <h3>Cara Mengintegrasikan Google Drive ke File Explorer Windows 11 Tanpa Driver Tambahan atau Hak Admin</h3>
+          <p>Terhubung langsung ke Cloud Files API bawaan Windows 11 (cldapi.dll) dengan ikon status ☁ / ✓ di File Explorer tanpa driver kernel maupun hak administrator.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">Perbandingan Alat & Cara Memilih</span>
+          <h3>Perbedaan Google Drive untuk Desktop, rclone mount, dan PlainDrive serta Cara Memilihnya di Windows 11</h3>
+          <p>Tabel perbandingan arsitektur, kemudahan penyiapan, dukungan multi-akun, serta kelebihan dan kekurangannya agar sesuai dengan pola kerja Anda.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Cegah Hapus Tak Sengaja · Perlindungan File Terbuka</span>
+          <h3>Mekanisme Pencegah Penghapusan Permanen dan Kehilangan Data pada Drive Langsung ke Cloud</h3>
+          <p>Pindah ke sampah tanpa API hapus permanen (trashed=true, umumnya dapat dipulihkan 30 hari), perlindungan file yang sedang dibuka (FileShare.None + Restart Manager / deteksi handle Dokan), dan proteksi root Drive Saya.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Catatan Pengembang · Di Balik Layar</span>
+          <h3>[Kisah Pengembangan] Mengapa Membangun Aplikasi Raw-Mount Khusus dari Mesin Drive Terenkripsi Jauh Lebih Menantang</h3>
+          <p>Perbedaan spesifikasi Google Drive yang jarang disadari — banyak file bernama sama di satu folder dan karakter terlarang di Windows — serta cara PlainDrive menanganinya secara otomatis.</p>
+          <span class="guide-link">Baca panduan ini &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Coba versi uji coba gratis terlebih dahulu</h2>
+    <p>Unduh gratis dari Microsoft Store lalu klik “Coba Drive Demo tanpa penyiapan” di wizard awal untuk langsung merasakan kenyamanan dan kecepatan aplikasi lewat Drive Demo bawaan hanya-baca — tanpa kunci koneksi OAuth (JSON) dan tanpa login Google. Untuk Google Drive Anda sendiri, jalankan pemeriksaan koneksi singkat sebelum membeli lalu gunakan tanpa batas dengan lisensi sekali bayar di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Unduh gratis (Uji coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+<nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <span aria-current="page">รวมคู่มือใช้งาน</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>รวมคู่มือใช้งานและบทความเทคนิค PlainDrive</h1>
+    <p>หากต้องการหยุดปัญหาแคชไดรฟ์ C: บวม เมาท์หลายบัญชี Google พร้อมกัน หรือคืนพื้นที่ SSD ที่เต็มไปด้วยวิดีโอและไฟล์ AI ให้เริ่มจาก “คู่มือใช้งานจริง” ส่วนการเปรียบเทียบเครื่องมือ ความเข้ากันได้ของชื่อไฟล์ และการออกแบบความปลอดภัย อ่านได้จาก “เรื่องเล่าการพัฒนา คอลัมน์เทคนิค และการเปรียบเทียบ” ด้านล่าง</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-th">
+    <h2 id="section-practical-th">คู่มือใช้งานจริงตามวัตถุประสงค์</h2>
+    <p class="section-intro">รวบรวมขั้นตอนใช้งานจริง ตั้งแต่ไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์ การย้ายจาก Google Drive สำหรับเดสก์ท็อป การเมาท์หลายบัญชีพร้อมกันตลอดเวลา ไปจนถึงการสตรีมวิดีโอ 4K และไฟล์ AI</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">กิน SSD 0 ไบต์ · ไดรฟ์ USB เสมือน</span>
+          <h3>วิธีเมาท์ Google Drive โดยตรงเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11</h3>
+          <p>ขั้นตอนติดตั้ง Dokan Library v2 แยกต่างหาก และใช้งาน HTTP Range ร่วมกับบัฟเฟอร์อ่านล่วงหน้า RAM 1 MiB เพื่อให้ตัวไฟล์กินพื้นที่ SSD 0 ไบต์ พร้อมข้อจำกัดการเขียน</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">ไดรฟ์ C: เต็ม · แก้ปัญหาแคชบวม</span>
+          <h3>สาเหตุที่ Google Drive สำหรับเดสก์ท็อปทำให้แคชไดรฟ์ C: บวม และทางออกด้วยการใช้งานแบบ 0 ไบต์</h3>
+          <p>อธิบายว่าเหตุใดแคช DriveFS บนไดรฟ์ C: ยังโตขึ้นเรื่อย ๆ แม้ตั้งค่า “สตรีมไฟล์” และขั้นตอนเปลี่ยนมาใช้ PlainDrive แบบไม่เก็บแคชตัวไฟล์ใน SSD</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">เมาท์หลายบัญชีพร้อมกัน</span>
+          <h3>วิธีเมาท์หลายบัญชี Google (ส่วนตัว · งาน · สำรอง) พร้อมกันตลอดเวลาในหน้าจอเดียว</h3>
+          <p>เมาท์ My Drive ทั้งหมดของหลายบัญชี Google พร้อมกันโดยไม่ต้องสลับเบราว์เซอร์ ใช้งานข้ามบัญชีได้จาก File Explorer พร้อมระบบป้องกันการลบรูตโดยไม่ตั้งใจ</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">วิดีโอ 4K · ภาพ RAW · ไฟล์ AI</span>
+          <h3>เทคนิคสตรีมมิงเพื่อคืนพื้นที่ SSD โน้ตบุ๊ก 256GB/512GB ที่เต็มไปด้วยวิดีโอ 4K ภาพ RAW และไฟล์ AI</h3>
+          <p>อัปโหลดตรงผ่าน Explorer เฉพาะทางโดยไม่สร้างไฟล์สำเนาชั่วคราว เล่นวิดีโอแบบกรอเวลาผ่าน USB เสมือน และรับมือขีดจำกัดอัปโหลด 750 GB/วันของ Google</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-th">
+    <h2 id="section-columns-th">เรื่องเล่าการพัฒนา · คอลัมน์เทคนิค · คู่มือเปรียบเทียบ</h2>
+    <p class="section-intro">เจาะลึกกลไกการเชื่อมต่อโหมดมาตรฐานที่ไม่ต้องลงไดรเวอร์เสริม เปรียบเทียบกับ Google Drive สำหรับเดสก์ท็อปและ <code>rclone mount</code> เบื้องหลังการพัฒนาแอปเมาท์ตรงแบบไม่เข้ารหัส และการออกแบบความปลอดภัย</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">ไม่ต้องลงไดรเวอร์เสริม · โหมดมาตรฐาน</span>
+          <h3>วิธีเชื่อมต่อ Google Drive เข้ากับ Windows 11 File Explorer โดยไม่ต้องลงไดรเวอร์เสริมหรือสิทธิ์ผู้ดูแลระบบ</h3>
+          <p>เชื่อมต่อตรงกับ Cloud Files API (cldapi.dll) ในตัว Windows 11 เพื่อแสดงไอคอนสถานะ ☁ / ✓ ใน File Explorer โดยไม่ต้องติดตั้งไดรเวอร์เคอร์เนลหรือใช้สิทธิ์แอดมิน</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">เปรียบเทียบเครื่องมือ · วิธีเลือก</span>
+          <h3>ความต่างระหว่าง Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive พร้อมวิธีเลือกให้เหมาะกับงาน | Windows 11</h3>
+          <p>ตารางเปรียบเทียบโครงสร้างการทำงาน ข้อดีข้อเสีย และการรองรับหลายบัญชี เพื่อช่วยเลือกเครื่องมือที่เหมาะกับการใช้งานของคุณ</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">กันลบพลาด · ปกป้องไฟล์ที่เปิดอยู่</span>
+          <h3>กลไกป้องกันการลบพลาดและการปิดก่อนบันทึกบนไดรฟ์ที่เชื่อมคลาวด์โดยตรง | ย้ายลงถังขยะและตรวจจับไฟล์ใช้งานอยู่</h3>
+          <p>เจาะลึกการย้ายลงถังขยะเท่านั้นโดยไม่เรียก API ลบถาวร (trashed=true กู้คืนได้ตามปกติ 30 วัน) ระบบป้องกันไฟล์กำลังใช้งาน (FileShare.None + Restart Manager / ตรวจจับแฮนเดิล Dokan) และป้องกันการลบรูต</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">เรื่องเล่าการพัฒนา · เบื้องหลังเทคนิค</span>
+          <h3>[เรื่องเล่าการพัฒนา] เมื่อนำฐานไดรฟ์เข้ารหัสมาทำ “แอปเมาท์ตรงแบบไม่เข้ารหัส” กลับยากกว่าที่คิดไว้มาก</h3>
+          <p>เบื้องหลังการจัดการข้อแตกต่างเฉพาะของ Google Drive เช่น ไฟล์ชื่อซ้ำในโฟลเดอร์เดียวกันและอักขระต้องห้ามบน Windows ให้ผู้ใช้ใช้งานได้ราบรื่นโดยไม่ต้องกังวล</p>
+          <span class="guide-link">อ่านคู่มือนี้ &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>ลองใช้รุ่นทดลองฟรีดูก่อน</h2>
+    <p>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยตั้งค่าเริ่มต้น เพื่อสัมผัสการใช้งานและความเร็วได้ทันทีผ่านไดรฟ์เดโมแบบอ่านอย่างเดียวในตัว โดยไม่ต้องมีคีย์เชื่อมต่อ OAuth (JSON) หรือลงชื่อเข้าใช้ Google สำหรับ Google Drive ของคุณเอง ให้ตรวจสอบการเชื่อมต่อเบื้องต้นก่อนซื้อ แล้วใช้งานได้ไม่จำกัดด้วยใบอนุญาตซื้อขาดครั้งเดียวในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (รุ่นทดลอง)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+<nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <span aria-current="page">Danh sách hướng dẫn</span>
+  </nav>
+
+  <section class="masthead">
+    <h1>Danh sách Hướng dẫn & Chuyên mục kỹ thuật PlainDrive</h1>
+    <p>Muốn chặn tình trạng phình bộ nhớ đệm ổ C:, gắn nhiều tài khoản Google cùng lúc hay giải phóng ổ SSD đầy video lớn và tài nguyên AI? Hãy bắt đầu từ «Hướng dẫn thực hành». Để so sánh công cụ, tìm hiểu xử lý tên tệp và thiết kế an toàn, xem mục «Chuyện hậu trường, Chuyên mục kỹ thuật & So sánh» bên dưới.</p>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-practical-vi">
+    <h2 id="section-practical-vi">Hướng dẫn thực hành theo nhu cầu sử dụng</h2>
+    <p class="section-intro">Quy trình cụ thể cho chế độ Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD cục bộ, chuyển đổi từ Google Drive cho máy tính, gắn đồng thời nhiều tài khoản luôn bật và phát trực tuyến video 4K cùng tài nguyên AI tạo sinh.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">
+          <span class="guide-meta">0 byte SSD · Ổ đĩa USB ảo</span>
+          <h3>Cách gắn trực tiếp Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11</h3>
+          <p>Hướng dẫn cài riêng Dokan Library v2, dùng HTTP Range và bộ đệm đọc trước RAM 1 MiB để giữ 0 byte dung lượng SSD cho nội dung tệp cùng các giới hạn ghi cần biết.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">
+          <span class="guide-meta">Đầy ổ C: · Xử lý phình bộ nhớ đệm</span>
+          <h3>Nguyên nhân Google Drive cho máy tính làm phình bộ nhớ đệm ổ C: và giải pháp vận hành 0 byte</h3>
+          <p>Giải thích vì sao bộ nhớ đệm DriveFS vẫn phình to trên ổ C: dù chọn «Truyền trực tuyến tệp», và cách chuyển sang PlainDrive để loại bỏ bộ nhớ đệm tệp trên SSD.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./multiple-google-drive-accounts-simultaneous-mount.html" data-nav-page="./multiple-google-drive-accounts-simultaneous-mount.html">
+          <span class="guide-meta">Gắn nhiều tài khoản cùng lúc</span>
+          <h3>Cách gắn đồng thời nhiều tài khoản Google (cá nhân, công việc, phụ) luôn bật trong cùng 1 màn hình</h3>
+          <p>Gắn toàn bộ Drive của tôi từ nhiều tài khoản Google song song mà không cần chuyển trình duyệt, thao tác xuyên suốt trong File Explorer cùng cơ chế bảo vệ thư mục gốc.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">
+          <span class="guide-meta">Video 4K · Ảnh RAW · Tài nguyên AI</span>
+          <h3>Quy trình phát trực tuyến giúp giải phóng SSD laptop 256GB/512GB đầy video 4K, ảnh RAW và tài nguyên AI</h3>
+          <p>Tải thẳng lên mây không tạo bản sao tạm qua trình duyệt tệp tích hợp, tua phát mượt trên USB ảo và cách ứng phó giới hạn tải lên 750 GB/ngày của Google.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="hub-section" aria-labelledby="section-columns-vi">
+    <h2 id="section-columns-vi">Chuyện hậu trường · Chuyên mục kỹ thuật · So sánh công cụ</h2>
+    <p class="section-intro">Phân tích cơ chế tích hợp chuẩn không cần trình điều khiển bổ sung, so sánh với Google Drive cho máy tính và <code>rclone mount</code>, câu chuyện kỹ thuật khi xây dựng ứng dụng gắn trực tiếp không mã hóa cùng kiến trúc bảo vệ dữ liệu.</p>
+    <div class="guide-grid">
+        <a class="guide-card" href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">
+          <span class="guide-meta">Không cần driver · Chế độ Tiêu chuẩn</span>
+          <h3>Cách tích hợp Google Drive vào File Explorer Windows 11 không cần trình điều khiển bổ sung hay quyền quản trị</h3>
+          <p>Kết nối trực tiếp với Cloud Files API (cldapi.dll) có sẵn trên Windows 11 để hiển thị biểu tượng trạng thái ☁ / ✓ trong File Explorer mà không cần driver nhân hay quyền admin.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">
+          <span class="guide-meta">So sánh công cụ · Cách chọn</span>
+          <h3>So sánh Google Drive cho máy tính, rclone mount và PlainDrive cùng tiêu chí chọn theo nhu cầu | Windows 11</h3>
+          <p>Bảng đối chiếu cơ chế hoạt động, ưu nhược điểm và khả năng đa tài khoản giúp bạn chọn đúng công cụ phù hợp nhất.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">
+          <span class="guide-meta">Chống xóa nhầm · Bảo vệ tệp đang mở</span>
+          <h3>Cơ chế ngăn xóa nhầm và thoát trước khi lưu trên ổ đĩa kết nối trực tiếp đám mây</h3>
+          <p>Chỉ chuyển vào thùng rác mà không gọi API xóa vĩnh viễn (trashed=true, thường khôi phục trong 30 ngày), bảo vệ tệp đang mở (FileShare.None + Restart Manager / phát hiện handle Dokan) và bảo vệ thư mục gốc.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+        <a class="guide-card" href="./google-drive-duplicate-filenames-forbidden-chars-windows.html" data-nav-page="./google-drive-duplicate-filenames-forbidden-chars-windows.html">
+          <span class="guide-meta">Chuyện hậu trường · Góc kỹ thuật</span>
+          <h3>[Chuyện phát triển] Vì sao xây dựng ứng dụng gắn trực tiếp không mã hóa từ nền tảng ổ mã hóa lại khó hơn tưởng tượng</h3>
+          <p>Những khác biệt ít người để ý của Google Drive — nhiều tệp trùng tên trong cùng thư mục và ký tự bị cấm trên Windows — cùng cách PlainDrive xử lý mượt mà phía sau.</p>
+          <span class="guide-link">Đọc hướng dẫn này &rarr;</span>
+        </a>
+    </div>
+  </section>
+
+  <section class="cta-box">
+    <h2>Dùng thử bản miễn phí trước</h2>
+    <p>Tải miễn phí từ Microsoft Store và nhấn “Dùng thử Ổ đĩa Demo không cần thiết lập” trong trình hướng dẫn khởi chạy để kiểm tra ngay cảm giác thao tác và tốc độ hiển thị qua Ổ đĩa Demo chỉ đọc tích hợp sẵn — không cần khóa kết nối OAuth (JSON) hay đăng nhập Google. Với Google Drive của riêng bạn, hãy chạy kiểm tra kết nối nhanh trước khi mua rồi sử dụng không giới hạn với giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+  </div>
+
   <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
     <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <h2 id="store-pending-title" data-i18n="dialogTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dialogLeadPrefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dialogLeadSuffix">）。</span></p>
+      <p data-i18n="dialogBody">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
       <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dialogGithub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dialogClose">閉じる</button>
       </div>
     </form>
   </dialog>
@@ -752,13 +1783,13 @@
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -767,20 +1798,382 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var TITLES = {
+    "ja": "Google ドライブ直接マウントの目的別活用ガイド8選｜PlainDrive",
+    "en": "8 Practical Google Drive Direct Mount Guides | PlainDrive",
+    "zh-Hans": "Google 云端硬盘直接挂载 8 篇实用指南｜PlainDrive",
+    "zh-Hant": "Google 雲端硬碟直接掛載 8 篇實用指南｜PlainDrive",
+    "ko": "Google 드라이브 직접 마운트 목적별 활용 가이드 8선 | PlainDrive",
+    "es": "8 guías prácticas para montar Google Drive directamente | PlainDrive",
+    "pt-BR": "8 guias práticos para montar o Google Drive diretamente | PlainDrive",
+    "fr": "8 guides pratiques pour monter Google Drive directement | PlainDrive",
+    "de": "8 Praxis-Ratgeber zum direkten Einbinden von Google Drive | PlainDrive",
+    "id": "8 Panduan Praktis Mount Langsung Google Drive | PlainDrive",
+    "th": "8 คู่มือใช้งานจริงสำหรับการเมาท์ Google Drive โดยตรง | PlainDrive",
+    "vi": "8 hướng dẫn thực hành gắn trực tiếp Google Drive | PlainDrive"
+};
+  var UI = {
+    "ja": {
+        "skip": "本文へスキップ",
+        "navAria": "サイトナビゲーション",
+        "navHow": "仕組み",
+        "navPricing": "価格",
+        "navFaq": "よくある質問",
+        "navArticles": "活用ガイド",
+        "navGuide": "API 設定ガイド",
+        "navSupport": "サポート",
+        "themeGroup": "外観テーマ",
+        "themeLight": "ライト",
+        "themeDark": "ダーク",
+        "themeAuto": "自動（OSの設定）",
+        "langLabel": "言語",
+        "footHome": "ホーム",
+        "footGuide": "Google API 設定ガイド",
+        "footSupport": "サポート",
+        "footContact": "お問い合わせ",
+        "footPrivacy": "プライバシーポリシー",
+        "storeAlt": "Microsoft Store からダウンロード",
+        "dialogTitle": "Microsoft Store 公開審査中",
+        "dialogLeadPrefix": "現在 Microsoft Store の公開審査中です（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。",
+        "dialogGithub": "GitHub でソースコードを見る",
+        "dialogClose": "閉じる"
+    },
+    "en": {
+        "skip": "Skip to main content",
+        "navAria": "Site navigation",
+        "navHow": "How it works",
+        "navPricing": "Pricing",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "API Setup",
+        "navSupport": "Support",
+        "themeGroup": "Color theme",
+        "themeLight": "Light",
+        "themeDark": "Dark",
+        "themeAuto": "Auto (System)",
+        "langLabel": "Language",
+        "footHome": "Home",
+        "footGuide": "Google API Setup Guide",
+        "footSupport": "Support",
+        "footContact": "Contact",
+        "footPrivacy": "Privacy Policy",
+        "storeAlt": "Download from Microsoft Store",
+        "dialogTitle": "Microsoft Store Certification in Progress",
+        "dialogLeadPrefix": "PlainDrive is currently undergoing Microsoft Store certification (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Once published, you will be able to download the free app from Microsoft Store (with a setup-free built-in Demo Drive) and unlock unlimited use with a one-time in-app license. Full source code and design docs are already public on GitHub.",
+        "dialogGithub": "View source code on GitHub",
+        "dialogClose": "Close"
+    },
+    "zh-Hans": {
+        "skip": "跳至正文",
+        "navAria": "站点导航",
+        "navHow": "原理",
+        "navPricing": "价格",
+        "navFaq": "常见问题",
+        "navArticles": "使用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支持",
+        "themeGroup": "外观主题",
+        "themeLight": "浅色",
+        "themeDark": "深色",
+        "themeAuto": "自动（跟随系统）",
+        "langLabel": "语言",
+        "footHome": "首页",
+        "footGuide": "Google API 配置指南",
+        "footSupport": "支持",
+        "footContact": "联系表单",
+        "footPrivacy": "隐私政策",
+        "storeAlt": "前往 Microsoft Store 下载",
+        "dialogTitle": "Microsoft Store 审核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在进行 Microsoft Store 上架审核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "审核通过后，您即可在 Microsoft Store 免费下载主程序（内置免配置演示驱动器）并在应用内一次性买断正式版授权。完整源代码与设计文档已在 GitHub 提前公开。",
+        "dialogGithub": "在 GitHub 查看源代码",
+        "dialogClose": "关闭"
+    },
+    "zh-Hant": {
+        "skip": "跳至主內容",
+        "navAria": "網站導覽",
+        "navHow": "運作方式",
+        "navPricing": "價格",
+        "navFaq": "常見問題",
+        "navArticles": "活用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支援",
+        "themeGroup": "外觀主題",
+        "themeLight": "淺色",
+        "themeDark": "深色",
+        "themeAuto": "自動（依系統設定）",
+        "langLabel": "語言",
+        "footHome": "首頁",
+        "footGuide": "Google API 設定指南",
+        "footSupport": "支援",
+        "footContact": "聯繫表單",
+        "footPrivacy": "隱私權政策",
+        "storeAlt": "前往 Microsoft Store 下載",
+        "dialogTitle": "Microsoft Store 審核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在進行 Microsoft Store 上架審核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "審核完成後，您即可自 Microsoft Store 免費下載主程式（內建免設定示範磁碟機），並於應用程式內一次買斷正式版授權。完整原始碼與設計文件已於 GitHub 搶先公開。",
+        "dialogGithub": "在 GitHub 檢視原始碼",
+        "dialogClose": "關閉"
+    },
+    "ko": {
+        "skip": "본문으로 건너뛰기",
+        "navAria": "사이트 탐색",
+        "navHow": "작동 방식",
+        "navPricing": "가격",
+        "navFaq": "자주 묻는 질문",
+        "navArticles": "활용 가이드",
+        "navGuide": "API 가이드",
+        "navSupport": "지원",
+        "themeGroup": "테마",
+        "themeLight": "라이트",
+        "themeDark": "다크",
+        "themeAuto": "자동 (시스템 설정)",
+        "langLabel": "언어",
+        "footHome": "홈",
+        "footGuide": "Google API 설정 가이드",
+        "footSupport": "지원",
+        "footContact": "문의하기",
+        "footPrivacy": "개인정보 처리방침",
+        "storeAlt": "Microsoft Store에서 다운로드",
+        "dialogTitle": "Microsoft Store 심사 진행 중",
+        "dialogLeadPrefix": "현재 Microsoft Store 공개 심사가 진행 중입니다 (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "심사가 완료되면 Microsoft Store에서 무료로 다운로드(별도 설정 없는 내장 데모 드라이브 포함)하고 앱 내 1회 구매 라이선스로 무제한 사용할 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.",
+        "dialogGithub": "GitHub에서 소스 코드 보기",
+        "dialogClose": "닫기"
+    },
+    "es": {
+        "skip": "Ir al contenido principal",
+        "navAria": "Navegación del sitio",
+        "navHow": "Cómo funciona",
+        "navPricing": "Precio",
+        "navFaq": "FAQ",
+        "navArticles": "Guías",
+        "navGuide": "Guía API",
+        "navSupport": "Soporte",
+        "themeGroup": "Tema de color",
+        "themeLight": "Claro",
+        "themeDark": "Oscuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Inicio",
+        "footGuide": "Guía de Google API",
+        "footSupport": "Soporte",
+        "footContact": "Contacto",
+        "footPrivacy": "Política de privacidad",
+        "storeAlt": "Descargar en Microsoft Store",
+        "dialogTitle": "Certificación de Microsoft Store en curso",
+        "dialogLeadPrefix": "PlainDrive se encuentra actualmente en proceso de certificación en Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "En cuanto se publique, podrás descargar la aplicación gratis desde Microsoft Store (con una unidad de demostración integrada sin configuración previa) y desbloquear el uso ilimitado con una licencia de pago único dentro de la app. El código fuente y la documentación técnica ya están disponibles en GitHub.",
+        "dialogGithub": "Ver código fuente en GitHub",
+        "dialogClose": "Cerrar"
+    },
+    "pt-BR": {
+        "skip": "Pular para o conteúdo principal",
+        "navAria": "Navegação do site",
+        "navHow": "Como funciona",
+        "navPricing": "Preço",
+        "navFaq": "FAQ",
+        "navArticles": "Guias",
+        "navGuide": "Guia da API",
+        "navSupport": "Suporte",
+        "themeGroup": "Tema de cores",
+        "themeLight": "Claro",
+        "themeDark": "Escuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Início",
+        "footGuide": "Guia de configuração da Google API",
+        "footSupport": "Suporte",
+        "footContact": "Contato",
+        "footPrivacy": "Política de privacidade",
+        "storeAlt": "Baixar na Microsoft Store",
+        "dialogTitle": "Certificação da Microsoft Store em andamento",
+        "dialogLeadPrefix": "O PlainDrive está atualmente em processo de certificação na Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Assim que for publicado, você poderá baixar o aplicativo gratuitamente na Microsoft Store (com uma unidade de demonstração integrada sem precisar configurar nada) e desbloquear o uso ilimitado com uma licença de pagamento único no app. O código-fonte e a documentação de design já estão públicos no GitHub.",
+        "dialogGithub": "Ver código-fonte no GitHub",
+        "dialogClose": "Fechar"
+    },
+    "fr": {
+        "skip": "Aller au contenu principal",
+        "navAria": "Navigation du site",
+        "navHow": "Fonctionnement",
+        "navPricing": "Tarif",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "Guide API",
+        "navSupport": "Assistance",
+        "themeGroup": "Thème de couleur",
+        "themeLight": "Clair",
+        "themeDark": "Sombre",
+        "themeAuto": "Automatique (système)",
+        "langLabel": "Langue",
+        "footHome": "Accueil",
+        "footGuide": "Guide de configuration Google API",
+        "footSupport": "Assistance",
+        "footContact": "Contact",
+        "footPrivacy": "Politique de confidentialité",
+        "storeAlt": "Télécharger sur le Microsoft Store",
+        "dialogTitle": "Certification Microsoft Store en cours",
+        "dialogLeadPrefix": "PlainDrive est actuellement en cours de certification sur le Microsoft Store (Store ID : ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Dès sa publication, vous pourrez télécharger l’application gratuitement sur le Microsoft Store (avec un lecteur de démonstration intégré sans configuration) et débloquer l’utilisation illimitée par achat unique intégré. Le code source et la documentation technique sont déjà publics sur GitHub.",
+        "dialogGithub": "Voir le code source sur GitHub",
+        "dialogClose": "Fermer"
+    },
+    "de": {
+        "skip": "Zum Hauptinhalt springen",
+        "navAria": "Seitennavigation",
+        "navHow": "Funktionen",
+        "navPricing": "Preis",
+        "navFaq": "FAQ",
+        "navArticles": "Ratgeber",
+        "navGuide": "API-Setup",
+        "navSupport": "Support",
+        "themeGroup": "Farbdesign",
+        "themeLight": "Hell",
+        "themeDark": "Dunkel",
+        "themeAuto": "Automatisch (System)",
+        "langLabel": "Sprache",
+        "footHome": "Start",
+        "footGuide": "Google-API-Anleitung",
+        "footSupport": "Support",
+        "footContact": "Kontakt",
+        "footPrivacy": "Datenschutz",
+        "storeAlt": "Im Microsoft Store herunterladen",
+        "dialogTitle": "Microsoft-Store-Prüfung läuft",
+        "dialogLeadPrefix": "PlainDrive befindet sich derzeit in der Erstzertifizierung im Microsoft Store (Store-ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Sobald die Freigabe erfolgt ist, können Sie die App kostenlos im Microsoft Store herunterladen (inklusive integriertem Demo-Laufwerk ohne Einrichtung) und per einmaligem In-App-Kauf uneingeschränkt freischalten. Quellcode und Entwurfsdokumentation sind bereits auf GitHub einsehbar.",
+        "dialogGithub": "Quellcode auf GitHub ansehen",
+        "dialogClose": "Schließen"
+    },
+    "id": {
+        "skip": "Lompat ke konten utama",
+        "navAria": "Navigasi situs",
+        "navHow": "Cara kerja",
+        "navPricing": "Harga",
+        "navFaq": "FAQ",
+        "navArticles": "Panduan",
+        "navGuide": "Panduan API",
+        "navSupport": "Dukungan",
+        "themeGroup": "Tema warna",
+        "themeLight": "Terang",
+        "themeDark": "Gelap",
+        "themeAuto": "Otomatis (sistem)",
+        "langLabel": "Bahasa",
+        "footHome": "Beranda",
+        "footGuide": "Panduan Penyiapan Google API",
+        "footSupport": "Dukungan",
+        "footContact": "Kontak",
+        "footPrivacy": "Kebijakan Privasi",
+        "storeAlt": "Unduh dari Microsoft Store",
+        "dialogTitle": "Sedang Dalam Peninjauan Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive saat ini sedang menjalani proses sertifikasi Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Setelah diterbitkan, Anda dapat mengunduh aplikasi secara gratis dari Microsoft Store (lengkap dengan Drive Demo bawaan tanpa penyiapan) dan membuka penggunaan tak terbatas melalui lisensi sekali bayar dalam aplikasi. Kode sumber dan dokumen desain sudah tersedia secara publik di GitHub.",
+        "dialogGithub": "Lihat kode sumber di GitHub",
+        "dialogClose": "Tutup"
+    },
+    "th": {
+        "skip": "ข้ามไปยังเนื้อหาหลัก",
+        "navAria": "การนำทางเว็บไซต์",
+        "navHow": "หลักการทำงาน",
+        "navPricing": "ราคา",
+        "navFaq": "คำถามที่พบบ่อย",
+        "navArticles": "คู่มือใช้งาน",
+        "navGuide": "ตั้งค่า API",
+        "navSupport": "ช่วยเหลือ",
+        "themeGroup": "ธีมสี",
+        "themeLight": "สว่าง",
+        "themeDark": "มืด",
+        "themeAuto": "อัตโนมัติ (ตามระบบ)",
+        "langLabel": "ภาษา",
+        "footHome": "หน้าแรก",
+        "footGuide": "คู่มือการตั้งค่า Google API",
+        "footSupport": "ช่วยเหลือ",
+        "footContact": "ติดต่อเรา",
+        "footPrivacy": "นโยบายความเป็นส่วนตัว",
+        "storeAlt": "ดาวน์โหลดจาก Microsoft Store",
+        "dialogTitle": "อยู่ระหว่างการตรวจสอบบน Microsoft Store",
+        "dialogLeadPrefix": "ขณะนี้ PlainDrive อยู่ระหว่างขั้นตอนการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ")",
+        "dialogBody": "เมื่อเผยแพร่เสร็จสิ้น คุณจะสามารถดาวน์โหลดแอปได้ฟรีจาก Microsoft Store (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และปลดล็อกการใช้งานไม่จำกัดด้วยใบอนุญาตซื้อครั้งเดียวในแอป ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub",
+        "dialogGithub": "ดูซอร์สโค้ดบน GitHub",
+        "dialogClose": "ปิด"
+    },
+    "vi": {
+        "skip": "Chuyển đến nội dung chính",
+        "navAria": "Điều hướng trang",
+        "navHow": "Cách hoạt động",
+        "navPricing": "Giá",
+        "navFaq": "Câu hỏi thường gặp",
+        "navArticles": "Hướng dẫn",
+        "navGuide": "Thiết lập API",
+        "navSupport": "Hỗ trợ",
+        "themeGroup": "Giao diện màu",
+        "themeLight": "Sáng",
+        "themeDark": "Tối",
+        "themeAuto": "Tự động (hệ thống)",
+        "langLabel": "Ngôn ngữ",
+        "footHome": "Trang chủ",
+        "footGuide": "Hướng dẫn thiết lập Google API",
+        "footSupport": "Hỗ trợ",
+        "footContact": "Liên hệ",
+        "footPrivacy": "Chính sách quyền riêng tư",
+        "storeAlt": "Tải xuống từ Microsoft Store",
+        "dialogTitle": "Đang chờ duyệt trên Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Ngay khi được phát hành, bạn có thể tải ứng dụng miễn phí từ Microsoft Store (kèm Ổ đĩa Demo tích hợp không cần thiết lập) và mở khóa sử dụng không giới hạn bằng giấy phép mua một lần trong ứng dụng. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.",
+        "dialogGithub": "Xem mã nguồn trên GitHub",
+        "dialogClose": "Đóng"
+    }
+};
 
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = root.getAttribute('data-lang') || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -803,26 +2196,86 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var base = a.getAttribute('data-nav-page');
+      if (base) {
+        a.setAttribute('href', base + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) {
+      footerCopy.textContent = (code === 'ja')
+        ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive'
+        : '\u00A9 hinatamaxxx \u00B7 PlainDrive';
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
         if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
+          ev.preventDefault();
+          if (!dialog.open) { dialog.showModal(); }
         }
       });
     });

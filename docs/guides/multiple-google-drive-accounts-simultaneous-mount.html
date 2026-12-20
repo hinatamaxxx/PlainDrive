@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>複数の Google アカウント（個人・仕事・サブ）を同時に常時マウントして 1 画面で扱う方法</title>
 <meta name="description" content="個人用・仕事用・バックアップ用など複数の Google アカウントを切り替えずに同時マウントし、マイドライブ全体を 1 画面で管理する方法とルート誤削除防止などの安全設計を解説します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/multiple-google-drive-accounts-simultaneous-mount.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,47 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    var navLangs = Array.isArray(navigator.languages) ? navigator.languages : [];
+    for (var i = 0; i < navLangs.length; i++) {
+      lang = normLang(navLangs[i]);
+      if (lang) { break; }
+    }
+    if (!lang) { lang = normLang(navigator.language || navigator.userLanguage) || 'en'; }
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +100,20 @@
       "description": "個人用・仕事用・バックアップ用など複数の Google アカウントを切り替えずに同時マウントし、マイドライブ全体を 1 画面で管理する方法とルート誤削除防止などの安全設計を解説します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -235,10 +302,24 @@
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
@@ -292,6 +373,7 @@
     vertical-align: middle;
   }
 
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
   .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
@@ -535,7 +617,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +643,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</span>
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">複数の Google アカウントを同時に常時マウントして 1 画面で扱う方法</span>
   </nav>
   <article>
     <h1>複数の Google アカウント（個人・仕事・サブ）を同時に常時マウントして 1 画面で扱う方法</h1>
@@ -618,7 +713,7 @@
 
       <h2>3. 複数アカウントを追加して同時マウントする手順</h2>
       <ol>
-        <li><strong>個人用 OAuth クライアント JSON を 1 度だけ準備する：</strong><a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a> の手順で個人用 OAuth クライアント JSON を作成し、PlainDrive に取り込みます（ガイドどおり公開ステータスを「本番環境」にしておけば、同じクライアント設定のまま複数アカウントへそのままログインできます。「テスト中」で運用する場合のみ Google Cloud 側で各アカウントをテストユーザーへ追加してください）。</li>
+        <li><strong>個人用 OAuth クライアント JSON を 1 度だけ準備する：</strong><a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a> の手順で個人用 OAuth クライアント JSON を作成し、PlainDrive に取り込みます（ガイドどおり公開ステータスを「本番環境」にしておけば、同じクライアント設定のまま複数アカウントへそのままログインできます。「テスト中」で運用する場合のみ Google Cloud 側で各アカウントをテストユーザーへ追加してください）。</li>
         <li><strong>1 つ目の Google アカウントでログインする：</strong>アプリ内の「アカウント」画面から Google ログインを実行すると、そのアカウントのマイドライブ全体が自動でマウントされます（Dokan Library v2 導入済み環境では仮想 USB モード、未導入環境では標準モードが初期選択されます）。</li>
         <li><strong>2 つ目以降のアカウントを追加する：</strong>「アカウント」ページの<strong>「Google アカウントを追加…」</strong>から別アカウントでログインします。ログインが完了すると、前のアカウントを切断することなく並行して常時マウントされます。</li>
         <li><strong>ドライブ文字や表示名を整える：</strong>各ドライブカードの「設定」から、<strong>「仮想 USB ドライブとしてマウント」</strong>トグルや<strong>「割り当てるドライブ文字」</strong>（<code>自動（Z: から空き文字）</code> または <code>D:</code>〜<code>Z:</code>）、表示名変更の<strong>「名前を変更する…」</strong>を設定し、<strong>「OK（設定を適用）」</strong>を押すとエクスプローラー左欄で一目で区別できます。</li>
@@ -647,45 +742,915 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
 
+<section class="related">
+    <h2>関連ガイド</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">追加ドライバー・管理者権限なしで Windows 11 エクスプローラーに統合する方法</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Usage Guides</a> &gt; <span aria-current="page">Mount Multiple Google Accounts Always-On in One Window</span>
+  </nav>
+  <article>
+    <h1>How to Mount Multiple Google Accounts (Personal, Work, Secondary) Always-On in One Window</h1>
+    <div class="meta">Updated: Dec 21, 2026 &middot; Read time: ~4 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Key Takeaways (3-Line Summary)</strong>
+      <ul>
+          <li>PlainDrive signs in to multiple Google accounts simultaneously and keeps <strong>1 account = entire account storage (full My Drive)</strong> mounted at all times while signed in.</li>
+          <li>Without Google Drive for desktop’s 4-account limit, you can arrange personal, work, and archive accounts side by side as Virtual USB Drives (<code>Z:</code>, <code>Y:</code>, etc.) or Standard Mode integrated folders.</li>
+          <li>Built-in safeguards block accidental renaming or deletion of a My Drive root itself and protect open files and active transfers when removing a drive or signing out.</li>
+      </ul>
+    </div>
+
+      <h2>1. Common Frustrations When Managing Multiple Google Accounts</h2>
+      <p>Many people separate personal accounts, work accounts, and secondary photo or video archive accounts. Switching browser tabs and profiles quickly gets tedious, and Google Drive for desktop caps simultaneous accounts at 4.</p>
+      <p>In PlainDrive, simply signing in to additional Google accounts automatically registers each account’s full My Drive and keeps it mounted continuously while signed in—no manual reconnecting or account switching needed.</p>
+
+      <h2>2. A Clean "1 Account = Full My Drive Always Mounted" Design</h2>
+      <p>PlainDrive prioritizes clarity just like the official desktop client, standardizing on a minimal design where <strong>each Google account mounts its entire account storage (full My Drive) continuously</strong>.</p>
+      <ul>
+        <li><strong>Uncluttered drive cards:</strong> Every account card keeps the exact 3-button layout—<code>Open in PlainDrive</code> &rarr; <code>Open in Explorer</code> &rarr; <code>Settings</code>—so one click opens either the dedicated explorer or Windows File Explorer.</li>
+        <li><strong>Per-drive mount mode:</strong> Mix and match freely per account—for example, driver-free Standard Mode with offline pinning for work documents and Virtual USB Mode (<code>Z:</code>) with 0-byte local SSD file caching for a video archive account.</li>
+        <li><strong>My Drive root protection:</strong> Accidental renames or trash moves targeting the mount root (My Drive itself) are blocked so a single slip cannot wipe an entire drive (individual files and folders inside My Drive rename and delete normally).</li>
+      </ul>
+
+      <h2>3. Steps to Add and Mount Multiple Accounts Simultaneously</h2>
+      <ol>
+        <li><strong>Prepare one personal OAuth client JSON once:</strong> Follow the <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API Setup Guide</a> to create a personal OAuth client JSON and import it into PlainDrive. Setting the publishing status to "In production" as guided lets you sign in to multiple accounts with the same client file (only if kept in "Testing" do you need to add each account under Test users in Google Cloud).</li>
+        <li><strong>Sign in with your first Google account:</strong> Sign in from the "Accounts" tab and that account’s full My Drive mounts automatically (Virtual USB Mode is selected by default when Dokan Library v2 is installed; Standard Mode otherwise).</li>
+        <li><strong>Add your second and subsequent accounts:</strong> Click <strong>"Add Google Account…"</strong> on the "Accounts" tab and sign in with another account. It mounts alongside existing accounts without disconnecting them.</li>
+        <li><strong>Customize drive letters and labels:</strong> From each drive card’s "Settings," toggle <strong>"Mount as Virtual USB Drive"</strong>, pick <strong>"Drive letter"</strong> (<code>Auto (free letter from Z:)</code> or <code>D:</code>–<code>Z:</code>), or use <strong>"Rename…"</strong>, then click <strong>"OK (Apply settings)"</strong> so every account is immediately recognizable in File Explorer.</li>
+      </ol>
+
+      <h2>4. Things to Keep in Mind When Using Multiple Accounts</h2>
+      <div class="warn">
+        <strong>Cross-account file transfers, OAuth status, and safe unmounting</strong>
+        <ul>
+          <li><strong>Same-account moves finish with 0-byte download; cross-account transfers re-upload:</strong> Moving, renaming, or duplicating within the same account in <code>PlainDrive Explorer</code> runs server-side via Google Drive API with 0 bytes downloaded (folder duplication copies items sequentially and skips shortcuts or items without copy permission; copies initiated from external Windows apps perform normal read/write transfers). Copying or moving from Account A to Account B transfers data across accounts and counts against the destination account’s 750 GB/day upload limit.</li>
+          <li><strong>"In production" publishing status recommended:</strong> Leaving your OAuth consent screen in "Testing" in Google Cloud Console requires listing every account under "Test users" and causes logins to expire roughly every 7 days. Switching to "In production" as shown in the setup guide avoids both hassles.</li>
+          <li><strong>When drives unmount:</strong> To remove an always-on mount, remove the drive from the list or open the top-right <code>⋯</code> menu on the account card in the "Accounts" tab and choose "Sign out…" or "Remove account…". PlainDrive safely blocks removal if active transfer jobs, unsent sync-folder files, or files open in other apps are detected.</li>
+        </ul>
+      </div>
+
+    <h2>Frequently Asked Questions</h2>
+      <h3>Does PlainDrive impose a fixed limit on how many Google accounts can be mounted at once?</h3>
+      <p>After unlocking the one-time license, PlainDrive has no hardcoded account count cap. In Virtual USB Drive Mode, simultaneous mounts use available Windows drive letters (unused D:–Z:, up to 23 letters), and storage/transfer quotas follow each Google account’s plan.</p>
+      <h3>Do I need a separate OAuth client JSON for my second Google account?</h3>
+      <p>Usually no. A single Google Cloud project’s OAuth client JSON set to "In production" as guided can authenticate multiple accounts (only if left in "Testing" must you add additional emails under "Test users").</p>
+      <h3>Could I accidentally move files from Account A into Account B?</h3>
+      <p>Each account is separated into its own drive letter (such as Z: and Y:) or independent root folder, and each card displays account identity details, making mix-ups much harder.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the free trial first</h2>
+    <p>Download for free from Microsoft Store and click "Try Demo Drive without setup" in the first-launch wizard to immediately test the feel and speed of the app with the built-in read-only Demo Drive—no OAuth connection key (JSON) and no Google login required. For your own Google Drive, run the quick pre-purchase connection check and unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Download for free (Trial)</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Usage Guides</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">How to Mount Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:)</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">How to Integrate Google Drive into Windows 11 Explorer Without Extra Drivers or Admin Rights</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">How PlainDrive Prevents Accidental Permanent Deletion and Unsaved Data Loss</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+<nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南一览</a> &gt; <span aria-current="page">同时常驻挂载多个 Google 账号并在同一界面统一管理</span>
+  </nav>
+  <article>
+    <h1>同时常驻挂载多个 Google 账号（个人·工作·备用）并在同一界面统一管理</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 预计阅读：约 4 分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文要点（3 行速览）</strong>
+      <ul>
+          <li>PlainDrive 支持同时登录多个 Google 账号，登录期间始终保持<strong>1 账号＝整个账号存储（整个“我的云端硬盘”）</strong>常驻挂载。</li>
+          <li>不受桌面版 Google 云端硬盘 4 账号上限束缚，可将个人、工作、归档账号并排挂载为 <code>Z:</code> / <code>Y:</code> 等虚拟 USB 驱动器或标准模式集成目录。</li>
+          <li>内置防误改名/误删根目录保护，并在移除驱动器或退出 Google 登录时拦截传输中任务与占用中文件，防止数据损坏。</li>
+      </ul>
+    </div>
+
+      <h2>1. 管理多个 Google 账号时常见的痛点</h2>
+      <p>许多人会按用途区分个人账号、工作账号以及存放照片和视频归档的备用账号。但在浏览器里来回切换账号标签十分繁琐，而桌面版 Google 云端硬盘最多只能同时添加 4 个账号。</p>
+      <p>在 PlainDrive 中，只需依次添加登录 Google 账号，每个账号的整个“我的云端硬盘”就会自动注册到列表并在登录期间保持常驻挂载，无需每次手动重连或来回切换。</p>
+
+      <h2>2. 简洁统一的“1 账号＝整个我的云端硬盘常驻挂载”设计</h2>
+      <p>PlainDrive 秉持与官方桌面应用同样直观的理念，统一采用<strong>每个 Google 账号常驻挂载其整个账号存储（整个“我的云端硬盘”）</strong>的极简设计。</p>
+      <ul>
+        <li><strong>一目了然的卡片布局：</strong>每个账号卡片统一为 <code>在 PlainDrive 中打开</code> &rarr; <code>在资源管理器中打开</code> &rarr; <code>设置</code> 三个按钮，一键直达专用或系统资源管理器。</li>
+        <li><strong>按账号分别选择挂载方式：</strong>可自由组合——例如工作账号用免驱动的标准模式支持离线编辑，视频素材备用账号用虚拟 USB（<code>Z:</code>）实现本地 SSD 消耗 0 字节。</li>
+        <li><strong>“我的云端硬盘”根目录保护：</strong>拦截针对挂载根目录本身的重命名或移入回收站操作，防止手滑误删整盘（根目录下的单个文件与文件夹照常可重命名与删除）。</li>
+      </ul>
+
+      <h2>3. 添加并同时挂载多个账号的步骤</h2>
+      <ol>
+        <li><strong>只需准备 1 份个人 OAuth 客户端 JSON：</strong>按照 <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 配置指南</a> 创建并导入个人 OAuth 客户端 JSON（按指南将发布状态切换为“正式环境”后，同一份配置即可直接登录多个账号；仅在保持“测试中”时需在 Google Cloud 中把各账号加入测试用户）。</li>
+        <li><strong>登录第一个 Google 账号：</strong>在应用“账号”页执行 Google 登录，该账号整个“我的云端硬盘”即自动挂载（已装 Dokan Library v2 时默认虚拟 USB 模式，否则默认标准模式）。</li>
+        <li><strong>继续添加第 2 个及更多账号：</strong>在“账号”页点击<strong>“添加 Google 账号…”</strong>登录其他账号，登录完成后不会断开前一个账号，而是并行常驻挂载。</li>
+        <li><strong>调整盘符与显示名称：</strong>在各驱动器卡片的“设置”中配置<strong>“挂载为虚拟 USB 驱动器”</strong>、<strong>“分配盘符”</strong>（<code>自动（从 Z: 起）</code> 或 <code>D:</code>～<code>Z:</code>）或<strong>“重命名…”</strong>，点击<strong>“确定（应用设置）”</strong>即可在资源管理器左侧清晰分辨。</li>
+      </ol>
+
+      <h2>4. 多账号同时使用时的注意事项</h2>
+      <div class="warn">
+        <strong>跨账号传输、发布状态与安全卸载机制</strong>
+        <ul>
+          <li><strong>同账号移动 0 字节秒完成，跨账号会重新上传：</strong>在 <code>PlainDrive 资源管理器</code> 内同一账号的移动、重命名与复制由 Google Drive API 在服务端完成，下载量 0 字节（复制文件夹时按项依次复制，跳过快捷方式与无复制权限项；外部 Windows 应用发起的复制按常规读写传输）。从账号 A 复制/移动到账号 B 属于跨账号传输，会产生流量并计入目标账号每日 750 GB 上限。</li>
+          <li><strong>建议将发布状态设为“正式环境”：</strong>若 Google Cloud Console 的 OAuth 同意屏幕仍处于“测试中”，不仅需把每个登录账号都加入“测试用户”，且登录凭证约 7 天就会过期。按指南切换为“正式环境”即可长期顺畅使用。</li>
+          <li><strong>解除挂载的时机：</strong>如需取消常驻挂载，请从列表移除驱动器，或在“账号”页卡片右上角 <code>⋯</code> 菜单执行“退出登录…”或“删除账号…”。若检测到正在传输的任务、同步目录未发送文件或被其他应用打开的文件，系统会安全拦截以防损坏。</li>
+        </ul>
+      </div>
+
+    <h2>常见问题</h2>
+      <h3>应用侧对同时挂载的 Google 账号数量有限制吗？</h3>
+      <p>买断正式版后，PlainDrive 侧没有固定的账号数量上限。虚拟 USB 驱动器模式下可在可用 Windows 盘符（未使用的 D:～Z:，最多 23 个）范围内同时分配，空间与传输配额遵循各 Google 账号套餐。</p>
+      <h3>每个新增 Google 账号都需要另建一份 OAuth 客户端 JSON 吗？</h3>
+      <p>通常不需要。只要按指南将同一 Google Cloud 项目的发布状态设为“正式环境”，共用 1 份 OAuth 客户端 JSON 即可认证多个账号（仅在“测试中”模式下需将其他邮箱加入“测试用户”）。</p>
+      <h3>会不会不小心把账号 A 的文件错移到账号 B？</h3>
+      <p>每个账号独立分配不同盘符（如 Z: 与 Y:）或独立根文件夹，卡片上也会清楚标示账号信息，不易混淆操作对象。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先试试免费体验版</h2>
+    <p>从 Microsoft Store 免费下载并在首次设置向导中点击“免设置试用演示驱动器”，无需 OAuth 连接密钥（JSON）也无需登录 Google，即可直接通过应用内置只读演示驱动器体验操作手感和响应速度。连接您自己的 Google 云端硬盘时，先在购买前完成简易连接检查，再通过应用内一次性买断授权（无月费）无限使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（体验版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">在 Windows 11 上将 Google 云端硬盘直接挂载为 SSD 消耗 0 字节的虚拟 USB 驱动器（D:/Z:）</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">无需额外驱动和管理员权限将 Google 云端硬盘集成至 Windows 11 资源管理器</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">云端直连驱动器防误删与未保存关闭的安全设计</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+<nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南一覽</a> &gt; <span aria-current="page">同時常駐掛載多個 Google 帳號並於單一畫面操作</span>
+  </nav>
+  <article>
+    <h1>同時常駐掛載多個 Google 帳號（個人·工作·備用）並於單一畫面操作</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約 4 分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 行重點）</strong>
+      <ul>
+          <li>PlainDrive 支援同時登入多個 Google 帳號，登入期間始終維持<strong>1 帳號＝整個帳號儲存空間（整個「我的雲端硬碟」）</strong>常駐掛載。</li>
+          <li>不受電腦版 Google 雲端硬碟 4 個帳號上限限制，可將個人、工作與封存帳號並排掛載為 <code>Z:</code> / <code>Y:</code> 虛擬 USB 磁碟機或標準模式整合資料夾。</li>
+          <li>內建根目錄防誤改名／誤刪保護，並於移除清單或登出 Google 時攔截傳輸中作業與使用中檔案，避免資料毀損。</li>
+      </ul>
+    </div>
+
+      <h2>1. 多組 Google 帳號管理常見的困擾</h2>
+      <p>許多人會將個人、工作與影音封存分別放在不同 Google 帳號中；但在瀏覽器不斷切換帳號分頁相當麻煩，電腦版 Google 雲端硬碟也限制最多同時加入 4 個帳號。</p>
+      <p>在 PlainDrive 中，只要新增登入 Google 帳號，各帳號完整的「我的雲端硬碟」便會自動登錄並於登入期間保持常駐掛載，免去每次手動連線與切換。</p>
+
+      <h2>2. 簡明一致的「1 帳號＝整個我的雲端硬碟常駐掛載」設計</h2>
+      <p>PlainDrive 比照官方桌面程式的直覺體驗，統一採用<strong>單一 Google 帳號常駐掛載整個帳號儲存空間（整個「我的雲端硬碟」）</strong>的極簡設計。</p>
+      <ul>
+        <li><strong>清晰一致的磁碟機卡片：</strong>每張卡片統一為 <code>以 PlainDrive 開啟</code> &rarr; <code>在檔案總管中開啟</code> &rarr; <code>設定</code> 三顆按鈕，一鍵進入專用或系統檔案總管。</li>
+        <li><strong>依帳號切換掛載模式：</strong>可靈活混搭——例如工作帳號採免驅動的標準模式方便離線編輯，影音素材備用帳號則採虛擬 USB（<code>Z:</code>）維持 SSD 消耗 0 位元組。</li>
+        <li><strong>我的雲端硬碟根目錄保護：</strong>封鎖針對掛載根目錄本身誤執行的重新命名或移至垃圾桶操作，防止手誤清空整顆雲端硬碟（根目錄下的個別檔案與資料夾可正常更名與刪除）。</li>
+      </ul>
+
+      <h2>3. 新增並同時掛載多個帳號的步驟</h2>
+      <ol>
+        <li><strong>僅需準備 1 份個人 OAuth 用戶端 JSON：</strong>依 <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定指南</a> 建立並匯入個人 OAuth 用戶端 JSON（照指南將發布狀態切為「正式環境」即可共用同一份設定登入多組帳號；僅維持「測試中」時須於 Google Cloud 加入各帳號為測試使用者）。</li>
+        <li><strong>登入第 1 個 Google 帳號：</strong>自應用程式「帳號」頁登入 Google，該帳號整個「我的雲端硬碟」即自動掛載（已安裝 Dokan Library v2 時預設虛擬 USB 模式，否則為標準模式）。</li>
+        <li><strong>新增第 2 個以上帳號：</strong>於「帳號」頁點擊<strong>「新增 Google 帳號…」</strong>登入其他帳號，完成後不會中斷既有帳號，而是同步常駐掛載。</li>
+        <li><strong>整理磁碟機代號與名稱：</strong>透過卡片「設定」調整<strong>「掛載為虛擬 USB 磁碟機」</strong>、<strong>「指派磁碟機代號」</strong>（<code>自動（自 Z: 起）</code> 或 <code>D:</code>～<code>Z:</code>）與<strong>「重新命名…」</strong>，按<strong>「確定（套用設定）」</strong>即可在檔案總管左側一目了然。</li>
+      </ol>
+
+      <h2>4. 同時運用多組帳號的注意事項</h2>
+      <div class="warn">
+        <strong>跨帳號搬移、發布狀態與安全卸載保護</strong>
+        <ul>
+          <li><strong>同帳號移動 0 位元組瞬間完成，跨帳號須重新上傳：</strong>在 <code>PlainDrive 檔案總管</code> 內同帳號移動、更名與複製皆由 Google Drive API 於伺服器端完成，下載 0 位元組（複製資料夾時逐項複製並略過捷徑或無複製權限項目；外部 Windows 程式複製則為一般讀寫傳輸）。由帳號 A 複製／移動至帳號 B 屬於跨帳號資料傳輸，會消耗網路流量並計入目標帳號每日 750 GB 上限。</li>
+          <li><strong>建議將發布狀態設為「正式環境」：</strong>若 Google Cloud Console 的 OAuth 同意畫面維持「測試中」，不僅須將每個登入帳號都加入「測試使用者」，且約 7 天便會登入失效。依指南切至「正式環境」最省心。</li>
+          <li><strong>解除掛載時機：</strong>欲解除常駐掛載時，可從清單移除磁碟機，或於「帳號」頁卡片右上角 <code>⋯</code> 選單執行「登出…」「移除帳號…」。若仍有進行中的傳輸、同步資料夾未送出檔案或其他程式開啟中的檔案，系統會安全阻擋以防毀損。</li>
+        </ul>
+      </div>
+
+    <h2>常見問題</h2>
+      <h3>應用程式端對同時掛載的 Google 帳號數有限制嗎？</h3>
+      <p>解鎖買斷授權後，PlainDrive 端沒有固定的帳號數上限。虛擬 USB 模式可在可用 Windows 磁碟機代號（未使用的 D:～Z:，最多 23 個）範圍內同時指派，儲存空間與傳輸額度依各 Google 帳號方案為準。</p>
+      <h3>第 2 個 Google 帳號需要再另外製作一份 OAuth 用戶端 JSON 嗎？</h3>
+      <p>通常不需要。只要依指南將同一 Google Cloud 專案發布狀態設為「正式環境」，共用 1 份 OAuth 用戶端 JSON 即可驗證多個帳號（僅維持「測試中」時須將第 2 個以後的信箱加入「測試使用者」）。</p>
+      <h3>會不會誤把帳號 A 的檔案搬到帳號 B？</h3>
+      <p>各帳號分別配置獨立磁碟機代號（如 Z: 與 Y:）或獨立根資料夾，卡片亦標明帳號識別資訊，不易搞錯操作目標。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先試試免費體驗版</h2>
+    <p>從 Microsoft Store 免費下載並於首次設定精靈中點擊「免設定試用示範磁碟機」，無需 OAuth 連線金鑰（JSON）也不用登入 Google，就能立即以應用程式內建唯讀示範磁碟機體驗操作手感與顯示速度。若要使用自己的 Google 雲端硬碟，於購買前完成簡易連線檢查後，透過應用程式內一次買斷授權（無月費）即可無限制使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（體驗版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">在 Windows 11 上將 Google 雲端硬碟直接掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">免額外驅動與管理員權限將 Google 雲端硬碟整合至 Windows 11 檔案總管</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">雲端直連磁碟機防止誤刪與未存檔關閉的安全設計</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+<nav class="breadcrumb" aria-label="이동 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드 목록</a> &gt; <span aria-current="page">여러 Google 계정을 동시에 상시 마운트해 한 화면에서 다루는 방법</span>
+  </nav>
+  <article>
+    <h1>여러 Google 계정(개인·업무·보조)을 동시에 상시 마운트해 한 화면에서 다루는 방법</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 읽는 시간: 약 4분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 요약 (3줄 정리)</strong>
+      <ul>
+          <li>PlainDrive는 여러 Google 계정에 동시 로그인해 <strong>1계정 = 계정 전체 스토리지(내 드라이브 전체)</strong>를 로그인 중 그대로 상시 마운트합니다.</li>
+          <li>데스크톱용 Google 드라이브의 4계정 제한 없이 개인용·업무용·아카이브용을 <code>Z:</code> / <code>Y:</code> 가상 USB 드라이브나 표준 모드 통합 폴더로 나란히 배치할 수 있습니다.</li>
+          <li>내 드라이브 루트 자체의 실수 이름 변경·삭제를 막는 보호 기능과, 목록 삭제 및 Google 로그아웃 시 사용 중 파일·전송 중 데이터를 지키는 안전 설계를 갖추고 있습니다.</li>
+      </ul>
+    </div>
+
+      <h2>1. 여러 Google 계정을 쓸 때 겪기 쉬운 불편</h2>
+      <p>개인 계정, 업무 계정, 사진·영상 보관용 보조 계정 등 용도별로 여러 Google 계정을 나눠 쓰는 사용자가 많습니다. 하지만 웹 브라우저에서 계정 탭을 오가는 것은 번거롭고, 데스크톱용 Google 드라이브도 동시 추가 계정이 최대 4개로 제한됩니다.</p>
+      <p>PlainDrive에서는 Google 계정을 추가 로그인하기만 하면 각 계정의 내 드라이브 전체가 자동으로 목록에 등록되어 로그인 중 상시 마운트 상태를 유지하므로 매번 수동 연결이나 계정 전환을 할 필요가 없습니다.</p>
+
+      <h2>2. ‘1계정 = 내 드라이브 전체 상시 마운트’라는 단순한 설계</h2>
+      <p>PlainDrive는 공식 데스크톱 앱과 같은 직관성을 중시해 <strong>1개의 Google 계정에 계정 전체 스토리지(내 드라이브 전체)를 상시 마운트하는 최소 설계</strong>로 통일했습니다.</p>
+      <ul>
+        <li><strong>헷갈리지 않는 드라이브 카드 구성:</strong> 각 계정 카드는 <code>PlainDrive로 열기</code> &rarr; <code>탐색기에서 열기</code> &rarr; <code>설정</code> 3개 버튼으로 정리되어 클릭 한 번으로 전용 탐색기나 Windows 탐색기를 열 수 있습니다.</li>
+        <li><strong>드라이브별 마운트 방식 선택:</strong> 업무용 계정은 추가 드라이버 없는 표준 모드로 오프라인 보관하고, 영상·소재용 보조 계정은 가상 USB(<code>Z:</code>)로 SSD 소비 0바이트를 유지하는 등 계정 단위로 최적화할 수 있습니다.</li>
+        <li><strong>내 드라이브 루트 보호:</strong> 마운트 루트(내 드라이브 루트 자체)에 대한 실수 이름 변경이나 휴지통 이동을 차단해 조작 실수로 드라이브 전체가 사라지는 사고를 예방합니다(루트 아래의 개별 파일·폴더는 정상적으로 변경·삭제 가능).</li>
+      </ul>
+
+      <h2>3. 여러 계정을 추가해 동시 마운트하는 절차</h2>
+      <ol>
+        <li><strong>개인용 OAuth 클라이언트 JSON을 한 번만 준비:</strong> <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 설정 가이드</a>에 따라 개인용 OAuth 클라이언트 JSON을 만들어 PlainDrive에 가져옵니다(가이드대로 게시 상태를 ‘프로덕션’으로 두면 같은 클라이언트로 여러 계정에 그대로 로그인할 수 있으며, ‘테스트 중’ 상태일 때만 Google Cloud에서 각 계정을 테스트 사용자로 추가해야 합니다).</li>
+        <li><strong>첫 번째 Google 계정 로그인:</strong> 앱의 ‘계정’ 화면에서 Google 로그인을 완료하면 해당 계정의 내 드라이브 전체가 자동 마운트됩니다(Dokan Library v2 설치 환경에서는 가상 USB 모드, 미설치 환경에서는 표준 모드가 기본 선택).</li>
+        <li><strong>두 번째 이후 계정 추가:</strong> ‘계정’ 탭의 <strong>‘Google 계정 추가…’</strong>에서 다른 계정으로 로그인하면 이전 계정을 끊지 않고 병렬로 상시 마운트됩니다.</li>
+        <li><strong>드라이브 문자와 표시 이름 정리:</strong> 각 드라이브 카드의 ‘설정’에서 <strong>‘가상 USB 드라이브로 마운트’</strong> 토글, <strong>‘할당할 드라이브 문자’</strong>(<code>자동(Z:부터 빈 문자)</code> 또는 <code>D:</code>–<code>Z:</code>), <strong>‘이름 바꾸기…’</strong>를 설정하고 <strong>‘확인(설정 적용)’</strong>을 누르면 탐색기 왼쪽에서 한눈에 구별됩니다.</li>
+      </ol>
+
+      <h2>4. 다중 계정 병행 시 주의사항</h2>
+      <div class="warn">
+        <strong>계정 간 파일 이동, 게시 상태 및 안전한 마운트 해제</strong>
+        <ul>
+          <li><strong>같은 계정 내 이동은 0바이트 즉시 완료, 다른 계정 간 이동은 재업로드:</strong> <code>PlainDrive 탐색기</code> 안에서의 동일 계정 이동·이름 변경·복제는 Google Drive API 서버 측 처리로 다운로드 0바이트로 완료됩니다(폴더 복제 시 항목을 순차 복제하며 바로가기나 복사 권한 없는 항목은 건너뜀. 외부 Windows 앱에서의 복사는 일반 읽기/쓰기 전송). 반면 계정 A에서 계정 B로의 복사/이동은 계정 간 전송이므로 통신이 발생하며 대상 계정의 하루 750 GB 한도를 사용합니다.</li>
+          <li><strong>게시 상태는 ‘프로덕션’ 권장:</strong> Google Cloud Console에서 OAuth 동의 화면을 ‘테스트 중’으로 두면 로그인할 모든 Google 계정을 ‘테스트 사용자’에 등록해야 하고 약 7일마다 로그인이 만료됩니다. 가이드대로 ‘프로덕션’으로 전환해 두면 번거로움이 없습니다.</li>
+          <li><strong>마운트 해제 시점:</strong> 상시 마운트를 해제하려면 목록에서 드라이브를 삭제하거나 ‘계정’ 탭 카드 오른쪽 상단 <code>⋯</code> 메뉴에서 ‘로그아웃…’ 또는 ‘계정 삭제…’를 실행합니다. 전송 중인 작업, 동기화 폴더의 미전송 파일, 다른 앱에서 열린 파일이 있으면 안전하게 차단해 손상을 막습니다.</li>
+        </ul>
+      </div>
+
+    <h2>자주 묻는 질문</h2>
+      <h3>동시 마운트할 수 있는 Google 계정 수에 앱 측 제한이 있나요?</h3>
+      <p>1회 구매 라이선스 해제 후 PlainDrive 측에 고정된 계정 수 상한은 없습니다. 가상 USB 드라이브 모드에서는 할당 가능한 Windows 드라이브 문자(미사용 D:–Z:, 최대 23개) 범위 내에서 동시 할당되며 저장 공간과 전송 한도는 각 Google 계정 요금제를 따릅니다.</p>
+      <h3>두 번째 Google 계정마다 별도의 OAuth 클라이언트 JSON을 만들어야 하나요?</h3>
+      <p>보통 필요하지 않습니다. 가이드대로 게시 상태를 ‘프로덕션’으로 설정한 1개의 Google Cloud 프로젝트 OAuth 클라이언트 JSON을 공유하는 것만으로 여러 계정을 인증할 수 있습니다(‘테스트 중’일 때만 ‘테스트 사용자’에 추가 이메일을 등록해야 합니다).</p>
+      <h3>계정 A의 파일을 계정 B로 잘못 옮길 걱정은 없나요?</h3>
+      <p>각 계정은 서로 다른 드라이브 문자(Z:, Y: 등)나 독립 루트 폴더로 분리되고 카드에도 계정 식별 정보가 표시되므로 작업 대상을 혼동하기 어렵습니다.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 체험판으로 직접 사용해 보세요</h2>
+    <p>Microsoft Store에서 무료로 다운로드한 뒤 최초 설정 마법사에서 ‘설정 없이 데모 드라이브 체험하기’를 누르면 OAuth 연결 키(JSON)나 Google 로그인 없이 앱 내장 읽기 전용 데모 드라이브로 조작감과 표시 속도를 바로 확인할 수 있습니다. 본인 Google 드라이브는 구매 전 간단 연결 확인 후 앱 내 1회 구매 라이선스(월 구독 없음)로 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">추가 드라이버·관리자 권한 없이 Windows 11 탐색기에 통합하는 방법</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">클라우드 직결 드라이브에서 오삭제와 저장 전 종료를 막는 안전 설계</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+<nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guías</a> &gt; <span aria-current="page">Montar varias cuentas de Google a la vez desde una sola pantalla</span>
+  </nav>
+  <article>
+    <h1>Cómo montar varias cuentas de Google (personal, trabajo, secundaria) a la vez desde una sola pantalla</h1>
+    <div class="meta">Actualizado: 21 dic 2026 &middot; Lectura: ~4 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen en 3 puntos</strong>
+      <ul>
+          <li>PlainDrive permite iniciar sesión en varias cuentas de Google a la vez y mantiene siempre montado <strong>1 cuenta = todo el almacenamiento de la cuenta («Mi unidad» completa)</strong>.</li>
+          <li>Sin el límite de 4 cuentas de Google Drive para ordenadores, puedes tener juntas tus cuentas personal, laboral y de archivo como unidades USB virtuales (<code>Z:</code>, <code>Y:</code>) o carpetas del modo Estándar.</li>
+          <li>Incluye protección para no renombrar ni borrar por error la raíz de «Mi unidad» y bloquea el desmontaje si hay archivos abiertos o transferencias activas.</li>
+      </ul>
+    </div>
+
+      <h2>1. Problemas habituales al usar varias cuentas de Google</h2>
+      <p>Es muy común separar una cuenta personal, una del trabajo y otra secundaria para fotos o vídeos. Cambiar constantemente de pestaña en el navegador resulta pesado y Google Drive para ordenadores limita a 4 las cuentas simultáneas.</p>
+      <p>En PlainDrive basta con añadir sesión con cada cuenta de Google para que toda su «Mi unidad» se registre automáticamente y permanezca montada mientras la sesión esté activa, sin reconexiones manuales.</p>
+
+      <h2>2. Diseño sencillo: «1 cuenta = Mi unidad completa siempre montada»</h2>
+      <p>Igual que la aplicación oficial, PlainDrive adopta un diseño mínimo y claro donde <strong>cada cuenta de Google monta de forma continua todo su almacenamiento («Mi unidad» completa)</strong>.</p>
+      <ul>
+        <li><strong>Tarjetas claras y coherentes:</strong> Cada tarjeta ofrece los 3 botones en el mismo orden —<code>Abrir en PlainDrive</code> &rarr; <code>Abrir en el Explorador</code> &rarr; <code>Configuración</code>— para abrir con un clic el explorador dedicado o el de Windows.</li>
+        <li><strong>Modo independiente por cuenta:</strong> Combina libremente el modo Estándar sin controladores para documentos de trabajo y el modo USB virtual (<code>Z:</code>) con 0 bytes en SSD para una cuenta de vídeos.</li>
+        <li><strong>Protección de la raíz de «Mi unidad»:</strong> Se bloquean los renombres o envíos a la papelera aplicados directamente sobre la raíz montada para evitar accidentes globales (los archivos y carpetas interiores se gestionan con normalidad).</li>
+      </ul>
+
+      <h2>3. Pasos para añadir y montar varias cuentas simultáneamente</h2>
+      <ol>
+        <li><strong>Prepara un único JSON de cliente OAuth personal:</strong> Sigue la <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guía de configuración de Google API</a> e impórtalo en PlainDrive. Si cambias el estado de publicación a «En producción» como indica la guía, el mismo archivo sirve para todas tus cuentas (solo en modo «Prueba» hay que añadir cada cuenta como usuario de prueba en Google Cloud).</li>
+        <li><strong>Inicia sesión con tu primera cuenta de Google:</strong> Desde la pestaña «Cuentas», inicia sesión y «Mi unidad» se montará automáticamente (USB virtual si Dokan Library v2 ya está instalado; modo Estándar si no).</li>
+        <li><strong>Añade la segunda cuenta y las siguientes:</strong> Pulsa <strong>«Añadir cuenta de Google…»</strong> en la pestaña «Cuentas» para iniciar sesión con otra cuenta; se montará en paralelo sin desconectar las anteriores.</li>
+        <li><strong>Personaliza letras y nombres:</strong> En «Configuración» de cada tarjeta ajusta <strong>«Montar como unidad USB virtual»</strong>, <strong>«Letra de unidad»</strong> (<code>Automático (desde Z:)</code> o <code>D:</code>–<code>Z:</code>) y <strong>«Cambiar nombre…»</strong>, luego pulsa <strong>«Aceptar (aplicar configuración)»</strong>.</li>
+      </ol>
+
+      <h2>4. Aspectos clave al combinar varias cuentas</h2>
+      <div class="warn">
+        <strong>Transferencias entre cuentas, estado de OAuth y desmontaje seguro</strong>
+        <ul>
+          <li><strong>Dentro de la misma cuenta = 0 bytes descargados; entre cuentas = nueva subida:</strong> Mover, renombrar o duplicar en la misma cuenta desde <code>PlainDrive Explorer</code> se ejecuta en el servidor de Google Drive con 0 bytes descargados (al duplicar carpetas se copian elementos en serie y se omiten accesos directos o elementos sin permiso de copia; las copias desde apps externas realizan lectura/escritura normal). Copiar o mover de la cuenta A a la B transfiere datos y descuenta del límite diario de 750 GB de la cuenta de destino.</li>
+          <li><strong>Se recomienda estado «En producción»:</strong> Dejar la pantalla de consentimiento en «Prueba» obliga a registrar cada correo como «Usuario de prueba» y caduca el inicio de sesión cada ~7 días.</li>
+          <li><strong>Cómo desmontar:</strong> Para quitar un montaje permanente, elimina la unidad de la lista o abre el menú <code>⋯</code> de la tarjeta en «Cuentas» y elige «Cerrar sesión…» o «Eliminar cuenta…». Si hay transferencias activas, archivos pendientes o abiertos en otra app, PlainDrive bloquea la retirada de forma segura.</li>
+        </ul>
+      </div>
+
+    <h2>Preguntas frecuentes</h2>
+      <h3>¿PlainDrive impone un límite fijo de cuentas de Google montadas a la vez?</h3>
+      <p>Tras desbloquear la licencia de pago único, PlainDrive no impone un límite fijo de cuentas. En modo Unidad USB virtual el límite práctico son las letras libres de Windows (D:–Z:, hasta 23 letras), y el espacio y cuotas dependen del plan de cada cuenta.</p>
+      <h3>¿Necesito crear otro archivo JSON de cliente OAuth para la segunda cuenta?</h3>
+      <p>Normalmente no. Un solo archivo JSON con estado «En producción» en Google Cloud permite autenticar múltiples cuentas (solo en estado «Prueba» debes añadir cada correo adicional en «Usuarios de prueba»).</p>
+      <h3>¿Hay riesgo de mover por error archivos de la cuenta A a la cuenta B?</h3>
+      <p>Cada cuenta tiene su propia letra de unidad (como Z: o Y:) o carpeta raíz independiente y muestra los datos de la cuenta en su tarjeta, reduciendo al mínimo las confusiones.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Prueba primero la versión gratuita</h2>
+    <p>Descárgalo gratis desde Microsoft Store y pulsa «Probar unidad de demostración sin configuración» en el asistente inicial para comprobar al instante la fluidez y la velocidad con la unidad de demostración integrada de solo lectura, sin clave OAuth (JSON) ni inicio de sesión en Google. Para tu propio Google Drive, realiza la comprobación rápida previa a la compra y desbloquea el uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Descargar gratis (Prueba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver al listado de guías de PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes en SSD</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Integrar Google Drive en Windows 11 sin controladores adicionales ni permisos de administrador</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Diseño de seguridad contra borrados accidentales y archivos abiertos</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+<nav class="breadcrumb" aria-label="Trilha de navegação">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guias</a> &gt; <span aria-current="page">Montar várias contas Google simultaneamente em uma única tela</span>
+  </nav>
+  <article>
+    <h1>Como montar várias contas Google (pessoal, trabalho, secundária) simultaneamente em uma única tela</h1>
+    <div class="meta">Atualizado em: 21 dez 2026 &middot; Leitura: ~4 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo em 3 pontos</strong>
+      <ul>
+          <li>O PlainDrive conecta várias contas Google simultaneamente e mantém <strong>1 conta = armazenamento completo da conta (Meu Drive inteiro)</strong> sempre montado enquanto estiver logado.</li>
+          <li>Livre do limite de 4 contas do Google Drive para computador, você organiza contas pessoal, profissional e de backup lado a lado como unidades USB virtuais (<code>Z:</code>, <code>Y:</code>) ou pastas do modo Padrão.</li>
+          <li>Conta com proteção contra renomeação ou exclusão acidental da raiz do Meu Drive e bloqueia a remoção se houver arquivos abertos ou transferências em andamento.</li>
+      </ul>
+    </div>
+
+      <h2>1. Dificuldades comuns ao usar várias contas Google</h2>
+      <p>Muita gente divide arquivos entre conta pessoal, conta de trabalho e conta secundária para fotos ou vídeos. Alternar perfis no navegador cansa rápido, e o Google Drive para computador limita a 4 contas simultâneas.</p>
+      <p>No PlainDrive, basta adicionar o login de cada conta Google para que todo o Meu Drive seja registrado automaticamente e permaneça montado enquanto estiver conectado — sem reconexões manuais.</p>
+
+      <h2>2. Design simples: «1 conta = Meu Drive completo sempre montado»</h2>
+      <p>Assim como o aplicativo oficial, o PlainDrive adota um design mínimo e direto em que <strong>cada conta Google mantém todo o seu armazenamento (Meu Drive inteiro) sempre montado</strong>.</p>
+      <ul>
+        <li><strong>Cartões diretos ao ponto:</strong> Cada conta segue a ordem fixa de 3 botões —<code>Abrir no PlainDrive</code> &rarr; <code>Abrir no Explorador</code> &rarr; <code>Configurações</code>— abrindo o explorador dedicado ou o do Windows em um clique.</li>
+        <li><strong>Modo independente por conta:</strong> Combine modo Padrão sem drivers para documentos de trabalho com modo USB virtual (<code>Z:</code>) de 0 bytes no SSD para a conta de vídeos.</li>
+        <li><strong>Proteção da raiz do Meu Drive:</strong> Tentativas acidentais de renomear ou enviar para a lixeira a própria raiz montada são bloqueadas (arquivos e pastas dentro do Meu Drive continuam editáveis normalmente).</li>
+      </ul>
+
+      <h2>3. Passo a passo para adicionar e montar várias contas juntas</h2>
+      <ol>
+        <li><strong>Prepare um único JSON de cliente OAuth pessoal:</strong> Siga o <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guia de configuração da Google API</a> e importe o JSON no PlainDrive. Mantendo o status em «Em produção» conforme o guia, o mesmo cliente autentica várias contas (apenas em «Testes» é necessário cadastrar cada e-mail como usuário de teste no Google Cloud).</li>
+        <li><strong>Entre com a primeira conta Google:</strong> Faça login na aba «Contas» e o Meu Drive inteiro será montado automaticamente (modo USB virtual se o Dokan Library v2 estiver instalado; modo Padrão caso contrário).</li>
+        <li><strong>Adicione a segunda conta e demais contas:</strong> Clique em <strong>«Adicionar conta Google…»</strong> na aba «Contas»; cada nova conta é montada em paralelo sem desconectar as anteriores.</li>
+        <li><strong>Ajuste letras e nomes:</strong> Em «Configurações» de cada cartão, ajuste <strong>«Montar como unidade USB virtual»</strong>, <strong>«Letra da unidade»</strong> (<code>Automático (a partir de Z:)</code> ou <code>D:</code>–<code>Z:</code>) ou <strong>«Renomear…»</strong> e clique em <strong>«OK (aplicar configurações)»</strong>.</li>
+      </ol>
+
+      <h2>4. Cuidados ao operar múltiplas contas</h2>
+      <div class="warn">
+        <strong>Movimentação entre contas, status OAuth e desmontagem segura</strong>
+        <ul>
+          <li><strong>Na mesma conta = 0 bytes baixados; entre contas = novo envio:</strong> Mover, renomear ou duplicar dentro da mesma conta no <code>PlainDrive Explorer</code> acontece no servidor da Google Drive API com 0 bytes baixados (duplicar pastas copia item por item e pula atalhos ou itens sem permissão; cópias de apps externos fazem leitura/gravação normal). Copiar ou mover da conta A para a conta B gera tráfego e consome o limite diário de 750 GB da conta de destino.</li>
+          <li><strong>Status «Em produção» recomendado:</strong> Manter a tela de consentimento em «Testes» exige cadastrar todos os e-mails como «Usuários de teste» e derruba o login após cerca de 7 dias.</li>
+          <li><strong>Quando a montagem é removida:</strong> Para desmontar, remova a unidade da lista ou use o menu <code>⋯</code> no cartão da aba «Contas» («Sair…» ou «Remover conta…»). Se houver transferências ativas, arquivos pendentes ou abertos em outro app, o PlainDrive bloqueia a remoção com segurança.</li>
+        </ul>
+      </div>
+
+    <h2>Perguntas frequentes</h2>
+      <h3>Existe um limite fixo de contas Google montadas ao mesmo tempo no PlainDrive?</h3>
+      <p>Após liberar a licença de pagamento único, o PlainDrive não tem limite fixo de contas. No modo USB virtual o limite são as letras disponíveis no Windows (D:–Z:, até 23 letras), e o espaço/cotas seguem o plano de cada conta.</p>
+      <h3>Preciso criar outro JSON de cliente OAuth para a segunda conta Google?</h3>
+      <p>Normalmente não. Um único JSON de cliente OAuth em status «Em produção» no Google Cloud autentica múltiplas contas (somente em «Testes» é necessário incluir e-mails extras em «Usuários de teste»).</p>
+      <h3>Há risco de mover arquivos da conta A para a conta B por engano?</h3>
+      <p>Cada conta fica isolada em sua própria letra de unidade (como Z: e Y:) ou pasta raiz independente e exibe a identificação da conta no cartão, evitando trocas acidentais.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe gratuitamente na Microsoft Store e clique em «Testar unidade de demonstração sem configuração» no assistente inicial para conferir na hora a fluidez e a velocidade com a unidade de demonstração integrada somente leitura — sem chave OAuth (JSON) nem login do Google. Para usar seu próprio Google Drive, faça a verificação rápida de conexão antes da compra e libere o uso ilimitado com uma licença de pagamento único no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar à lista de guias do PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Como montar o Google Drive como unidade USB virtual (D:/Z:) com 0 bytes no SSD</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Integrar o Google Drive ao Explorador do Windows 11 sem drivers extras nem admin</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Design de segurança contra exclusões acidentais e arquivos abertos</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+<nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Liste des guides</a> &gt; <span aria-current="page">Monter plusieurs comptes Google simultanément dans une seule interface</span>
+  </nav>
+  <article>
+    <h1>Monter plusieurs comptes Google (personnel, professionnel, secondaire) simultanément dans une seule interface</h1>
+    <div class="meta">Mis à jour : 21 déc. 2026 &middot; Lecture : ~4 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+          <li>PlainDrive se connecte simultanément à plusieurs comptes Google et maintient en continu <strong>1 compte = tout l’espace du compte (« Mon Drive » entier)</strong>.</li>
+          <li>Sans la limite de 4 comptes de Google Drive pour ordinateur, vos comptes personnel, professionnel et d’archivage s’affichent côte à côte en lecteurs USB virtuels (<code>Z:</code>, <code>Y:</code>) ou dossiers Standard.</li>
+          <li>Une protection empêche le renommage ou la suppression accidentelle de la racine « Mon Drive », et le démontage est bloqué en sécurité si des fichiers sont ouverts ou en cours de transfert.</li>
+      </ul>
+    </div>
+
+      <h2>1. Les contraintes habituelles de la gestion multi-compte</h2>
+      <p>Beaucoup d’utilisateurs séparent compte personnel, compte professionnel et compte secondaire dédié aux photos ou vidéos. Jongler entre onglets de navigateur devient pénible, et Google Drive pour ordinateur limite à 4 comptes simultanés.</p>
+      <p>Avec PlainDrive, il suffit de connecter chaque compte Google pour que tout « Mon Drive » s’ajoute automatiquement et reste monté en permanence tant que vous êtes connecté.</p>
+
+      <h2>2. Une conception épurée : « 1 compte = Mon Drive entier toujours monté »</h2>
+      <p>Pour offrir la même simplicité que l’application officielle, PlainDrive unifie le fonctionnement sur <strong>1 compte Google = montage permanent de tout « Mon Drive »</strong>.</p>
+      <ul>
+        <li><strong>Cartes de lecteur limpides :</strong> Chaque carte suit l’ordre cohérent <code>Ouvrir dans PlainDrive</code> &rarr; <code>Ouvrir dans l’Explorateur</code> &rarr; <code>Paramètres</code>.</li>
+        <li><strong>Mode de montage par compte :</strong> Combinez mode Standard sans pilote pour le compte professionnel hors ligne et mode USB virtuel (<code>Z:</code>) à 0 octet sur SSD pour un compte vidéo.</li>
+        <li><strong>Protection de la racine « Mon Drive » :</strong> Les renommages ou mises à la corbeille accidentels visant la racine montée sont bloqués (les fichiers et dossiers situés à l’intérieur se gèrent normalement).</li>
+      </ul>
+
+      <h2>3. Ajouter et monter plusieurs comptes en parallèle</h2>
+      <ol>
+        <li><strong>Préparer un seul JSON client OAuth personnel :</strong> Suivez le <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Guide de configuration Google API</a> et importez le JSON dans PlainDrive. En mode « En production », ce même fichier authentifie plusieurs comptes (uniquement en mode « Test », il faut ajouter chaque adresse en utilisateur test dans Google Cloud).</li>
+        <li><strong>Connecter le premier compte Google :</strong> Connectez-vous depuis l’onglet « Comptes » ; tout « Mon Drive » se monte automatiquement (mode USB virtuel si Dokan Library v2 est installé, mode Standard sinon).</li>
+        <li><strong>Ajouter les comptes suivants :</strong> Cliquez sur <strong>« Ajouter un compte Google… »</strong> dans « Comptes » ; le nouveau compte se monte en parallèle sans déconnecter les précédents.</li>
+        <li><strong>Personnaliser lettres et noms :</strong> Ouvrez « Paramètres » sur chaque carte pour activer <strong>« Monter en lecteur USB virtuel »</strong>, choisir la <strong>« Lettre de lecteur »</strong> (<code>Automatique (depuis Z:)</code> ou <code>D:</code>–<code>Z:</code>) ou <strong>« Renommer… »</strong>, puis cliquez sur <strong>« OK (appliquer les paramètres) »</strong>.</li>
+      </ol>
+
+      <h2>4. Points d’attention en usage multi-compte</h2>
+      <div class="warn">
+        <strong>Transferts entre comptes, statut OAuth et démontage sécurisé</strong>
+        <ul>
+          <li><strong>Même compte = 0 octet téléchargé ; entre comptes = renvoi complet :</strong> Déplacer, renommer ou dupliquer dans le même compte via <code>PlainDrive Explorer</code> s’exécute côté serveur Google Drive avec 0 octet téléchargé (la duplication de dossiers copie les éléments en séquence et ignore raccourcis ou éléments sans droit de copie ; une copie depuis une appli externe passe par une lecture/écriture classique). Copier ou déplacer du compte A vers le compte B consomme la bande passante et compte dans la limite de 750 Go/jour du compte cible.</li>
+          <li><strong>Statut « En production » recommandé :</strong> Laisser l’écran de consentement en « Test » impose d’ajouter chaque adresse en « Utilisateur test » et fait expirer les sessions après ~7 jours.</li>
+          <li><strong>Démontage sécurisé :</strong> Pour démonter, supprimez le lecteur de la liste ou utilisez le menu <code>⋯</code> de la carte dans « Comptes » (« Déconnexion… » ou « Supprimer le compte… »). PlainDrive bloque l’opération si un transfert, un fichier non envoyé ou un fichier ouvert dans une autre appli est détecté.</li>
+        </ul>
+      </div>
+
+    <h2>Questions fréquentes</h2>
+      <h3>PlainDrive impose-t-il une limite fixe au nombre de comptes Google montés ensemble ?</h3>
+      <p>Après déblocage de la licence unique, PlainDrive ne fixe aucun plafond de comptes. En mode USB virtuel, le montage simultané utilise les lettres Windows disponibles (D:–Z:, jusqu’à 23 lettres) et les quotas suivent chaque forfait Google.</p>
+      <h3>Faut-il créer un autre JSON client OAuth pour le deuxième compte Google ?</h3>
+      <p>Généralement non. Un seul JSON client OAuth en statut « En production » dans Google Cloud suffit pour authentifier plusieurs comptes (en mode « Test » seulement, il faut ajouter les adresses supplémentaires en « Utilisateurs test »).</p>
+      <h3>Risque-t-on de déplacer par erreur un fichier du compte A vers le compte B ?</h3>
+      <p>Chaque compte dispose de sa propre lettre (Z:, Y:, etc.) ou de son dossier racine indépendant et affiche son identifiant sur sa carte, limitant fortement les erreurs.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez gratuitement depuis le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant de démarrage pour tester immédiatement la fluidité et la réactivité grâce au lecteur de démonstration intégré en lecture seule, sans clé OAuth (JSON) ni connexion Google. Pour votre propre Google Drive, effectuez la vérification rapide avant achat puis débloquez l’utilisation illimitée avec une licence en achat unique dans l’application (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Intégrer Google Drive dans Windows 11 sans pilote ni droits administrateur</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Sécurité contre les suppressions accidentelles et fichiers ouverts</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+<nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber-Übersicht</a> &gt; <span aria-current="page">Mehrere Google-Konten gleichzeitig dauerhaft in einer Ansicht nutzen</span>
+  </nav>
+  <article>
+    <h1>Mehrere Google-Konten (privat, beruflich, Zweitkonto) gleichzeitig dauerhaft in einer Ansicht nutzen</h1>
+    <div class="meta">Aktualisiert: 21.12.2026 &middot; Lesezeit: ca. 4 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Wichtigste in 3 Punkten</strong>
+      <ul>
+          <li>PlainDrive meldet mehrere Google-Konten parallel an und hält dabei stets <strong>1 Konto = gesamter Kontospeicher (komplette „Meine Ablage“)</strong> eingebunden.</li>
+          <li>Ohne das 4-Konten-Limit von Google Drive für Desktop stehen Privat-, Arbeits- und Archivkonten nebeneinander als virtuelle USB-Laufwerke (<code>Z:</code>, <code>Y:</code>) oder Standardmodus-Ordner bereit.</li>
+          <li>Schutzmechanismen blockieren versehentliches Umbenennen oder Löschen des Stammordners sowie das Trennen während offener Dateien oder laufender Übertragungen.</li>
+      </ul>
+    </div>
+
+      <h2>1. Typische Hürden bei mehreren Google-Konten</h2>
+      <p>Viele trennen Privatkonto, Arbeitskonto und Zweitkonto für Foto- oder Videoarchive. Ständiges Profilwechseln im Browser kostet Zeit, und Google Drive für Desktop erlaubt höchstens 4 Konten gleichzeitig.</p>
+      <p>In PlainDrive genügt das Anmelden weiterer Google-Konten: Jede „Meine Ablage“ wird automatisch registriert und bleibt während der Anmeldung dauerhaft eingebunden – ganz ohne manuelles Verbinden.</p>
+
+      <h2>2. Klare Struktur: „1 Konto = komplette Meine Ablage dauerhaft eingebunden“</h2>
+      <p>Wie die offizielle Desktop-App setzt PlainDrive auf eine minimalistische, eindeutige Regel: <strong>Jedes Google-Konto bindet dauerhaft seinen gesamten Speicher („Meine Ablage“) ein</strong>.</p>
+      <ul>
+        <li><strong>Einheitliche Laufwerkskarten:</strong> Jede Karte nutzt die feste Reihenfolge <code>In PlainDrive öffnen</code> &rarr; <code>Im Explorer öffnen</code> &rarr; <code>Einstellungen</code>.</li>
+        <li><strong>Modus pro Konto wählbar:</strong> Nutzen Sie etwa den treiberfreien Standardmodus mit Offline-Fixierung für Arbeitsdokumente und den Virtuellen USB-Modus (<code>Z:</code>) mit 0 Byte SSD-Cache für Videoarchive.</li>
+        <li><strong>Stammordnerschutz:</strong> Versehentliches Umbenennen oder Verschieben der Stammwurzel von „Meine Ablage“ in den Papierkorb wird blockiert (einzelne Dateien und Ordner darin lassen sich regulär verwalten).</li>
+      </ul>
+
+      <h2>3. Mehrere Konten hinzufügen und parallel einbinden</h2>
+      <ol>
+        <li><strong>Einmalig ein persönliches OAuth-Client-JSON erstellen:</strong> Erstellen und importieren Sie die Datei gemäß <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google-API-Anleitung</a>. Steht der Veröffentlichungsstatus wie beschrieben auf „In Produktion“, meldet dieselbe Datei mehrere Konten an (nur im Modus „Test“ müssen weitere Konten als Testnutzer eingetragen werden).</li>
+        <li><strong>Erstes Google-Konto anmelden:</strong> Melden Sie sich im Reiter „Konten“ an; die gesamte „Meine Ablage“ wird automatisch eingebunden (mit Dokan Library v2 im Virtuellen USB-Modus, sonst im Standardmodus).</li>
+        <li><strong>Weitere Konten hinzufügen:</strong> Klicken Sie unter „Konten“ auf <strong>„Google-Konto hinzufügen…“</strong> – das neue Konto wird parallel eingebunden, ohne bestehende zu trennen.</li>
+        <li><strong>Laufwerksbuchstaben und Namen festlegen:</strong> Öffnen Sie „Einstellungen“ der jeweiligen Karte für <strong>„Als virtuelles USB-Laufwerk einbinden“</strong>, <strong>„Laufwerksbuchstabe“</strong> (<code>Automatisch (ab Z:)</code> oder <code>D:</code>–<code>Z:</code>) oder <strong>„Umbenennen…“</strong> und bestätigen Sie mit <strong>„OK (Einstellungen anwenden)“</strong>.</li>
+      </ol>
+
+      <h2>4. Wichtige Hinweise für den Multi-Account-Alltag</h2>
+      <div class="warn">
+        <strong>Kontoübergreifende Transfers, OAuth-Status und sicheres Trennen</strong>
+        <ul>
+          <li><strong>Innerhalb desselben Kontos = 0 Byte Download; zwischen Konten = erneuter Upload:</strong> Verschieben, Umbenennen und Duplizieren im selben Konto über den <code>PlainDrive-Explorer</code> laufen serverseitig per Google Drive API ohne Download (Ordnerduplikate kopieren Einträge nacheinander und überspringen Verknüpfungen oder Elemente ohne Kopierrecht; externe Windows-Apps übertragen regulär). Kopien/Verschiebungen von Konto A zu Konto B übertragen Daten und zählen zum 750-GB-Tageslimit des Zielkontos.</li>
+          <li><strong>Status „In Produktion“ empfohlen:</strong> Im Modus „Test“ der Google Cloud Console müssen alle Konten als „Testnutzer“ gelistet sein und Anmeldungen laufen nach ca. 7 Tagen ab.</li>
+          <li><strong>Wann die Einbindung endet:</strong> Entfernen Sie das Laufwerk aus der Liste oder wählen Sie im Reiter „Konten“ im Menü <code>⋯</code> „Abmelden…“ bzw. „Konto entfernen…“. Aktive Transfers, noch nicht hochgeladene Sync-Dateien oder in anderen Apps geöffnete Dateien blockieren das Trennen zuverlässig.</li>
+        </ul>
+      </div>
+
+    <h2>Häufige Fragen</h2>
+      <h3>Gibt es in PlainDrive eine feste Obergrenze für gleichzeitig eingebundene Google-Konten?</h3>
+      <p>Nach Freischaltung der Einmal-Lizenz hat PlainDrive kein festes Kontenlimit. Im Virtuellen USB-Modus begrenzen nur freie Windows-Laufwerksbuchstaben (D:–Z:, max. 23); Speicherplatz und Kontingente richten sich nach dem jeweiligen Google-Tarif.</p>
+      <h3>Brauche ich für ein zweites Google-Konto ein eigenes OAuth-Client-JSON?</h3>
+      <p>Normalerweise nicht. Ein einzelnes Google-Cloud-Projekt mit Status „In Produktion“ authentifiziert beliebig viele Konten (nur im Status „Test“ müssen weitere E-Mails als „Testnutzer“ hinterlegt werden).</p>
+      <h3>Könnte ich versehentlich Dateien von Konto A in Konto B verschieben?</h3>
+      <p>Jedes Konto erhält einen eigenen Laufwerksbuchstaben (z. B. Z: und Y:) oder einen separaten Stammordner samt Kontokennung auf der Karte, sodass Verwechslungen kaum vorkommen.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Erst kostenlos ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos im Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demo-Laufwerk ohne Einrichtung testen“, um Bedienung und Geschwindigkeit sofort mit dem integrierten schreibgeschützten Demo-Laufwerk zu prüfen – ohne OAuth-Schlüssel (JSON) und ohne Google-Anmeldung. Für Ihr eigenes Google Drive führen Sie vor dem Kauf die kurze Verbindungsprüfung aus und nutzen es nach einmaligem In-App-Kauf (ohne Abo) uneingeschränkt.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos herunterladen (Testversion)</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Weiterführende Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive Ratgeber-Übersicht</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Google Drive ohne Zusatztreiber und Admin-Rechte in Windows 11 integrieren</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Schutz vor versehentlichem Löschen und Datenverlust bei geöffneten Dateien</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+<nav class="breadcrumb" aria-label="Jalur navigasi">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Daftar Panduan</a> &gt; <span aria-current="page">Mount Beberapa Akun Google Sekaligus Selalu Aktif dalam 1 Layar</span>
+  </nav>
+  <article>
+    <h1>Cara Mount Beberapa Akun Google (Pribadi, Kerja, Cadangan) Sekaligus Selalu Aktif dalam 1 Layar</h1>
+    <div class="meta">Diperbarui: 21 Des 2026 &middot; Waktu baca: ~4 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Ringkasan Utama (3 Poin)</strong>
+      <ul>
+          <li>PlainDrive dapat login ke banyak akun Google sekaligus dan menjaga <strong>1 akun = seluruh penyimpanan akun (seluruh Drive Saya)</strong> selalu ter-mount selama login.</li>
+          <li>Bebas dari batas 4 akun pada Google Drive untuk desktop, Anda dapat menyusun akun pribadi, kerja, dan arsip berdampingan sebagai Drive USB Virtual (<code>Z:</code>, <code>Y:</code>) atau folder Mode Standar.</li>
+          <li>Dilengkapi perlindungan terhadap perubahan nama/hapus tak sengaja pada root Drive Saya serta penjagaan file terbuka dan transfer aktif saat melepas drive atau logout.</li>
+      </ul>
+    </div>
+
+      <h2>1. Kendala Umum Saat Mengelola Banyak Akun Google</h2>
+      <p>Banyak pengguna memisahkan akun pribadi, akun kerja, dan akun cadangan untuk foto atau video. Berpindah-pindah tab browser terasa merepotkan, sementara Google Drive untuk desktop membatasi maksimal 4 akun sekaligus.</p>
+      <p>Di PlainDrive, cukup login akun Google tambahan dan seluruh Drive Saya masing-masing akun otomatis terdaftar serta tetap ter-mount selama login tanpa perlu menyambung manual.</p>
+
+      <h2>2. Desain Minimal «1 Akun = Seluruh Drive Saya Selalu Ter-mount»</h2>
+      <p>Sama seperti aplikasi resmi Google, PlainDrive menyederhanakan konsep menjadi <strong>1 akun Google selalu me-mount seluruh ruang penyimpanannya (seluruh Drive Saya)</strong>.</p>
+      <ul>
+        <li><strong>Kartu drive yang rapi:</strong> Setiap kartu menggunakan urutan 3 tombol yang seragam —<code>Buka di PlainDrive</code> &rarr; <code>Buka di Explorer</code> &rarr; <code>Pengaturan</code>— agar mudah diakses dalam satu klik.</li>
+        <li><strong>Mode mount per akun:</strong> Padukan Mode Standar tanpa driver untuk dokumen kerja offline dengan Mode USB Virtual (<code>Z:</code>) 0 byte SSD untuk akun arsip video.</li>
+        <li><strong>Perlindungan root Drive Saya:</strong> Mencegah penggantian nama atau pemindahan ke sampah secara tidak sengaja pada root mount itu sendiri (file dan folder di dalam Drive Saya tetap dapat diubah atau dihapus seperti biasa).</li>
+      </ul>
+
+      <h2>3. Langkah Menambahkan dan Me-mount Banyak Akun Sekaligus</h2>
+      <ol>
+        <li><strong>Siapkan 1 JSON klien OAuth pribadi sekali saja:</strong> Ikuti <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Panduan Penyiapan Google API</a> lalu impor JSON ke PlainDrive. Jika status publikasi disetel ke «Dalam produksi» sesuai panduan, satu file yang sama bisa dipakai untuk banyak akun (hanya saat berstatus «Pengujian» Anda perlu menambahkan tiap email sebagai pengguna uji di Google Cloud).</li>
+        <li><strong>Masuk dengan akun Google pertama:</strong> Login melalui tab «Akun» dan seluruh Drive Saya otomatis ter-mount (Mode USB Virtual jika Dokan Library v2 sudah terpasang; Mode Standar bila belum).</li>
+        <li><strong>Tambahkan akun kedua dan seterusnya:</strong> Klik <strong>«Tambah Akun Google…»</strong> di tab «Akun» dan login dengan akun lain; akun baru ter-mount paralel tanpa memutus akun sebelumnya.</li>
+        <li><strong>Atur huruf drive dan nama tampilan:</strong> Dari «Pengaturan» tiap kartu, atur <strong>«Mount sebagai Drive USB Virtual»</strong>, <strong>«Huruf drive»</strong> (<code>Otomatis (dari Z:)</code> atau <code>D:</code>–<code>Z:</code>), atau <strong>«Ubah nama…»</strong>, lalu klik <strong>«OK (Terapkan pengaturan)»</strong>.</li>
+      </ol>
+
+      <h2>4. Hal yang Perlu Diperhatikan Saat Memakai Banyak Akun</h2>
+      <div class="warn">
+        <strong>Transfer antar-akun, status publikasi OAuth, dan pelepasan aman</strong>
+        <ul>
+          <li><strong>Dalam akun yang sama = 0 byte unduh; antar-akun = unggah ulang:</strong> Memindah, mengganti nama, atau menduplikasi di akun yang sama lewat <code>PlainDrive Explorer</code> berlangsung di sisi server Google Drive dengan 0 byte unduh (duplikasi folder menyalin item berurutan dan melewati pintasan atau item tanpa izin salin; penyalinan dari aplikasi Windows eksternal tetap baca/tulis biasa). Menyalin atau memindah dari Akun A ke Akun B mentransfer data antar-akun dan memotong kuota 750 GB/hari akun tujuan.</li>
+          <li><strong>Disarankan status «Dalam produksi»:</strong> Membiarkan layar persetujuan OAuth dalam status «Pengujian» mengharuskan setiap akun didaftarkan sebagai «Pengguna uji» dan membuat sesi login kedaluwarsa sekitar 7 hari sekali.</li>
+          <li><strong>Kapan mount dilepas:</strong> Hapus drive dari daftar atau gunakan menu <code>⋯</code> di kartu tab «Akun» («Keluar…» atau «Hapus akun…»). Jika ada transfer aktif, file sinkronisasi belum terkirim, atau file yang sedang terbuka di aplikasi lain, PlainDrive akan memblokir pelepasan demi keamanan data.</li>
+        </ul>
+      </div>
+
+    <h2>Pertanyaan yang Sering Diajukan</h2>
+      <h3>Apakah PlainDrive membatasi jumlah akun Google yang bisa di-mount bersamaan?</h3>
+      <p>Setelah membuka lisensi sekali bayar, PlainDrive tidak menerapkan batas tetap jumlah akun. Pada Mode USB Virtual batasnya mengikuti huruf drive Windows yang kosong (D:–Z:, maksimal 23 huruf), sedangkan kapasitas dan kuota mengikuti paket masing-masing akun Google.</p>
+      <h3>Apakah akun Google kedua membutuhkan file JSON klien OAuth baru?</h3>
+      <p>Biasanya tidak. Satu JSON klien OAuth proyek Google Cloud berstatus «Dalam produksi» sudah cukup untuk mengautentikasi banyak akun (hanya dalam status «Pengujian» Anda perlu mendaftarkan email tambahan di «Pengguna uji»).</p>
+      <h3>Apakah ada risiko salah memindahkan file dari Akun A ke Akun B?</h3>
+      <p>Tiap akun terpisah pada huruf drive sendiri (seperti Z: dan Y:) atau folder root mandiri serta menampilkan identitas akun di kartunya, sehingga kecil kemungkinan tertukar.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba versi uji coba gratis terlebih dahulu</h2>
+    <p>Unduh gratis dari Microsoft Store lalu klik “Coba Drive Demo tanpa penyiapan” di wizard awal untuk langsung merasakan kenyamanan dan kecepatan aplikasi lewat Drive Demo bawaan hanya-baca — tanpa kunci koneksi OAuth (JSON) dan tanpa login Google. Untuk Google Drive Anda sendiri, jalankan pemeriksaan koneksi singkat sebelum membeli lalu gunakan tanpa batas dengan lisensi sekali bayar di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Unduh gratis (Uji coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke Daftar Panduan PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cara Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Mengintegrasikan Google Drive ke File Explorer Windows 11 Tanpa Driver Tambahan</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Mekanisme Pencegah Penghapusan Permanen dan Perlindungan File Terbuka</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+<nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">รวมคู่มือใช้งาน</a> &gt; <span aria-current="page">วิธีเมาท์หลายบัญชี Google พร้อมกันตลอดเวลาในหน้าจอเดียว</span>
+  </nav>
+  <article>
+    <h1>วิธีเมาท์หลายบัญชี Google (ส่วนตัว · งาน · สำรอง) พร้อมกันตลอดเวลาในหน้าจอเดียว</h1>
+    <div class="meta">อัปเดต: 21 ธ.ค. 2026 &middot; เวลาอ่าน: ~4 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปสาระสำคัญ (3 ข้อ)</strong>
+      <ul>
+          <li>PlainDrive ลงชื่อเข้าใช้หลายบัญชี Google พร้อมกันได้ และคงการเมาท์แบบ <strong>1 บัญชี = พื้นที่เก็บข้อมูลทั้งบัญชี (My Drive ทั้งหมด)</strong> ตลอดเวลาที่ลงชื่อเข้าใช้</li>
+          <li>ไม่ติดข้อจำกัด 4 บัญชีของ Google Drive สำหรับเดสก์ท็อป จึงวางบัญชีส่วนตัว งาน และบัญชีสำรองเรียงคู่กันเป็นไดรฟ์ USB เสมือน (<code>Z:</code>, <code>Y:</code>) หรือโฟลเดอร์โหมดมาตรฐานได้</li>
+          <li>มีระบบป้องกันการเปลี่ยนชื่อหรือลบรูต My Drive โดยไม่ตั้งใจ และบล็อกการถอดไดรฟ์อย่างปลอดภัยเมื่อมีไฟล์กำลังเปิดใช้งานหรือกำลังถ่ายโอน</li>
+      </ul>
+    </div>
+
+      <h2>1. ปัญหาที่พบบ่อยเมื่อต้องดูแลหลายบัญชี Google</h2>
+      <p>หลายคนแยกบัญชีส่วนตัว บัญชีงาน และบัญชีสำรองสำหรับเก็บรูปหรือวิดีโอ แต่การสลับแท็บในเบราว์เซอร์ทำได้ไม่สะดวก และ Google Drive สำหรับเดสก์ท็อปก็จำกัดเพิ่มพร้อมกันได้สูงสุดเพียง 4 บัญชี</p>
+      <p>ใน PlainDrive เพียงลงชื่อเข้าใช้บัญชี Google เพิ่ม ระบบจะลงทะเบียน My Drive ทั้งหมดของแต่ละบัญชีและเมาท์ค้างไว้ตลอดระหว่างที่ลงชื่อเข้าใช้ ไม่ต้องกดเชื่อมต่อใหม่หรือสลับบัญชีไปมา</p>
+
+      <h2>2. โครงสร้างเรียบง่ายแบบ “1 บัญชี = เมาท์ My Drive ทั้งหมดตลอดเวลา”</h2>
+      <p>PlainDrive เน้นความเข้าใจง่ายเหมือนแอปทางการ โดยใช้แนวคิดเรียบง่ายคือ <strong>1 บัญชี Google เมาท์พื้นที่เก็บข้อมูลทั้งบัญชี (My Drive ทั้งหมด) ค้างไว้ตลอด</strong></p>
+      <ul>
+        <li><strong>การ์ดไดรฟ์ใช้งานง่ายไม่สับสน:</strong> ทุกการ์ดจัดลำดับ 3 ปุ่มเหมือนกันคือ <code>เปิดใน PlainDrive</code> &rarr; <code>เปิดใน Explorer</code> &rarr; <code>ตั้งค่า</code> เปิดได้ทันทีในคลิกเดียว</li>
+        <li><strong>เลือกโหมดแยกตามบัญชี:</strong> ตั้งบัญชีงานเป็นโหมดมาตรฐานที่ไม่ต้องลงไดรเวอร์เพื่อใช้งานออฟไลน์ คู่กับบัญชีวิดีโอเป็น USB เสมือน (<code>Z:</code>) ที่กิน SSD 0 ไบต์ได้</li>
+        <li><strong>ป้องกันรูตของ My Drive:</strong> บล็อกการเปลี่ยนชื่อหรือย้ายลงถังขยะที่ตัวรูตโดยตรงเพื่อกันพลาดลบทั้งไดรฟ์ (ไฟล์และโฟลเดอร์ข้างในเปลี่ยนชื่อและลบได้ตามปกติ)</li>
+      </ul>
+
+      <h2>3. ขั้นตอนเพิ่มและเมาท์หลายบัญชีพร้อมกัน</h2>
+      <ol>
+        <li><strong>เตรียมไฟล์ OAuth Client JSON ส่วนตัวเพียงครั้งเดียว:</strong> ทำตาม <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">คู่มือการตั้งค่า Google API</a> แล้วนำเข้าใน PlainDrive หากตั้งสถานะเผยแพร่เป็น “ใช้งานจริง (In production)” ตามคู่มือ จะใช้ไฟล์เดียวลงชื่อเข้าใช้ได้หลายบัญชี (เฉพาะกรณีปล่อยเป็น “กำลังทดสอบ” จึงต้องเพิ่มแต่ละบัญชีใน Test users ของ Google Cloud)</li>
+        <li><strong>ลงชื่อเข้าใช้บัญชี Google แรก:</strong> ลงชื่อเข้าใช้จากแท็บ “บัญชี” แล้ว My Drive ทั้งหมดจะเมาท์อัตโนมัติ (หากติดตั้ง Dokan Library v2 ไว้จะเลือกโหมด USB เสมือนให้ก่อน มิฉะนั้นเป็นโหมดมาตรฐาน)</li>
+        <li><strong>เพิ่มบัญชีที่ 2 และบัญชีถัดไป:</strong> กด <strong>“เพิ่มบัญชี Google…”</strong> ในแท็บ “บัญชี” เพื่อลงชื่อเข้าใช้อีกบัญชี ระบบจะเมาท์ขนานกันโดยไม่ตัดการเชื่อมต่อบัญชีก่อนหน้า</li>
+        <li><strong>ตั้งอักษรไดรฟ์และชื่อแสดงผล:</strong> เปิด “ตั้งค่า” บนแต่ละการ์ดเพื่อปรับ <strong>“เมาท์เป็นไดรฟ์ USB เสมือน”</strong>, <strong>“อักษรไดรฟ์”</strong> (<code>อัตโนมัติ (จาก Z:)</code> หรือ <code>D:</code>–<code>Z:</code>) หรือ <strong>“เปลี่ยนชื่อ…”</strong> แล้วกด <strong>“ตกลง (ใช้การตั้งค่า)”</strong></li>
+      </ol>
+
+      <h2>4. ข้อควรระวังเมื่อใช้งานหลายบัญชีพร้อมกัน</h2>
+      <div class="warn">
+        <strong>การย้ายไฟล์ข้ามบัญชี สถานะ OAuth และการถอดไดรฟ์อย่างปลอดภัย</strong>
+        <ul>
+          <li><strong>ย้ายภายในบัญชีเดียวกันดาวน์โหลด 0 ไบต์ · ข้ามบัญชีต้องอัปโหลดใหม่:</strong> การย้าย เปลี่ยนชื่อ หรือทำสำเนาในบัญชีเดียวกันผ่าน <code>PlainDrive Explorer</code> ทำงานฝั่งเซิร์ฟเวอร์ Google Drive API โดยไม่ดาวน์โหลดลงเครื่อง (การทำสำเนาโฟลเดอร์จะคัดลอกทีละรายการและข้ามทางลัดหรือรายการที่ไม่มีสิทธิ์คัดลอก ส่วนการคัดลอกจากแอป Windows ภายนอกเป็นการอ่านเขียนตามปกติ) การคัดลอก/ย้ายจากบัญชี A ไป B จะถ่ายโอนข้อมูลและนับรวมในโควตา 750 GB/วันของบัญชีปลายทาง</li>
+          <li><strong>แนะนำให้ตั้งสถานะเป็น “ใช้งานจริง (In production)”:</strong> หากปล่อยหน้าจอขอความยินยอม OAuth ไว้ที่ “กำลังทดสอบ” จะต้องเพิ่มอีเมลทุกบัญชีเข้า “ผู้ใช้ทดสอบ” และเซสชันจะหมดอายุประมาณทุก 7 วัน</li>
+          <li><strong>วิธีถอดการเมาท์:</strong> ลบไดรฟ์ออกจากรายการ หรือกดเมนู <code>⋯</code> มุมขวาบนของการ์ดในแท็บ “บัญชี” แล้วเลือก “ออกจากระบบ…” หรือ “ลบบัญชี…” หากมีงานถ่ายโอนค้างอยู่ ไฟล์ซิงก์ยังส่งไม่เสร็จ หรือไฟล์เปิดค้างในแอปอื่น ระบบจะบล็อกไว้อย่างปลอดภัยเพื่อป้องกันข้อมูลเสียหาย</li>
+        </ul>
+      </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+      <h3>PlainDrive จำกัดจำนวนบัญชี Google ที่เมาท์พร้อมกันไหม?</h3>
+      <p>หลังปลดล็อกใบอนุญาตซื้อครั้งเดียว PlainDrive ไม่มีเพดานจำนวนบัญชีตายตัว สำหรับโหมด USB เสมือนจะผูกตามอักษรไดรฟ์ว่างของ Windows (D:–Z: สูงสุด 23 อักษร) ส่วนพื้นที่และโควตาเป็นไปตามแพ็กเกจของแต่ละบัญชี Google</p>
+      <h3>บัญชี Google ที่ 2 ต้องสร้างไฟล์ OAuth Client JSON ใหม่ไหม?</h3>
+      <p>โดยปกติไม่ต้องครับ ใช้ไฟล์ OAuth Client JSON จากโปรเจกต์ Google Cloud เดียวที่ตั้งสถานะเป็น “ใช้งานจริง” ร่วมกันได้หลายบัญชี (เฉพาะโหมด “กำลังทดสอบ” เท่านั้นที่ต้องเพิ่มอีเมลใน “ผู้ใช้ทดสอบ”)</p>
+      <h3>จะเผลอย้ายไฟล์จากบัญชี A ไปบัญชี B โดยไม่ตั้งใจไหม?</h3>
+      <p>แต่ละบัญชีแยกอักษรไดรฟ์ (เช่น Z:, Y:) หรือโฟลเดอร์รูตออกจากกันชัดเจน พร้อมแสดงข้อมูลบัญชีบนการ์ด จึงสับสนได้ยากมาก</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้รุ่นทดลองฟรีดูก่อน</h2>
+    <p>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยตั้งค่าเริ่มต้น เพื่อสัมผัสการใช้งานและความเร็วได้ทันทีผ่านไดรฟ์เดโมแบบอ่านอย่างเดียวในตัว โดยไม่ต้องมีคีย์เชื่อมต่อ OAuth (JSON) หรือลงชื่อเข้าใช้ Google สำหรับ Google Drive ของคุณเอง ให้ตรวจสอบการเชื่อมต่อเบื้องต้นก่อนซื้อ แล้วใช้งานได้ไม่จำกัดด้วยใบอนุญาตซื้อขาดครั้งเดียวในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (รุ่นทดลอง)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังรวมคู่มือใช้งาน PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">วิธีเมาท์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">วิธีเชื่อมต่อเข้ากับ Windows 11 File Explorer โดยไม่ต้องลงไดรเวอร์เสริมหรือสิทธิ์ผู้ดูแล</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">กลไกป้องกันการลบพลาดและการปิดก่อนบันทึกบนไดรฟ์เชื่อมคลาวด์</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+<nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Danh sách hướng dẫn</a> &gt; <span aria-current="page">Gắn đồng thời nhiều tài khoản Google luôn bật trong cùng 1 màn hình</span>
+  </nav>
+  <article>
+    <h1>Cách gắn đồng thời nhiều tài khoản Google (cá nhân, công việc, phụ) luôn bật trong cùng 1 màn hình</h1>
+    <div class="meta">Cập nhật: 21/12/2026 &middot; Thời gian đọc: ~4 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt nhanh (3 điểm chính)</strong>
+      <ul>
+          <li>PlainDrive hỗ trợ đăng nhập cùng lúc nhiều tài khoản Google và giữ nguyên trạng thái luôn gắn theo nguyên tắc <strong>1 tài khoản = toàn bộ bộ nhớ tài khoản (toàn bộ Drive của tôi)</strong>.</li>
+          <li>Không bị giới hạn 4 tài khoản như Google Drive cho máy tính, bạn có thể xếp song song tài khoản cá nhân, công việc và lưu trữ dưới dạng Ổ đĩa USB ảo (<code>Z:</code>, <code>Y:</code>) hoặc thư mục Chế độ Tiêu chuẩn.</li>
+          <li>Tích hợp bảo vệ thư mục gốc Drive của tôi khỏi đổi tên/xóa nhầm và chặn gỡ gắn an toàn khi còn tệp đang mở hoặc tác vụ truyền tải đang chạy.</li>
+      </ul>
+    </div>
+
+      <h2>1. Bất tiện thường gặp khi quản lý nhiều tài khoản Google</h2>
+      <p>Nhiều người tách riêng tài khoản cá nhân, tài khoản công việc và tài khoản phụ lưu ảnh, video. Việc chuyển đổi liên tục giữa các tab trình duyệt rất rườm rà, còn Google Drive cho máy tính cũng giới hạn tối đa 4 tài khoản cùng lúc.</p>
+      <p>Với PlainDrive, chỉ cần đăng nhập thêm tài khoản Google là toàn bộ Drive của tôi của từng tài khoản tự động được đăng ký và duy trì trạng thái luôn gắn suốt phiên đăng nhập mà không cần kết nối thủ công lại.</p>
+
+      <h2>2. Thiết kế tối giản «1 tài khoản = toàn bộ Drive của tôi luôn được gắn»</h2>
+      <p>Ưu tiên sự rõ ràng như ứng dụng chính thức, PlainDrive thống nhất thiết kế <strong>mỗi tài khoản Google luôn gắn toàn bộ bộ nhớ tài khoản (toàn bộ Drive của tôi)</strong>.</p>
+      <ul>
+        <li><strong>Thẻ ổ đĩa trực quan:</strong> Mỗi thẻ đều sắp xếp 3 nút đồng nhất —<code>Mở bằng PlainDrive</code> &rarr; <code>Mở trong Explorer</code> &rarr; <code>Cài đặt</code>— mở nhanh chỉ với một cú nhấp.</li>
+        <li><strong>Chế độ gắn riêng theo tài khoản:</strong> Kết hợp linh hoạt Chế độ Tiêu chuẩn không cần driver cho tài liệu công việc ngoại tuyến và Chế độ USB ảo (<code>Z:</code>) 0 byte SSD cho tài khoản video.</li>
+        <li><strong>Bảo vệ thư mục gốc Drive của tôi:</strong> Chặn thao tác đổi tên hoặc chuyển vào thùng rác nhầm trực tiếp lên thư mục gốc của ổ gắn (tệp và thư mục bên trong vẫn đổi tên và xóa bình thường).</li>
+      </ul>
+
+      <h2>3. Các bước thêm và gắn nhiều tài khoản cùng lúc</h2>
+      <ol>
+        <li><strong>Chuẩn bị 1 tệp JSON ứng dụng khách OAuth cá nhân duy nhất:</strong> Làm theo <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Hướng dẫn thiết lập Google API</a> và nhập vào PlainDrive. Khi đặt trạng thái xuất bản sang «Đang sản xuất» như hướng dẫn, cùng một tệp JSON có thể đăng nhập nhiều tài khoản (chỉ khi để ở chế độ «Thử nghiệm» mới cần thêm từng email vào mục Người dùng thử nghiệm trong Google Cloud).</li>
+        <li><strong>Đăng nhập tài khoản Google đầu tiên:</strong> Đăng nhập từ tab «Tài khoản», toàn bộ Drive của tôi sẽ tự động được gắn (ưu tiên Chế độ USB ảo nếu đã cài Dokan Library v2, ngược lại là Chế độ Tiêu chuẩn).</li>
+        <li><strong>Thêm tài khoản thứ 2 trở đi:</strong> Nhấn <strong>«Thêm tài khoản Google…»</strong> trên tab «Tài khoản» để đăng nhập tài khoản khác; tài khoản mới sẽ gắn song song mà không ngắt tài khoản trước.</li>
+        <li><strong>Tùy chỉnh ký tự ổ và tên hiển thị:</strong> Mở «Cài đặt» trên từng thẻ để bật <strong>«Gắn dưới dạng Ổ đĩa USB ảo»</strong>, chọn <strong>«Ký tự ổ đĩa»</strong> (<code>Tự động (từ Z:)</code> hoặc <code>D:</code>–<code>Z:</code>) hoặc <strong>«Đổi tên…»</strong> rồi nhấn <strong>«OK (Áp dụng cài đặt)»</strong>.</li>
+      </ol>
+
+      <h2>4. Lưu ý khi vận hành nhiều tài khoản song song</h2>
+      <div class="warn">
+        <strong>Di chuyển giữa các tài khoản, trạng thái OAuth và gỡ gắn an toàn</strong>
+        <ul>
+          <li><strong>Trong cùng tài khoản = 0 byte tải xuống; khác tài khoản = tải lên lại:</strong> Di chuyển, đổi tên hoặc nhân bản trong cùng tài khoản trên <code>PlainDrive Explorer</code> chạy phía máy chủ Google Drive API không tốn dung lượng tải xuống (nhân bản thư mục sao chép tuần tự từng mục và bỏ qua lối tắt hoặc mục không có quyền sao chép; sao chép từ ứng dụng Windows bên ngoài truyền đọc/ghi bình thường). Sao chép hoặc di chuyển từ tài khoản A sang B sẽ truyền dữ liệu và tính vào hạn mức 750 GB/ngày của tài khoản đích.</li>
+          <li><strong>Khuyên dùng trạng thái «Đang sản xuất»:</strong> Để màn hình đồng ý OAuth ở trạng thái «Thử nghiệm» buộc phải khai báo mọi email vào «Người dùng thử nghiệm» và phiên đăng nhập sẽ hết hạn sau khoảng 7 ngày.</li>
+          <li><strong>Thời điểm gỡ gắn:</strong> Để ngừng gắn thường trực, hãy xóa ổ khỏi danh sách hoặc mở menu <code>⋯</code> góc trên phải của thẻ tài khoản trong tab «Tài khoản» và chọn «Đăng xuất…» hoặc «Xóa tài khoản…». Nếu còn tác vụ truyền tải, tệp đồng bộ chưa gửi lên hoặc tệp đang mở trong ứng dụng khác, PlainDrive sẽ chặn an toàn để tránh hỏng dữ liệu.</li>
+        </ul>
+      </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+      <h3>PlainDrive có đặt giới hạn cố định số tài khoản Google gắn cùng lúc không?</h3>
+      <p>Sau khi mở khóa giấy phép mua một lần, PlainDrive không đặt trần cố định số tài khoản. Ở Chế độ USB ảo, số lượng gắn đồng thời phụ thuộc ký tự ổ Windows còn trống (D:–Z:, tối đa 23 ký tự), còn dung lượng và hạn mức theo gói của từng tài khoản Google.</p>
+      <h3>Tài khoản Google thứ 2 có cần tạo tệp JSON OAuth riêng không?</h3>
+      <p>Thường là không. Một tệp JSON OAuth của cùng một dự án Google Cloud ở trạng thái «Đang sản xuất» có thể xác thực nhiều tài khoản (chỉ ở trạng thái «Thử nghiệm» mới cần thêm email vào «Người dùng thử nghiệm»).</p>
+      <h3>Có lo chuyển nhầm tệp từ tài khoản A sang tài khoản B không?</h3>
+      <p>Mỗi tài khoản tách riêng theo ký tự ổ đĩa (như Z: và Y:) hoặc thư mục gốc độc lập kèm thông tin nhận diện trên thẻ, rất khó nhầm lẫn.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Dùng thử bản miễn phí trước</h2>
+    <p>Tải miễn phí từ Microsoft Store và nhấn “Dùng thử Ổ đĩa Demo không cần thiết lập” trong trình hướng dẫn khởi chạy để kiểm tra ngay cảm giác thao tác và tốc độ hiển thị qua Ổ đĩa Demo chỉ đọc tích hợp sẵn — không cần khóa kết nối OAuth (JSON) hay đăng nhập Google. Với Google Drive của riêng bạn, hãy chạy kiểm tra kết nối nhanh trước khi mua rồi sử dụng không giới hạn với giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách hướng dẫn PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cách gắn trực tiếp Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Tích hợp Google Drive vào Windows 11 Explorer không cần driver hay quyền admin</a></li>
+          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html" data-nav-page="./safe-google-drive-operations-trash-recovery-open-file-guard.html">Cơ chế ngăn xóa nhầm và bảo vệ tệp đang mở trên ổ đám mây</a></li>
+    </ul>
+  </section>
+  </div>
+
   <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
     <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <h2 id="store-pending-title" data-i18n="dialogTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dialogLeadPrefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dialogLeadSuffix">）。</span></p>
+      <p data-i18n="dialogBody">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
       <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dialogGithub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dialogClose">閉じる</button>
       </div>
     </form>
   </dialog>
-
-  <section class="related">
-    <h2>関連ガイド</h2>
-    <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
-          <li><a href="./google-drive-windows-native-explorer-without-driver.html">追加ドライバー・管理者権限なしで Windows 11 エクスプローラーに統合する方法</a></li>
-          <li><a href="./safe-google-drive-operations-trash-recovery-open-file-guard.html">クラウド直結ドライブでの誤削除・保存前終了を防ぐ安全設計</a></li>
-    </ul>
-  </section>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -694,20 +1659,382 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var TITLES = {
+    "ja": "複数の Google アカウント（個人・仕事・サブ）を同時に常時マウントして 1 画面で扱う方法",
+    "en": "How to Mount Multiple Google Accounts (Personal, Work, Secondary) Always-On in One Window | PlainDrive",
+    "zh-Hans": "同时常驻挂载多个 Google 账号（个人·工作·备用）并在同一界面统一管理｜PlainDrive",
+    "zh-Hant": "同時常駐掛載多個 Google 帳號（個人·工作·備用）並於單一畫面操作｜PlainDrive",
+    "ko": "여러 Google 계정(개인·업무·보조)을 동시에 상시 마운트해 한 화면에서 다루는 방법 | PlainDrive",
+    "es": "Cómo montar varias cuentas de Google (personal, trabajo, secundaria) a la vez desde una sola pantalla | PlainDrive",
+    "pt-BR": "Como montar várias contas Google (pessoal, trabalho, secundária) simultaneamente em uma única tela | PlainDrive",
+    "fr": "Monter plusieurs comptes Google (personnel, professionnel, secondaire) simultanément dans une seule interface | PlainDrive",
+    "de": "Mehrere Google-Konten (privat, beruflich, Zweitkonto) gleichzeitig dauerhaft in einer Ansicht nutzen | PlainDrive",
+    "id": "Cara Mount Beberapa Akun Google (Pribadi, Kerja, Cadangan) Sekaligus Selalu Aktif dalam 1 Layar | PlainDrive",
+    "th": "วิธีเมาท์หลายบัญชี Google (ส่วนตัว · งาน · สำรอง) พร้อมกันตลอดเวลาในหน้าจอเดียว | PlainDrive",
+    "vi": "Cách gắn đồng thời nhiều tài khoản Google (cá nhân, công việc, phụ) luôn bật trong cùng 1 màn hình | PlainDrive"
+};
+  var UI = {
+    "ja": {
+        "skip": "本文へスキップ",
+        "navAria": "サイトナビゲーション",
+        "navHow": "仕組み",
+        "navPricing": "価格",
+        "navFaq": "よくある質問",
+        "navArticles": "活用ガイド",
+        "navGuide": "API 設定ガイド",
+        "navSupport": "サポート",
+        "themeGroup": "外観テーマ",
+        "themeLight": "ライト",
+        "themeDark": "ダーク",
+        "themeAuto": "自動（OSの設定）",
+        "langLabel": "言語",
+        "footHome": "ホーム",
+        "footGuide": "Google API 設定ガイド",
+        "footSupport": "サポート",
+        "footContact": "お問い合わせ",
+        "footPrivacy": "プライバシーポリシー",
+        "storeAlt": "Microsoft Store からダウンロード",
+        "dialogTitle": "Microsoft Store 公開審査中",
+        "dialogLeadPrefix": "現在 Microsoft Store の公開審査中です（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。",
+        "dialogGithub": "GitHub でソースコードを見る",
+        "dialogClose": "閉じる"
+    },
+    "en": {
+        "skip": "Skip to main content",
+        "navAria": "Site navigation",
+        "navHow": "How it works",
+        "navPricing": "Pricing",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "API Setup",
+        "navSupport": "Support",
+        "themeGroup": "Color theme",
+        "themeLight": "Light",
+        "themeDark": "Dark",
+        "themeAuto": "Auto (System)",
+        "langLabel": "Language",
+        "footHome": "Home",
+        "footGuide": "Google API Setup Guide",
+        "footSupport": "Support",
+        "footContact": "Contact",
+        "footPrivacy": "Privacy Policy",
+        "storeAlt": "Download from Microsoft Store",
+        "dialogTitle": "Microsoft Store Certification in Progress",
+        "dialogLeadPrefix": "PlainDrive is currently undergoing Microsoft Store certification (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Once published, you will be able to download the free app from Microsoft Store (with a setup-free built-in Demo Drive) and unlock unlimited use with a one-time in-app license. Full source code and design docs are already public on GitHub.",
+        "dialogGithub": "View source code on GitHub",
+        "dialogClose": "Close"
+    },
+    "zh-Hans": {
+        "skip": "跳至正文",
+        "navAria": "站点导航",
+        "navHow": "原理",
+        "navPricing": "价格",
+        "navFaq": "常见问题",
+        "navArticles": "使用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支持",
+        "themeGroup": "外观主题",
+        "themeLight": "浅色",
+        "themeDark": "深色",
+        "themeAuto": "自动（跟随系统）",
+        "langLabel": "语言",
+        "footHome": "首页",
+        "footGuide": "Google API 配置指南",
+        "footSupport": "支持",
+        "footContact": "联系表单",
+        "footPrivacy": "隐私政策",
+        "storeAlt": "前往 Microsoft Store 下载",
+        "dialogTitle": "Microsoft Store 审核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在进行 Microsoft Store 上架审核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "审核通过后，您即可在 Microsoft Store 免费下载主程序（内置免配置演示驱动器）并在应用内一次性买断正式版授权。完整源代码与设计文档已在 GitHub 提前公开。",
+        "dialogGithub": "在 GitHub 查看源代码",
+        "dialogClose": "关闭"
+    },
+    "zh-Hant": {
+        "skip": "跳至主內容",
+        "navAria": "網站導覽",
+        "navHow": "運作方式",
+        "navPricing": "價格",
+        "navFaq": "常見問題",
+        "navArticles": "活用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支援",
+        "themeGroup": "外觀主題",
+        "themeLight": "淺色",
+        "themeDark": "深色",
+        "themeAuto": "自動（依系統設定）",
+        "langLabel": "語言",
+        "footHome": "首頁",
+        "footGuide": "Google API 設定指南",
+        "footSupport": "支援",
+        "footContact": "聯繫表單",
+        "footPrivacy": "隱私權政策",
+        "storeAlt": "前往 Microsoft Store 下載",
+        "dialogTitle": "Microsoft Store 審核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在進行 Microsoft Store 上架審核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "審核完成後，您即可自 Microsoft Store 免費下載主程式（內建免設定示範磁碟機），並於應用程式內一次買斷正式版授權。完整原始碼與設計文件已於 GitHub 搶先公開。",
+        "dialogGithub": "在 GitHub 檢視原始碼",
+        "dialogClose": "關閉"
+    },
+    "ko": {
+        "skip": "본문으로 건너뛰기",
+        "navAria": "사이트 탐색",
+        "navHow": "작동 방식",
+        "navPricing": "가격",
+        "navFaq": "자주 묻는 질문",
+        "navArticles": "활용 가이드",
+        "navGuide": "API 가이드",
+        "navSupport": "지원",
+        "themeGroup": "테마",
+        "themeLight": "라이트",
+        "themeDark": "다크",
+        "themeAuto": "자동 (시스템 설정)",
+        "langLabel": "언어",
+        "footHome": "홈",
+        "footGuide": "Google API 설정 가이드",
+        "footSupport": "지원",
+        "footContact": "문의하기",
+        "footPrivacy": "개인정보 처리방침",
+        "storeAlt": "Microsoft Store에서 다운로드",
+        "dialogTitle": "Microsoft Store 심사 진행 중",
+        "dialogLeadPrefix": "현재 Microsoft Store 공개 심사가 진행 중입니다 (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "심사가 완료되면 Microsoft Store에서 무료로 다운로드(별도 설정 없는 내장 데모 드라이브 포함)하고 앱 내 1회 구매 라이선스로 무제한 사용할 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.",
+        "dialogGithub": "GitHub에서 소스 코드 보기",
+        "dialogClose": "닫기"
+    },
+    "es": {
+        "skip": "Ir al contenido principal",
+        "navAria": "Navegación del sitio",
+        "navHow": "Cómo funciona",
+        "navPricing": "Precio",
+        "navFaq": "FAQ",
+        "navArticles": "Guías",
+        "navGuide": "Guía API",
+        "navSupport": "Soporte",
+        "themeGroup": "Tema de color",
+        "themeLight": "Claro",
+        "themeDark": "Oscuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Inicio",
+        "footGuide": "Guía de Google API",
+        "footSupport": "Soporte",
+        "footContact": "Contacto",
+        "footPrivacy": "Política de privacidad",
+        "storeAlt": "Descargar en Microsoft Store",
+        "dialogTitle": "Certificación de Microsoft Store en curso",
+        "dialogLeadPrefix": "PlainDrive se encuentra actualmente en proceso de certificación en Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "En cuanto se publique, podrás descargar la aplicación gratis desde Microsoft Store (con una unidad de demostración integrada sin configuración previa) y desbloquear el uso ilimitado con una licencia de pago único dentro de la app. El código fuente y la documentación técnica ya están disponibles en GitHub.",
+        "dialogGithub": "Ver código fuente en GitHub",
+        "dialogClose": "Cerrar"
+    },
+    "pt-BR": {
+        "skip": "Pular para o conteúdo principal",
+        "navAria": "Navegação do site",
+        "navHow": "Como funciona",
+        "navPricing": "Preço",
+        "navFaq": "FAQ",
+        "navArticles": "Guias",
+        "navGuide": "Guia da API",
+        "navSupport": "Suporte",
+        "themeGroup": "Tema de cores",
+        "themeLight": "Claro",
+        "themeDark": "Escuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Início",
+        "footGuide": "Guia de configuração da Google API",
+        "footSupport": "Suporte",
+        "footContact": "Contato",
+        "footPrivacy": "Política de privacidade",
+        "storeAlt": "Baixar na Microsoft Store",
+        "dialogTitle": "Certificação da Microsoft Store em andamento",
+        "dialogLeadPrefix": "O PlainDrive está atualmente em processo de certificação na Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Assim que for publicado, você poderá baixar o aplicativo gratuitamente na Microsoft Store (com uma unidade de demonstração integrada sem precisar configurar nada) e desbloquear o uso ilimitado com uma licença de pagamento único no app. O código-fonte e a documentação de design já estão públicos no GitHub.",
+        "dialogGithub": "Ver código-fonte no GitHub",
+        "dialogClose": "Fechar"
+    },
+    "fr": {
+        "skip": "Aller au contenu principal",
+        "navAria": "Navigation du site",
+        "navHow": "Fonctionnement",
+        "navPricing": "Tarif",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "Guide API",
+        "navSupport": "Assistance",
+        "themeGroup": "Thème de couleur",
+        "themeLight": "Clair",
+        "themeDark": "Sombre",
+        "themeAuto": "Automatique (système)",
+        "langLabel": "Langue",
+        "footHome": "Accueil",
+        "footGuide": "Guide de configuration Google API",
+        "footSupport": "Assistance",
+        "footContact": "Contact",
+        "footPrivacy": "Politique de confidentialité",
+        "storeAlt": "Télécharger sur le Microsoft Store",
+        "dialogTitle": "Certification Microsoft Store en cours",
+        "dialogLeadPrefix": "PlainDrive est actuellement en cours de certification sur le Microsoft Store (Store ID : ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Dès sa publication, vous pourrez télécharger l’application gratuitement sur le Microsoft Store (avec un lecteur de démonstration intégré sans configuration) et débloquer l’utilisation illimitée par achat unique intégré. Le code source et la documentation technique sont déjà publics sur GitHub.",
+        "dialogGithub": "Voir le code source sur GitHub",
+        "dialogClose": "Fermer"
+    },
+    "de": {
+        "skip": "Zum Hauptinhalt springen",
+        "navAria": "Seitennavigation",
+        "navHow": "Funktionen",
+        "navPricing": "Preis",
+        "navFaq": "FAQ",
+        "navArticles": "Ratgeber",
+        "navGuide": "API-Setup",
+        "navSupport": "Support",
+        "themeGroup": "Farbdesign",
+        "themeLight": "Hell",
+        "themeDark": "Dunkel",
+        "themeAuto": "Automatisch (System)",
+        "langLabel": "Sprache",
+        "footHome": "Start",
+        "footGuide": "Google-API-Anleitung",
+        "footSupport": "Support",
+        "footContact": "Kontakt",
+        "footPrivacy": "Datenschutz",
+        "storeAlt": "Im Microsoft Store herunterladen",
+        "dialogTitle": "Microsoft-Store-Prüfung läuft",
+        "dialogLeadPrefix": "PlainDrive befindet sich derzeit in der Erstzertifizierung im Microsoft Store (Store-ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Sobald die Freigabe erfolgt ist, können Sie die App kostenlos im Microsoft Store herunterladen (inklusive integriertem Demo-Laufwerk ohne Einrichtung) und per einmaligem In-App-Kauf uneingeschränkt freischalten. Quellcode und Entwurfsdokumentation sind bereits auf GitHub einsehbar.",
+        "dialogGithub": "Quellcode auf GitHub ansehen",
+        "dialogClose": "Schließen"
+    },
+    "id": {
+        "skip": "Lompat ke konten utama",
+        "navAria": "Navigasi situs",
+        "navHow": "Cara kerja",
+        "navPricing": "Harga",
+        "navFaq": "FAQ",
+        "navArticles": "Panduan",
+        "navGuide": "Panduan API",
+        "navSupport": "Dukungan",
+        "themeGroup": "Tema warna",
+        "themeLight": "Terang",
+        "themeDark": "Gelap",
+        "themeAuto": "Otomatis (sistem)",
+        "langLabel": "Bahasa",
+        "footHome": "Beranda",
+        "footGuide": "Panduan Penyiapan Google API",
+        "footSupport": "Dukungan",
+        "footContact": "Kontak",
+        "footPrivacy": "Kebijakan Privasi",
+        "storeAlt": "Unduh dari Microsoft Store",
+        "dialogTitle": "Sedang Dalam Peninjauan Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive saat ini sedang menjalani proses sertifikasi Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Setelah diterbitkan, Anda dapat mengunduh aplikasi secara gratis dari Microsoft Store (lengkap dengan Drive Demo bawaan tanpa penyiapan) dan membuka penggunaan tak terbatas melalui lisensi sekali bayar dalam aplikasi. Kode sumber dan dokumen desain sudah tersedia secara publik di GitHub.",
+        "dialogGithub": "Lihat kode sumber di GitHub",
+        "dialogClose": "Tutup"
+    },
+    "th": {
+        "skip": "ข้ามไปยังเนื้อหาหลัก",
+        "navAria": "การนำทางเว็บไซต์",
+        "navHow": "หลักการทำงาน",
+        "navPricing": "ราคา",
+        "navFaq": "คำถามที่พบบ่อย",
+        "navArticles": "คู่มือใช้งาน",
+        "navGuide": "ตั้งค่า API",
+        "navSupport": "ช่วยเหลือ",
+        "themeGroup": "ธีมสี",
+        "themeLight": "สว่าง",
+        "themeDark": "มืด",
+        "themeAuto": "อัตโนมัติ (ตามระบบ)",
+        "langLabel": "ภาษา",
+        "footHome": "หน้าแรก",
+        "footGuide": "คู่มือการตั้งค่า Google API",
+        "footSupport": "ช่วยเหลือ",
+        "footContact": "ติดต่อเรา",
+        "footPrivacy": "นโยบายความเป็นส่วนตัว",
+        "storeAlt": "ดาวน์โหลดจาก Microsoft Store",
+        "dialogTitle": "อยู่ระหว่างการตรวจสอบบน Microsoft Store",
+        "dialogLeadPrefix": "ขณะนี้ PlainDrive อยู่ระหว่างขั้นตอนการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ")",
+        "dialogBody": "เมื่อเผยแพร่เสร็จสิ้น คุณจะสามารถดาวน์โหลดแอปได้ฟรีจาก Microsoft Store (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และปลดล็อกการใช้งานไม่จำกัดด้วยใบอนุญาตซื้อครั้งเดียวในแอป ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub",
+        "dialogGithub": "ดูซอร์สโค้ดบน GitHub",
+        "dialogClose": "ปิด"
+    },
+    "vi": {
+        "skip": "Chuyển đến nội dung chính",
+        "navAria": "Điều hướng trang",
+        "navHow": "Cách hoạt động",
+        "navPricing": "Giá",
+        "navFaq": "Câu hỏi thường gặp",
+        "navArticles": "Hướng dẫn",
+        "navGuide": "Thiết lập API",
+        "navSupport": "Hỗ trợ",
+        "themeGroup": "Giao diện màu",
+        "themeLight": "Sáng",
+        "themeDark": "Tối",
+        "themeAuto": "Tự động (hệ thống)",
+        "langLabel": "Ngôn ngữ",
+        "footHome": "Trang chủ",
+        "footGuide": "Hướng dẫn thiết lập Google API",
+        "footSupport": "Hỗ trợ",
+        "footContact": "Liên hệ",
+        "footPrivacy": "Chính sách quyền riêng tư",
+        "storeAlt": "Tải xuống từ Microsoft Store",
+        "dialogTitle": "Đang chờ duyệt trên Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Ngay khi được phát hành, bạn có thể tải ứng dụng miễn phí từ Microsoft Store (kèm Ổ đĩa Demo tích hợp không cần thiết lập) và mở khóa sử dụng không giới hạn bằng giấy phép mua một lần trong ứng dụng. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.",
+        "dialogGithub": "Xem mã nguồn trên GitHub",
+        "dialogClose": "Đóng"
+    }
+};
 
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = root.getAttribute('data-lang') || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -730,26 +2057,86 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var base = a.getAttribute('data-nav-page');
+      if (base) {
+        a.setAttribute('href', base + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) {
+      footerCopy.textContent = (code === 'ja')
+        ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive'
+        : '\u00A9 hinatamaxxx \u00B7 PlainDrive';
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
         if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
+          ev.preventDefault();
+          if (!dialog.open) { dialog.showModal(); }
         }
       });
     });

@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と 0 バイト運用の解決策</title>
 <meta name="description" content="「ストリーミング」設定なのにパソコン版 Google ドライブで C ドライブの空き容量が減り続ける原因を解説し、PlainDrive の仮想 USB モード（SSD 消費 0 バイト）や標準モードの「空き領域を増やす」による解決策を紹介します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-desktop-cache-bloat-fix.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,47 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    var navLangs = Array.isArray(navigator.languages) ? navigator.languages : [];
+    for (var i = 0; i < navLangs.length; i++) {
+      lang = normLang(navLangs[i]);
+      if (lang) { break; }
+    }
+    if (!lang) { lang = normLang(navigator.language || navigator.userLanguage) || 'en'; }
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +100,20 @@
       "description": "「ストリーミング」設定なのにパソコン版 Google ドライブで C ドライブの空き容量が減り続ける原因を解説し、PlainDrive の仮想 USB モード（SSD 消費 0 バイト）や標準モードの「空き領域を増やす」による解決策を紹介します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -235,10 +302,24 @@
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
@@ -292,6 +373,7 @@
     vertical-align: middle;
   }
 
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
   .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
@@ -535,7 +617,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +643,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</span>
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</span>
   </nav>
   <article>
     <h1>パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と 0 バイト運用の解決策</h1>
@@ -645,45 +740,893 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
 
+<section class="related">
+    <h2>関連ガイド</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放するストリーミング活用術</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Usage Guides</a> &gt; <span aria-current="page">Why Google Drive for Desktop Bloats Your C: Drive Cache and How to Fix It</span>
+  </nav>
+  <article>
+    <h1>Why Google Drive for Desktop Bloats Your C: Drive Cache and How to Switch to 0-Byte Usage</h1>
+    <div class="meta">Updated: Dec 21, 2026 &middot; Read time: ~4 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Key Takeaways (3-Line Summary)</strong>
+      <ul>
+          <li>Even when Google Drive for desktop is set to "Stream files," it writes the body of viewed and played files into <code>AppData\Local\Google\DriveFS\content_cache</code>, shrinking C: drive free space as you open large files.</li>
+          <li>PlainDrive’s <strong>Virtual USB Drive Mode (D:–Z:)</strong> streams via HTTP <code>Range</code> and a 1 MiB RAM read-ahead buffer without writing file bodies to your local SSD (0 bytes, excluding small app metadata/temp exports), eliminating cache cleanup altogether.</li>
+          <li>If you cannot install extra drivers, PlainDrive’s <strong>Standard Mode (Windows 11 Cloud Files API)</strong> downloads only what you open and lets you reclaim space immediately via right-click "Free up space."</li>
+      </ul>
+    </div>
+
+      <h2>1. Why C: Drive Space Shrinks Even in "Stream Files" Mode</h2>
+      <p>Google Drive for desktop offers two sync modes—"Mirror files" and "Stream files"—and many users assume streaming consumes almost no SSD space. In reality, even in streaming mode, the client saves the contents of videos, photos, and ZIP archives you open into a local <code>content_cache</code> folder to speed up future reads.</p>
+      <p>As a result, simply previewing a few multi-gigabyte videos or large image folders can silently consume tens of gigabytes on your C: drive or trigger "Low Disk Space" warnings in the middle of video playback.</p>
+
+      <h2>2. Common Workarounds and Their Limitations</h2>
+      <ul>
+        <li><strong>Lowering the cache cap or deleting the cache folder manually:</strong> Free space returns temporarily, but repeatedly opening large files causes constant re-download and deletion cycles that add wear (TBW) to your SSD.</li>
+        <li><strong>Moving the cache folder to a secondary drive:</strong> Not an option on thin-and-light 256 GB / 512 GB laptops that only have a single internal C: drive.</li>
+        <li><strong>Downloading from the browser and deleting each time:</strong> Prevents opening cloud files directly in desktop apps and hurts daily workflow speed.</li>
+      </ul>
+
+      <h2>3. Two Ways PlainDrive Stops Cache Bloat at the Root</h2>
+      <h3>Method A: Virtual USB Drive Mode (D:–Z:) for 0-Byte File-Body Caching</h3>
+      <p>Install open-source <code>Dokan Library v2</code> separately and enable <strong>Virtual USB Drive Mode</strong> in drive settings. PlainDrive fetches only the requested ranges from Google Drive API v3 over HTTP <code>Range</code> and delivers them through a 1 MiB sliding RAM buffer—leaving zero file bodies on your local SSD after viewing or playback.</p>
+      <p>When archiving large files to the cloud, drag and drop (or paste) them straight into the dedicated "Open in PlainDrive" Explorer to upload directly to Google Drive with zero temporary local copies.</p>
+
+      <h3>Method B: Standard Mode (Cloud Files API) + Right-Click "Free Up Space"</h3>
+      <p>On work PCs where extra drivers cannot be installed, use <strong>Standard Mode</strong> (the default when Dokan is absent, powered by Windows 11’s built-in <code>cldapi.dll</code>). Files you open (including those opened from connected <code>PlainDrive Explorer</code>), files saved or copied into the sync folder, and files marked "Always keep on this device" live under <code>%USERPROFILE%\PlainDrive\&lt;drive name&gt;</code>; once synced and closed, right-click and choose <strong>"Free up space"</strong> to return them to cloud-only (<code>☁</code>) immediately.</p>
+
+      <div class="warn">
+        <strong>Checklist When Switching (Metadata Exceptions &amp; 16 MiB Limit)</strong>
+        <ul>
+          <li>Even in Virtual USB Mode, local storage is used for small management data such as settings, sync state, and diagnostic logs (<code>%APPDATA%\PlainDrive</code> and <code>%LOCALAPPDATA%\PlainDrive</code>; virtualized under <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> and <code>...\LocalCache\Local\PlainDrive</code> in Microsoft Store MSIX), temporary files for built-in Demo Drive or offline viewing (<code>%TEMP%\PlainDrive-open</code>), and “Save to PC…” exports.</li>
+          <li>Virtual USB Mode does not support partial overwrite, append, or backward-seek direct export on existing files larger than 16 MiB (approx. 16.8 MB)—new sequential uploads and full-file overwrites from offset 0 are supported. Use Standard Mode for drives where you frequently overwrite large production files in place.</li>
+          <li>When migrating from Google Drive for desktop, verify there are no pending unsynced uploads before exiting or removing the official app to avoid confusion from mounting the same account twice.</li>
+        </ul>
+      </div>
+
+    <h2>Frequently Asked Questions</h2>
+      <h3>Can I try PlainDrive without uninstalling Google Drive for desktop?</h3>
+      <p>Yes. PlainDrive talks directly to Google Drive API v3 and runs independently of Google Drive for desktop. Clicking "Try Demo Drive without setup" in the first-launch wizard lets you test the interface without signing in to Google.</p>
+      <h3>Does playing a 10 GB video in Virtual USB Mode really keep SSD free space untouched?</h3>
+      <p>Yes. PlainDrive itself does not write file bodies to your local SSD and streams through a 1 MiB RAM read-ahead buffer, so PlainDrive’s own file-cache usage during playback is 0 bytes (excluding any temporary thumbnails created by your media player).</p>
+      <h3>Are locally stored files in Standard Mode deleted automatically?</h3>
+      <p>In Standard Mode, files you opened or pinned with "Always keep on this device" stay local until you right-click the file or folder and select "Free up space," which frees the space immediately.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the free trial first</h2>
+    <p>Download for free from Microsoft Store and click "Try Demo Drive without setup" in the first-launch wizard to immediately test the feel and speed of the app with the built-in read-only Demo Drive—no OAuth connection key (JSON) and no Google login required. For your own Google Drive, run the quick pre-purchase connection check and unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Download for free (Trial)</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Usage Guides</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">How to Mount Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:)</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Google Drive for Desktop vs. rclone mount vs. PlainDrive: Differences & How to Choose</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming Workflows to Free Up an SSD Filled with 4K Videos, RAW Photos & AI Assets</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+<nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南一览</a> &gt; <span aria-current="page">桌面版 Google 云端硬盘 C 盘缓存膨胀原因与解决策</span>
+  </nav>
+  <article>
+    <h1>桌面版 Google 云端硬盘导致 C 盘缓存持续膨胀的原因与 0 字节方案</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 预计阅读：约 4 分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文要点（3 行速览）</strong>
+      <ul>
+          <li>即使桌面版 Google 云端硬盘设为“流式传输文件”，仍会把浏览和播放过的文件本体囤积到 <code>AppData\Local\Google\DriveFS\content_cache</code>，大文件看得越多 C 盘剩余空间越少。</li>
+          <li>PlainDrive 的<strong>虚拟 USB 驱动器模式（D:～Z:）</strong>通过 HTTP <code>Range</code> 与 RAM 1 MiB 预读流式访问，不将文件本体写入本地 SSD（0 字节，管理数据等除外），彻底省去清理缓存的麻烦。</li>
+          <li>若不便安装额外驱动，使用 PlainDrive <strong>标准模式（Windows 11 Cloud Files API）</strong>按需打开文件，用完右键“释放空间”即可立刻收回 SSD 容量。</li>
+      </ul>
+    </div>
+
+      <h2>1. 为何选了“流式传输”后 C 盘空间仍不断减少</h2>
+      <p>桌面版 Google 云端硬盘提供“镜像文件”和“流式传输文件”两种方式，许多人以为后者几乎不占 SSD。实际上，即便开启流式传输，官方客户端也会把您打开过的视频、照片与 ZIP 压缩包本体陆续写入本地 <code>content_cache</code> 目录，以加速下次读取。</p>
+      <p>结果往往只是预览了几段数 GB 的视频或大量图片文件夹，C 盘可用空间便悄然减少几十 GB，甚至在播放视频中途弹出“磁盘空间不足”警告。</p>
+
+      <h2>2. 常见临时应付手段及其局限</h2>
+      <ul>
+        <li><strong>手动调小缓存上限或定期删除缓存目录：</strong>只能暂时腾出空间，连续打开大文件时会反复下载并删除，不断增加 SSD 写入损耗（TBW）。</li>
+        <li><strong>把缓存目录迁移到其他分区或硬盘：</strong>对于只有单个 C 盘的 256GB / 512GB 轻薄本根本无盘可迁。</li>
+        <li><strong>每次通过浏览器下载看完再删：</strong>无法直接用本地软件打开云端文件，工作效率大打折扣。</li>
+      </ul>
+
+      <h2>3. 用 PlainDrive 从根源杜绝缓存膨胀的 2 种方式</h2>
+      <h3>方法 A：虚拟 USB 驱动器模式（D:～Z:）实现文件本体缓存 0 字节</h3>
+      <p>单独安装开源 <code>Dokan Library v2</code> 并在驱动器设置中开启<strong>虚拟 USB 驱动器模式</strong>后，PlainDrive 仅通过 HTTP <code>Range</code> 从 Google Drive API v3 拉取所需片段，经 RAM 1 MiB 滑动缓冲交给应用程序，播放和浏览结束后本地 SSD 不残留任何文件本体。</p>
+      <p>需要将大文件归档至云端时，直接拖放（或粘贴）进“在 PlainDrive 中打开”的专用资源管理器，即可不生成本地临时副本直接上传至 Google 云端硬盘。</p>
+
+      <h3>方法 B：标准模式（Cloud Files API）＋ 右键“释放空间”</h3>
+      <p>在无法安装额外驱动的公司电脑上，可选用基于 Windows 11 原生 <code>cldapi.dll</code> 的<strong>标准模式</strong>（未装 Dokan 时的默认模式）。仅打开过的文件（含从在线 <code>PlainDrive 资源管理器</code> 打开的文件）、新保存或复制到同步目录的文件，以及设为“始终保留在此设备上”的文件会暂存于 <code>%USERPROFILE%\PlainDrive\&lt;驱动器名&gt;</code>；用完后对已同步且未占用的文件右键点击<strong>“释放空间”</strong>，即可瞬间退回仅云端（<code>☁</code>）状态。</p>
+
+      <div class="warn">
+        <strong>切换时的确认要点（管理数据例外与 16 MiB 限制）</strong>
+        <ul>
+          <li>虚拟 USB 模式下，应用配置、同步状态、诊断日志等少量管理数据（<code>%APPDATA%\PlainDrive</code> 与 <code>%LOCALAPPDATA%\PlainDrive</code>；Microsoft Store 版 MSIX 虚拟化于 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 及 <code>...\LocalCache\Local\PlainDrive</code>）、内置演示驱动器或离线打开临时区（<code>%TEMP%\PlainDrive-open</code>）与“保存到电脑…”导出仍使用本地存储。</li>
+          <li>虚拟 USB 模式不支持对超过 16 MiB（约 16.8 MB）的已有文件进行局部覆盖、追加或回退寻址直接写入（支持从头新建和整文件覆盖）。需要频繁原地覆盖大型工程文件的驱动器建议搭配标准模式使用。</li>
+          <li>从桌面版 Google 云端硬盘迁移时，请先确认官方客户端没有尚未上传完成的队列，再退出或整理官方应用，以免双重挂载带来混淆。</li>
+        </ul>
+      </div>
+
+    <h2>常见问题</h2>
+      <h3>不卸载桌面版 Google 云端硬盘也能试用 PlainDrive 吗？</h3>
+      <p>可以。PlainDrive 直接与 Google Drive API v3 通信，完全独立于桌面版 Google 云端硬盘运行。点击首次向导中的“免设置试用演示驱动器”甚至无需登录 Google 即可先体验手感。</p>
+      <h3>在虚拟 USB 模式下播放 10 GB 视频真的不会减少 SSD 空间吗？</h3>
+      <p>是的。PlainDrive 自身不将文件本体写入本地 SSD，而是通过内存 1 MiB 预读缓冲流式播放，播放过程中 PlainDrive 侧的文件缓存占用为 0 字节（播放器自身生成的临时缩略图等除外）。</p>
+      <h3>标准模式下保存在本地的文件会自动删除吗？</h3>
+      <p>标准模式会保留您打开过或标记“始终保留在此设备上”的文件。不再需要时，右键点击文件或文件夹选择“释放空间”即可立即清理。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先试试免费体验版</h2>
+    <p>从 Microsoft Store 免费下载并在首次设置向导中点击“免设置试用演示驱动器”，无需 OAuth 连接密钥（JSON）也无需登录 Google，即可直接通过应用内置只读演示驱动器体验操作手感和响应速度。连接您自己的 Google 云端硬盘时，先在购买前完成简易连接检查，再通过应用内一次性买断授权（无月费）无限使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（体验版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">在 Windows 11 上将 Google 云端硬盘直接挂载为 SSD 消耗 0 字节的虚拟 USB 驱动器（D:/Z:）</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">桌面版 Google 云端硬盘·rclone mount·PlainDrive 的差异与选型指南</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">用流式访问解放被 4K 视频、RAW 照片与生成式 AI 素材塞满的 SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+<nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南一覽</a> &gt; <span aria-current="page">電腦版 Google 雲端硬碟 C 槽快取膨脹原因與解法</span>
+  </nav>
+  <article>
+    <h1>電腦版 Google 雲端硬碟造成 C 槽快取膨脹的原因與 0 位元組運用解法</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約 4 分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 行重點）</strong>
+      <ul>
+          <li>電腦版 Google 雲端硬碟即使設為「串流檔案」，仍會將瀏覽與播放過的檔案本體不斷累積到 <code>AppData\Local\Google\DriveFS\content_cache</code>，開啟越多大檔 C 槽空間就越吃緊。</li>
+          <li>改用 PlainDrive 的<strong>虛擬 USB 磁碟機模式（D:～Z:）</strong>，以 HTTP <code>Range</code> 與 RAM 1 MiB 預讀進行串流，檔案本體不寫入本機 SSD（0 位元組，管理資料等除外），省去手動清快取的煩惱。</li>
+          <li>若不便安裝額外驅動程式，也能以 PlainDrive <strong>標準模式（Windows 11 Cloud Files API）</strong>按需開啟檔案，用完右鍵「釋放空間」即可立即回收空間。</li>
+      </ul>
+    </div>
+
+      <h2>1. 明明設為「串流檔案」，為何 C 槽空間仍不斷減少</h2>
+      <p>電腦版 Google 雲端硬碟提供「鏡像檔案」與「串流檔案」兩種模式，許多人以為選串流就幾乎不佔 SSD。但實際上為了加速下次開啟，串流模式依然會把看過的影片、照片與 ZIP 檔案本體陸續寫入本機的 <code>content_cache</code> 資料夾。</p>
+      <p>結果只要預覽幾支數 GB 的影片或大量圖片資料夾，C 槽可用空間就會不知不覺少掉幾十 GB，甚至看片看到一半跳出「磁碟空間不足」警告。</p>
+
+      <h2>2. 常見應急做法與其瓶頸</h2>
+      <ul>
+        <li><strong>手動調低快取上限或刪除快取資料夾：</strong>空間雖暫時回來，但連續開啟大檔時會不斷重複下載與刪除，持續加重 SSD 寫入耗損（TBW）。</li>
+        <li><strong>將快取位置改至其他磁碟機：</strong>單一 C 槽的 256GB / 512GB 輕薄筆電根本沒有第二顆硬碟可搬移。</li>
+        <li><strong>每次用瀏覽器下載看完再刪：</strong>無法直接用本機軟體開啟檔案，作業效率大幅滑落。</li>
+      </ul>
+
+      <h2>3. 用 PlainDrive 從根本終結快取膨脹的 2 種做法</h2>
+      <h3>方法 A：虛擬 USB 磁碟機模式（D:～Z:）達成檔案本體快取 0 位元組</h3>
+      <p>另行安裝開源 <code>Dokan Library v2</code> 並於設定開啟<strong>虛擬 USB 磁碟機模式</strong>後，PlainDrive 僅透過 HTTP <code>Range</code> 自 Google Drive API v3 讀取必要區段，經由 RAM 1 MiB 滑動緩衝區交給應用程式，播完或看完後本機 SSD 不會留下任何檔案本體。</p>
+      <p>想將大檔備份至雲端時，只要拖放（或貼上）到「以 PlainDrive 開啟」的專用檔案總管，即可免建立本機暫存複本直接上傳至 Google 雲端硬碟。</p>
+
+      <h3>方法 B：標準模式（Cloud Files API）＋ 右鍵「釋放空間」</h3>
+      <p>在無法安裝額外驅動程式的公司電腦上，可使用 Windows 11 原生 <code>cldapi.dll</code> 的<strong>標準模式</strong>（未安裝 Dokan 時的預設）。僅開啟過的檔案（含自連線中的 <code>PlainDrive 檔案總管</code> 開啟者）、新存或複製進同步資料夾的檔案及「永遠保留在此裝置上」的檔案會存於 <code>%USERPROFILE%\PlainDrive\&lt;磁碟機名稱&gt;</code>；用畢後對已同步且未開啟的項目右鍵選<strong>「釋放空間」</strong>，就能立刻回復僅存雲端（<code>☁</code>）狀態。</p>
+
+      <div class="warn">
+        <strong>切換時的確認重點（管理資料例外與 16 MiB 限制）</strong>
+        <ul>
+          <li>即便在虛擬 USB 模式下，設定、同步狀態與診斷記錄等小型管理資料（<code>%APPDATA%\PlainDrive</code> 與 <code>%LOCALAPPDATA%\PlainDrive</code>；Microsoft Store 版 MSIX 虛擬化於 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 及 <code>...\LocalCache\Local\PlainDrive</code>）、內建示範磁碟機或離線開啟暫存區（<code>%TEMP%\PlainDrive-open</code>）與「儲存至電腦…」匯出仍會使用本機空間。</li>
+          <li>虛擬 USB 模式不支援對超過 16 MiB（約 16.8 MB）既有檔案進行局部覆寫、附加或回捲直接寫出（支援從頭新建與整檔覆寫）。頻繁原地覆寫大型專案檔的磁碟機建議改用標準模式。</li>
+          <li>從電腦版 Google 雲端硬碟轉移前，請先確認沒有尚未同步完成的上傳佇列，再結束或整理官方程式以免雙重掛載造成混亂。</li>
+        </ul>
+      </div>
+
+    <h2>常見問題</h2>
+      <h3>不移除電腦版 Google 雲端硬碟也能先試用 PlainDrive 嗎？</h3>
+      <p>可以。PlainDrive 直接連線至 Google Drive API v3，與電腦版 Google 雲端硬碟完全獨立運作。點擊首次精靈的「免設定試用示範磁碟機」免登入 Google 就能搶先體驗。</p>
+      <h3>在虛擬 USB 模式下播放 10 GB 影片真的不會吃掉 SSD 空間嗎？</h3>
+      <p>是的。PlainDrive 本身不將檔案本體寫入本機 SSD，僅透過 RAM 1 MiB 預讀緩衝區串流，播放期間 PlainDrive 端的檔案快取消耗為 0 位元組（播放軟體自行產生的暫存縮圖等除外）。</p>
+      <h3>標準模式下存在本機的檔案會自動刪除嗎？</h3>
+      <p>標準模式會保留您開啟過或設為「永遠保留在此裝置上」的檔案。不再需要時右鍵點選資料夾或檔案並按「釋放空間」即可立刻釋出。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先試試免費體驗版</h2>
+    <p>從 Microsoft Store 免費下載並於首次設定精靈中點擊「免設定試用示範磁碟機」，無需 OAuth 連線金鑰（JSON）也不用登入 Google，就能立即以應用程式內建唯讀示範磁碟機體驗操作手感與顯示速度。若要使用自己的 Google 雲端硬碟，於購買前完成簡易連線檢查後，透過應用程式內一次買斷授權（無月費）即可無限制使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（體驗版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">在 Windows 11 上將 Google 雲端硬碟直接掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">電腦版 Google 雲端硬碟·rclone mount·PlainDrive 的差異與挑選方式</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">釋放被 4K 影片、RAW 照片與生成式 AI 素材塞滿的 SSD 串流活用術</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+<nav class="breadcrumb" aria-label="이동 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드 목록</a> &gt; <span aria-current="page">데스크톱용 Google 드라이브 C 드라이브 캐시 비대화 원인과 해결책</span>
+  </nav>
+  <article>
+    <h1>데스크톱용 Google 드라이브에서 C 드라이브 캐시가 비대화되는 원인과 0바이트 운용 해결책</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 읽는 시간: 약 4분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 요약 (3줄 정리)</strong>
+      <ul>
+          <li>데스크톱용 Google 드라이브는 ‘파일 스트리밍’ 설정에서도 열람·재생한 파일 본체를 <code>AppData\Local\Google\DriveFS\content_cache</code>에 계속 쌓기 때문에 큰 파일을 열수록 C 드라이브 여유 공간이 줄어듭니다.</li>
+          <li>PlainDrive의 <strong>가상 USB 드라이브 모드(D:–Z:)</strong>는 HTTP <code>Range</code>와 RAM 1 MiB 선읽기로 파일 본체를 로컬 SSD에 쓰지 않아(0바이트, 관리 데이터 등 제외) 캐시 청소 수고 자체를 없앱니다.</li>
+          <li>추가 드라이버를 설치할 수 없는 환경에서는 PlainDrive <strong>표준 모드(Windows 11 Cloud Files API)</strong>로 필요한 파일만 열고, 사용 후 우클릭 ‘공간 늘리기’로 즉시 용량을 되돌릴 수 있습니다.</li>
+      </ul>
+    </div>
+
+      <h2>1. ‘스트리밍’ 설정인데도 C 드라이브 여유 공간이 줄어드는 구조</h2>
+      <p>데스크톱용 Google 드라이브에는 ‘파일 미러링’과 ‘파일 스트리밍’ 두 방식이 있어 후자를 택하면 SSD를 거의 쓰지 않을 것이라 생각하기 쉽습니다. 하지만 실제로는 스트리밍 설정이라도 열어 본 영상·사진·ZIP 등의 본체를 다음 로딩 가속을 위해 로컬 <code>content_cache</code> 폴더에 차례로 저장합니다.</p>
+      <p>그 결과 몇 GB짜리 영상이나 대량 이미지 폴더를 미리 보기만 했는데도 C 드라이브 여유 공간이 수십 GB 단위로 줄어들거나 영상 시청 도중 ‘디스크 공간 부족’ 경고가 뜨는 문제가 자주 발생합니다.</p>
+
+      <h2>2. 흔한 대처법과 그 한계</h2>
+      <ul>
+        <li><strong>캐시 상한을 줄이거나 캐시 폴더를 수동 삭제:</strong> 일시적으로 공간이 돌아오지만 큰 파일을 연달아 열 때마다 재다운로드와 삭제가 반복되어 SSD 쓰기 수명(TBW)을 계속 소모합니다.</li>
+        <li><strong>캐시 저장 위치를 다른 드라이브로 이동:</strong> C 드라이브 단일 구성인 256GB / 512GB 슬림 노트북에서는 선택지 자체가 없습니다.</li>
+        <li><strong>매번 브라우저에서 다운로드 후 삭제:</strong> 로컬 앱으로 클라우드 파일을 직접 열 수 없어 작업 효율이 크게 떨어집니다.</li>
+      </ul>
+
+      <h2>3. PlainDrive로 캐시 비대화를 근본적으로 막는 2가지 운용</h2>
+      <h3>방법 A: 가상 USB 드라이브 모드(D:–Z:)로 파일 본체 캐시 0바이트</h3>
+      <p>오픈소스 <code>Dokan Library v2</code>를 별도 설치하고 드라이브 설정에서 <strong>가상 USB 드라이브 모드</strong>를 선택하면, PlainDrive는 Google Drive API v3에서 필요한 구간만 HTTP <code>Range</code>로 읽어 RAM의 1 MiB 슬라이딩 버퍼를 거쳐 앱으로 전달합니다. 재생이나 열람이 끝나도 로컬 SSD에는 파일 본체가 전혀 남지 않습니다.</p>
+      <p>대용량 파일을 클라우드로 올릴 때도 ‘PlainDrive로 열기’ 전용 탐색기에 드래그 앤 드롭(또는 붙여넣기)하면 로컬 임시 복사본 없이 그대로 Google 드라이브로 직접 업로드됩니다.</p>
+
+      <h3>방법 B: 표준 모드(Cloud Files API) + 우클릭 ‘공간 늘리기’</h3>
+      <p>회사 PC처럼 추가 드라이버 설치가 어려운 환경에서는 Windows 11 기본 <code>cldapi.dll</code>을 쓰는 <strong>표준 모드</strong>(Dokan 미설치 시 기본값)를 선택할 수 있습니다. 열어 본 파일(연결된 <code>PlainDrive 탐색기</code>에서 연 항목 포함), 동기화 폴더에 새로 저장·복사한 파일, ‘이 디바이스에 항상 유지’로 지정한 파일이 <code>%USERPROFILE%\PlainDrive\&lt;드라이브명&gt;</code> 아래에 저장되며, 사용 후 동기화 완료 및 미사용 상태에서 우클릭 <strong>‘공간 늘리기’</strong>만 누르면 즉시 클라우드 전용(<code>☁</code>)으로 되돌려 용량을 확보합니다.</p>
+
+      <div class="warn">
+        <strong>전환 시 확인 사항 (관리 데이터 예외 및 16 MiB 제한)</strong>
+        <ul>
+          <li>가상 USB 모드에서도 설정·동기화 상태·진단 로그 같은 소량의 관리 데이터(<code>%APPDATA%\PlainDrive</code>, <code>%LOCALAPPDATA%\PlainDrive</code> — Microsoft Store MSIX 버전에서는 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 및 <code>...\LocalCache\Local\PlainDrive</code>로 가상화), 내장 데모 드라이브나 오프라인 열람 시 임시 영역(<code>%TEMP%\PlainDrive-open</code>), ‘PC에 저장…’ 내보내기에는 로컬 스토리지를 사용합니다.</li>
+          <li>가상 USB 모드에서는 16 MiB(약 16.8 MB) 초과 기존 파일의 부분 덮어쓰기·추가 기록이나 뒤로 탐색 직접 내보내기는 지원하지 않습니다(처음부터 새로 만들기 및 파일 전체 일괄 덮어쓰기는 지원). 대형 작업 파일을 자주 덮어쓰는 드라이브는 표준 모드와 병행하는 것이 안전합니다.</li>
+          <li>데스크톱용 Google 드라이브에서 전환할 때는 미동기화 업로드가 남아 있지 않은지 확인한 뒤 공식 앱을 종료·정리하면 이중 마운트 혼동을 방지할 수 있습니다.</li>
+        </ul>
+      </div>
+
+    <h2>자주 묻는 질문</h2>
+      <h3>데스크톱용 Google 드라이브를 제거하지 않고 PlainDrive를 시험해 볼 수 있나요?</h3>
+      <p>네. PlainDrive는 Google Drive API v3와 직접 통신하므로 데스크톱용 Google 드라이브와 독립적으로 동작합니다. 최초 마법사의 ‘설정 없이 데모 드라이브 체험하기’를 누르면 Google 로그인 없이 조작감을 먼저 확인할 수 있습니다.</p>
+      <h3>가상 USB 모드에서 10 GB 영상을 재생해도 정말 SSD 여유 공간이 줄지 않나요?</h3>
+      <p>네. PlainDrive 자체는 파일 본체를 로컬 SSD에 쓰지 않고 RAM의 1 MiB 선읽기 버퍼로 스트리밍하므로 재생에 따른 PlainDrive 측 파일 캐시 소비는 0바이트입니다(재생 플레이어가 임시 썸네일 등을 생성하는 경우 제외).</p>
+      <h3>표준 모드에서 로컬에 저장된 파일은 자동으로 삭제되나요?</h3>
+      <p>표준 모드에서는 열어 본 파일이나 ‘이 디바이스에 항상 유지’로 지정한 파일이 로컬에 남습니다. 불필요해진 폴더나 파일을 우클릭해 ‘공간 늘리기’를 실행하면 즉시 해제됩니다.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 체험판으로 직접 사용해 보세요</h2>
+    <p>Microsoft Store에서 무료로 다운로드한 뒤 최초 설정 마법사에서 ‘설정 없이 데모 드라이브 체험하기’를 누르면 OAuth 연결 키(JSON)나 Google 로그인 없이 앱 내장 읽기 전용 데모 드라이브로 조작감과 표시 속도를 바로 확인할 수 있습니다. 본인 Google 드라이브는 구매 전 간단 연결 확인 후 앱 내 1회 구매 라이선스(월 구독 없음)로 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">데스크톱용 Google 드라이브 · rclone mount · PlainDrive 차이점과 선택법</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">4K 영상·RAW 사진·생성형 AI 소재로 가득 찬 SSD를 해방하는 스트리밍 활용법</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+<nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guías</a> &gt; <span aria-current="page">Por qué Google Drive para ordenadores infla la caché de C: y cómo solucionarlo</span>
+  </nav>
+  <article>
+    <h1>Por qué Google Drive para ordenadores infla la caché de la unidad C: y cómo pasar al uso con 0 bytes</h1>
+    <div class="meta">Actualizado: 21 dic 2026 &middot; Lectura: ~4 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen en 3 puntos</strong>
+      <ul>
+          <li>Incluso configurado en «Reproducir archivos en streaming», Google Drive para ordenadores acumula el contenido de los archivos abiertos en <code>AppData\Local\Google\DriveFS\content_cache</code>, reduciendo el espacio libre de la unidad C:.</li>
+          <li>Con el <strong>modo Unidad USB virtual (D:–Z:)</strong> de PlainDrive, HTTP <code>Range</code> y un búfer de 1 MiB en RAM evitan escribir cuerpos de archivo en el SSD local (0 bytes, salvo pequeños datos de gestión), eliminando la limpieza manual de caché.</li>
+          <li>Si no puedes instalar controladores adicionales, el <strong>modo Estándar (Cloud Files API de Windows 11)</strong> solo descarga lo que abres y permite liberar espacio al instante con clic derecho «Liberar espacio».</li>
+      </ul>
+    </div>
+
+      <h2>1. Por qué se reduce el espacio de C: aunque uses «Streaming»</h2>
+      <p>Google Drive para ordenadores ofrece dos modos: «Duplicar archivos» y «Reproducir archivos en streaming». Muchos usuarios creen que el segundo apenas consume SSD, pero en realidad el cliente guarda progresivamente en la carpeta local <code>content_cache</code> los vídeos, fotos y archivos ZIP que abres para acelerar lecturas futuras.</p>
+      <p>Por eso basta con previsualizar varios vídeos de varios gigabytes o grandes carpetas de imágenes para que desaparezcan decenas de GB en C: o salte el aviso de poco espacio en disco durante la reproducción.</p>
+
+      <h2>2. Soluciones habituales y sus límites</h2>
+      <ul>
+        <li><strong>Reducir manualmente el límite de caché o borrar la carpeta:</strong> Recupera espacio de forma temporal, pero volver a abrir archivos grandes provoca ciclos repetidos de descarga y borrado que desgastan el SSD (TBW).</li>
+        <li><strong>Mover la caché a otra unidad:</strong> Imposible en portátiles finos de 256 GB / 512 GB que solo tienen una unidad C: interna.</li>
+        <li><strong>Descargar desde el navegador y borrar cada vez:</strong> Impide abrir archivos directamente con tus aplicaciones de escritorio y frena el trabajo diario.</li>
+      </ul>
+
+      <h2>3. Dos formas en que PlainDrive elimina el problema de raíz</h2>
+      <h3>Método A: Modo Unidad USB virtual (D:–Z:) con 0 bytes de caché de archivos</h3>
+      <p>Instala por separado <code>Dokan Library v2</code> de código abierto y activa el <strong>modo Unidad USB virtual</strong>. PlainDrive solicita solo las secciones necesarias mediante HTTP <code>Range</code> a Google Drive API v3 y las entrega a través de un búfer deslizante de 1 MiB en RAM, sin dejar copias de archivos en el SSD local.</p>
+      <p>Para subir archivos pesados a la nube, arrástralos (o pégalos) al explorador dedicado «Abrir en PlainDrive» y se subirán directamente a Google Drive sin crear copias temporales en el PC.</p>
+
+      <h3>Método B: Modo Estándar (Cloud Files API) + clic derecho «Liberar espacio»</h3>
+      <p>En equipos corporativos donde no se pueden instalar controladores, usa el <strong>modo Estándar</strong> (predeterminado sin Dokan, basado en <code>cldapi.dll</code> de Windows 11). Solo se guardan localmente en <code>%USERPROFILE%\PlainDrive\&lt;nombre&gt;</code> los archivos que abres (incluidos los abiertos desde <code>PlainDrive Explorer</code> conectado), los guardados o copiados en la carpeta sincronizada y los marcados «Mantener siempre en este dispositivo»; al terminar, haz clic derecho y pulsa <strong>«Liberar espacio»</strong> para devolverlos al estado solo nube (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Puntos clave al cambiar (excepciones de metadatos y límite de 16 MiB)</strong>
+        <ul>
+          <li>Incluso en modo USB virtual se usa espacio local para pequeños datos de configuración, estado y registros (<code>%APPDATA%\PlainDrive</code> y <code>%LOCALAPPDATA%\PlainDrive</code>; en MSIX de Microsoft Store virtualizados bajo <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> y <code>...\LocalCache\Local\PlainDrive</code>), archivos temporales de la demo integrada o lectura sin conexión (<code>%TEMP%\PlainDrive-open</code>) y exportaciones «Guardar en el PC…».</li>
+          <li>El modo USB virtual no admite sobrescritura parcial, adición ni exportación con retroceso sobre archivos existentes mayores de 16 MiB (aprox. 16,8 MB); sí admite creación secuencial y sobrescritura completa desde el principio. Usa el modo Estándar para unidades donde sobrescribas con frecuencia archivos grandes.</li>
+          <li>Antes de migrar desde Google Drive para ordenadores, comprueba que no queden subidas pendientes y cierra la app oficial para evitar confusiones por doble montaje.</li>
+        </ul>
+      </div>
+
+    <h2>Preguntas frecuentes</h2>
+      <h3>¿Puedo probar PlainDrive sin desinstalar Google Drive para ordenadores?</h3>
+      <p>Sí. PlainDrive se comunica directamente con Google Drive API v3 y funciona de manera independiente. Con «Probar unidad de demostración sin configuración» en el asistente inicial puedes probar la interfaz sin iniciar sesión en Google.</p>
+      <h3>¿Reproducir un vídeo de 10 GB en modo USB virtual realmente no reduce el espacio libre del SSD?</h3>
+      <p>Sí. PlainDrive no escribe el archivo en el SSD local y lo transmite mediante un búfer de lectura anticipada de 1 MiB en RAM, así que el consumo de caché de archivos de PlainDrive es de 0 bytes (salvo miniaturas temporales del reproductor).</p>
+      <h3>¿Los archivos guardados localmente en modo Estándar se borran automáticamente?</h3>
+      <p>En modo Estándar permanecen en local los archivos abiertos o fijados con «Mantener siempre en este dispositivo». Cuando ya no los necesites, haz clic derecho y elige «Liberar espacio» para vaciarlos al instante.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Prueba primero la versión gratuita</h2>
+    <p>Descárgalo gratis desde Microsoft Store y pulsa «Probar unidad de demostración sin configuración» en el asistente inicial para comprobar al instante la fluidez y la velocidad con la unidad de demostración integrada de solo lectura, sin clave OAuth (JSON) ni inicio de sesión en Google. Para tu propio Google Drive, realiza la comprobación rápida previa a la compra y desbloquea el uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Descargar gratis (Prueba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver al listado de guías de PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes en SSD</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Diferencias entre Google Drive para ordenadores, rclone mount y PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Flujo en streaming para liberar un SSD lleno de vídeos 4K, fotos RAW y recursos de IA</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+<nav class="breadcrumb" aria-label="Trilha de navegação">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guias</a> &gt; <span aria-current="page">Por que o Google Drive para computador infla o cache do disco C: e como resolver</span>
+  </nav>
+  <article>
+    <h1>Por que o Google Drive para computador infla o cache do disco C: e como mudar para uso com 0 bytes</h1>
+    <div class="meta">Atualizado em: 21 dez 2026 &middot; Leitura: ~4 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo em 3 pontos</strong>
+      <ul>
+          <li>Mesmo configurado para «Fazer streaming dos arquivos», o Google Drive para computador acumula o conteúdo dos arquivos abertos em <code>AppData\Local\Google\DriveFS\content_cache</code>, reduzindo o espaço livre do disco C:.</li>
+          <li>No <strong>modo Unidade USB virtual (D:–Z:)</strong> do PlainDrive, HTTP <code>Range</code> e um buffer de 1 MiB na RAM evitam gravar corpos de arquivo no SSD local (0 bytes, exceto pequenos metadados), acabando com a limpeza manual de cache.</li>
+          <li>Se não puder instalar drivers extras, o <strong>modo Padrão (Cloud Files API do Windows 11)</strong> baixa só o que você abrir e permite recuperar espaço na hora com clique direito «Liberar espaço».</li>
+      </ul>
+    </div>
+
+      <h2>1. Por que o espaço do disco C: diminui mesmo no modo «Streaming»</h2>
+      <p>O Google Drive para computador oferece «Espelhar arquivos» e «Fazer streaming dos arquivos», levando muita gente a acreditar que o streaming quase não consome SSD. Na prática, o cliente salva na pasta local <code>content_cache</code> os vídeos, fotos e arquivos ZIP abertos para acelerar acessos seguintes.</p>
+      <p>Com isso, basta visualizar alguns vídeos de vários gigabytes ou pastas grandes de imagens para perder dezenas de GB no disco C: ou ver alertas de disco cheio no meio de um vídeo.</p>
+
+      <h2>2. Soluções comuns e suas limitações</h2>
+      <ul>
+        <li><strong>Limitar manualmente o cache ou apagar a pasta:</strong> O espaço volta só por um tempo; abrir arquivos grandes em sequência gera ciclos constantes de download e exclusão que desgastam o SSD (TBW).</li>
+        <li><strong>Mover o cache para outra unidade:</strong> Inviável em notebooks finos de 256 GB / 512 GB que possuem apenas o disco C:.</li>
+        <li><strong>Baixar pelo navegador e apagar toda vez:</strong> Impede abrir arquivos direto nos aplicativos locais e derruba a produtividade.</li>
+      </ul>
+
+      <h2>3. Duas formas de eliminar o inchaço de cache na raiz com o PlainDrive</h2>
+      <h3>Método A: Modo Unidade USB virtual (D:–Z:) com 0 bytes de cache de arquivos</h3>
+      <p>Instale separadamente o <code>Dokan Library v2</code> open-source e ative o <strong>modo Unidade USB virtual</strong>. O PlainDrive busca apenas os trechos necessários via HTTP <code>Range</code> na Google Drive API v3 e os entrega por um buffer deslizante de 1 MiB na RAM, sem deixar nenhum arquivo gravado no SSD local.</p>
+      <p>Para enviar arquivos grandes para a nuvem, arraste e solte (ou cole) direto no explorador dedicado «Abrir no PlainDrive» para fazer upload direto ao Google Drive sem cópia temporária local.</p>
+
+      <h3>Método B: Modo Padrão (Cloud Files API) + clique direito «Liberar espaço»</h3>
+      <p>Em PCs corporativos sem permissão para drivers extras, use o <strong>modo Padrão</strong> (padrão sem Dokan, baseado na <code>cldapi.dll</code> do Windows 11). Ficam em <code>%USERPROFILE%\PlainDrive\&lt;nome&gt;</code> apenas arquivos abertos (incluindo os abertos pelo <code>PlainDrive Explorer</code> conectado), novos arquivos salvos/copiados na pasta sincronizada e itens marcados com «Sempre manter neste dispositivo»; quando sincronizados e fechados, basta clicar com o botão direito em <strong>«Liberar espaço»</strong> para devolvê-los ao estado somente nuvem (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Pontos de verificação ao migrar (exceções de metadados e limite de 16 MiB)</strong>
+        <ul>
+          <li>Mesmo no modo USB virtual, há uso local para pequenos dados de configuração, sincronização e logs (<code>%APPDATA%\PlainDrive</code> e <code>%LOCALAPPDATA%\PlainDrive</code>; no MSIX da Microsoft Store virtualizados em <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> e <code>...\LocalCache\Local\PlainDrive</code>), área temporária da demo integrada ou leitura offline (<code>%TEMP%\PlainDrive-open</code>) e exportações «Salvar no PC…».</li>
+          <li>O modo USB virtual não suporta sobrescrita parcial, acréscimo nem exportação com retrocesso em arquivos existentes maiores que 16 MiB (aprox. 16,8 MB); criações sequenciais e sobrescritas integrais a partir do início são suportadas. Use o modo Padrão em unidades com edições pesadas frequentes.</li>
+          <li>Ao migrar do Google Drive para computador, confirme que não há envios pendentes antes de fechar o aplicativo oficial para evitar confusão com montagem duplicada.</li>
+        </ul>
+      </div>
+
+    <h2>Perguntas frequentes</h2>
+      <h3>Posso testar o PlainDrive sem desinstalar o Google Drive para computador?</h3>
+      <p>Sim. O PlainDrive fala diretamente com a Google Drive API v3 e opera de forma independente. Pelo botão «Testar unidade de demonstração sem configuração» no assistente inicial, você avalia a interface sem nem fazer login no Google.</p>
+      <h3>Reproduzir um vídeo de 10 GB no modo USB virtual realmente não consome espaço do SSD?</h3>
+      <p>Sim. O PlainDrive não grava o arquivo no SSD local e faz streaming por um buffer antecipado de 1 MiB na RAM, mantendo o cache de arquivos do PlainDrive em 0 bytes (exceto eventuais miniaturas temporárias do reprodutor).</p>
+      <h3>Os arquivos salvos localmente no modo Padrão são removidos automaticamente?</h3>
+      <p>No modo Padrão, arquivos abertos ou marcados como «Sempre manter neste dispositivo» permanecem locais até você clicar com o botão direito no item ou pasta e escolher «Liberar espaço».</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe gratuitamente na Microsoft Store e clique em «Testar unidade de demonstração sem configuração» no assistente inicial para conferir na hora a fluidez e a velocidade com a unidade de demonstração integrada somente leitura — sem chave OAuth (JSON) nem login do Google. Para usar seu próprio Google Drive, faça a verificação rápida de conexão antes da compra e libere o uso ilimitado com uma licença de pagamento único no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar à lista de guias do PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Como montar o Google Drive como unidade USB virtual (D:/Z:) com 0 bytes no SSD</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Diferenças entre Google Drive para computador, rclone mount e PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming para liberar SSDs lotados com vídeos 4K, fotos RAW e arquivos de IA</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+<nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Liste des guides</a> &gt; <span aria-current="page">Pourquoi Google Drive pour ordinateur fait gonfler le cache de C: et comment y remédier</span>
+  </nav>
+  <article>
+    <h1>Pourquoi Google Drive pour ordinateur fait gonfler le cache du lecteur C: et comment passer à 0 octet</h1>
+    <div class="meta">Mis à jour : 21 déc. 2026 &middot; Lecture : ~4 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+          <li>Même réglé sur « Streaming des fichiers », Google Drive pour ordinateur accumule le contenu des fichiers ouverts dans <code>AppData\Local\Google\DriveFS\content_cache</code>, réduisant peu à peu l’espace libre sur C:.</li>
+          <li>Le <strong>mode Lecteur USB virtuel (D:–Z:)</strong> de PlainDrive diffuse les données via HTTP <code>Range</code> et un tampon RAM de 1 MiB sans écrire les fichiers sur le SSD local (0 octet hors petites données de gestion), supprimant la corvée de nettoyage du cache.</li>
+          <li>Si vous ne pouvez pas installer de pilote tiers, le <strong>mode Standard (Cloud Files API de Windows 11)</strong> ne télécharge que les fichiers ouverts et libère l’espace en un clic droit « Libérer de l’espace ».</li>
+      </ul>
+    </div>
+
+      <h2>1. Pourquoi l’espace de C: fond même en mode « Streaming »</h2>
+      <p>Google Drive pour ordinateur propose deux modes — « Mise en miroir » et « Streaming » — et beaucoup pensent que le streaming n’utilise presque pas le SSD. En pratique, le client enregistre progressivement dans <code>content_cache</code> les vidéos, photos et archives ZIP que vous ouvrez afin d’accélérer les lectures suivantes.</p>
+      <p>Il suffit donc de prévisualiser quelques vidéos de plusieurs gigaoctets ou de gros dossiers photo pour voir disparaître des dizaines de Go sur C: ou subir une alerte d’espace disque insuffisant en pleine lecture.</p>
+
+      <h2>2. Contournements courants et leurs limites</h2>
+      <ul>
+        <li><strong>Réduire manuellement le plafond de cache ou vider le dossier :</strong> L’espace revient provisoirement, mais l’ouverture répétée de gros fichiers relance téléchargements et suppressions, augmentant l’usure SSD (TBW).</li>
+        <li><strong>Déplacer le cache vers un autre disque :</strong> Impossible sur les portables fins 256 Go / 512 Go équipés uniquement d’un lecteur C:.</li>
+        <li><strong>Télécharger depuis le navigateur puis supprimer :</strong> Empêche d’ouvrir directement vos fichiers dans vos logiciels de bureau et ralentit le travail.</li>
+      </ul>
+
+      <h2>3. Deux méthodes PlainDrive pour stopper le cache à la source</h2>
+      <h3>Méthode A : Mode Lecteur USB virtuel (D:–Z:) avec 0 octet de cache fichier</h3>
+      <p>Installez séparément l’open-source <code>Dokan Library v2</code> et activez le <strong>mode Lecteur USB virtuel</strong>. PlainDrive ne lit que les plages utiles par HTTP <code>Range</code> via Google Drive API v3 à travers un tampon glissant de 1 MiB en RAM, sans laisser aucun fichier sur le SSD local.</p>
+      <p>Pour archiver de gros fichiers vers le cloud, glissez-déposez (ou collez) dans l’explorateur dédié « Ouvrir dans PlainDrive » : l’envoi s’effectue directement vers Google Drive sans copie temporaire locale.</p>
+
+      <h3>Méthode B : Mode Standard (Cloud Files API) + clic droit « Libérer de l’espace »</h3>
+      <p>Sur un PC professionnel sans installation de pilote possible, utilisez le <strong>mode Standard</strong> (par défaut sans Dokan, basé sur <code>cldapi.dll</code> de Windows 11). Seuls les fichiers ouverts (y compris via <code>PlainDrive Explorer</code> connecté), créés/copiés dans le dossier synchronisé ou marqués « Toujours conserver sur cet appareil » sont stockés sous <code>%USERPROFILE%\PlainDrive\&lt;nom&gt;</code> ; une fois synchronisés et fermés, un clic droit sur <strong>« Libérer de l’espace »</strong> les renvoie immédiatement en mode cloud uniquement (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Points à vérifier lors de la bascule (exceptions de gestion et limite 16 MiB)</strong>
+        <ul>
+          <li>Même en mode USB virtuel, un faible espace local est utilisé pour les réglages, l’état de synchronisation et les journaux (<code>%APPDATA%\PlainDrive</code> et <code>%LOCALAPPDATA%\PlainDrive</code> ; virtualisés sous <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> et <code>...\LocalCache\Local\PlainDrive</code> en MSIX Microsoft Store), le dossier temporaire de démo ou lecture hors ligne (<code>%TEMP%\PlainDrive-open</code>) et les exports « Enregistrer sur le PC… ».</li>
+          <li>Le mode USB virtuel ne prend pas en charge la réécriture partielle, l’ajout ni l’export avec retour arrière sur les fichiers existants dépassant 16 MiB (env. 16,8 Mo) — la création séquentielle et l’écrasement complet depuis le début sont pris en charge. Utilisez le mode Standard pour les dossiers de production souvent modifiés.</li>
+          <li>Lors de la migration depuis Google Drive pour ordinateur, vérifiez qu’aucun téléversement n’est en attente avant de quitter l’application officielle afin d’éviter toute confusion de double montage.</li>
+        </ul>
+      </div>
+
+    <h2>Questions fréquentes</h2>
+      <h3>Puis-je essayer PlainDrive sans désinstaller Google Drive pour ordinateur ?</h3>
+      <p>Oui. PlainDrive communique directement avec Google Drive API v3 de façon totalement indépendante. Le bouton « Essayer le lecteur de démonstration sans configuration » permet même de tester l’interface sans connexion Google.</p>
+      <h3>Lire une vidéo de 10 Go en mode USB virtuel laisse-t-il vraiment l’espace SSD intact ?</h3>
+      <p>Oui. PlainDrive n’écrit pas le fichier sur le SSD local et diffuse via un tampon RAM de prélecture de 1 MiB ; le cache fichier côté PlainDrive reste à 0 octet (hors vignettes temporaires éventuellement créées par votre lecteur vidéo).</p>
+      <h3>Les fichiers stockés localement en mode Standard sont-ils supprimés automatiquement ?</h3>
+      <p>En mode Standard, les fichiers ouverts ou épinglés avec « Toujours conserver sur cet appareil » restent en local jusqu’à ce que vous fassiez clic droit « Libérer de l’espace » pour récupérer immédiatement la place.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez gratuitement depuis le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant de démarrage pour tester immédiatement la fluidité et la réactivité grâce au lecteur de démonstration intégré en lecture seule, sans clé OAuth (JSON) ni connexion Google. Pour votre propre Google Drive, effectuez la vérification rapide avant achat puis débloquez l’utilisation illimitée avec une licence en achat unique dans l’application (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Différences entre Google Drive pour ordinateur, rclone mount et PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Libérer un SSD saturé de vidéos 4K, photos RAW et ressources IA grâce au streaming</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+<nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber-Übersicht</a> &gt; <span aria-current="page">Warum Google Drive für Desktop den Cache auf C: aufbläht und wie Sie es lösen</span>
+  </nav>
+  <article>
+    <h1>Warum Google Drive für Desktop den Cache auf Laufwerk C: aufbläht und wie der 0-Byte-Betrieb hilft</h1>
+    <div class="meta">Aktualisiert: 21.12.2026 &middot; Lesezeit: ca. 4 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Wichtigste in 3 Punkten</strong>
+      <ul>
+          <li>Selbst im Modus „Dateien streamen“ legt Google Drive für Desktop geöffnete und abgespielte Dateiinhalte in <code>AppData\Local\Google\DriveFS\content_cache</code> ab, sodass auf Laufwerk C: immer weniger Platz bleibt.</li>
+          <li>Im <strong>Virtuellen USB-Laufwerksmodus (D:–Z:)</strong> von PlainDrive streamen HTTP <code>Range</code> und ein 1-MiB-RAM-Vorauslesepuffer ohne lokalen Dateicache auf der SSD (0 Byte, kleine Verwaltungsdaten ausgenommen) – lästiges Cache-Leeren entfällt komplett.</li>
+          <li>Wenn keine Zusatztreiber erlaubt sind, lädt der <strong>Standardmodus (Windows-11-Cloud-Files-API)</strong> nur geöffnete Dateien und gibt den Platz per Rechtsklick „Speicherplatz freigeben“ sofort wieder frei.</li>
+      </ul>
+    </div>
+
+      <h2>1. Warum Laufwerk C: trotz „Streaming“ immer voller wird</h2>
+      <p>Google Drive für Desktop kennt „Dateien spiegeln“ und „Dateien streamen“, weshalb viele annehmen, Streaming verbrauche kaum SSD-Platz. Tatsächlich legt der Client auch im Streaming-Modus geöffnete Videos, Fotos und ZIP-Archive im lokalen Ordner <code>content_cache</code> ab, um erneute Zugriffe zu beschleunigen.</p>
+      <p>Schon das Durchsehen einiger Gigabyte-Videos oder großer Bildordner kann daher unbemerkt Dutzende Gigabyte auf C: belegen oder mitten in der Wiedergabe eine Warnung wegen mangelndem Speicherplatz auslösen.</p>
+
+      <h2>2. Übliche Notlösungen und ihre Grenzen</h2>
+      <ul>
+        <li><strong>Cache-Limit senken oder Ordner manuell löschen:</strong> Schafft nur kurz Luft; bei vielen großen Dateien entstehen ständige Download- und Löschzyklen mit unnötiger SSD-Schreiblast (TBW).</li>
+        <li><strong>Cache auf ein anderes Laufwerk verschieben:</strong> Auf schlanken 256-GB-/512-GB-Notebooks mit nur einem internen Laufwerk C: gar nicht möglich.</li>
+        <li><strong>Jedes Mal im Browser herunterladen und löschen:</strong> Dateien lassen sich nicht direkt in Desktop-Programmen öffnen und bremsen den Alltag aus.</li>
+      </ul>
+
+      <h2>3. Zwei Wege mit PlainDrive gegen das Cache-Wachstum</h2>
+      <h3>Weg A: Virtueller USB-Laufwerksmodus (D:–Z:) mit 0 Byte Dateicache</h3>
+      <p>Installieren Sie separat das Open-Source-Paket <code>Dokan Library v2</code> und aktivieren Sie den <strong>Virtuellen USB-Modus</strong>. PlainDrive liest per HTTP <code>Range</code> über Google Drive API v3 nur die benötigten Abschnitte in einen 1-MiB-RAM-Puffer – nach dem Ansehen oder Abspielen bleiben keinerlei Dateiinhalte auf der SSD zurück.</p>
+      <p>Auch beim Auslagern großer Dateien in die Cloud genügt Ziehen und Ablegen (oder Einfügen) im eigenen PlainDrive-Explorer, um ohne lokale Zwischenkopie direkt zu Google Drive hochzuladen.</p>
+
+      <h3>Weg B: Standardmodus (Cloud Files API) + Rechtsklick „Speicherplatz freigeben“</h3>
+      <p>Auf Firmen-PCs ohne Treiberrechte nutzen Sie den <strong>Standardmodus</strong> (Standard ohne Dokan, direkt über Windows-11-<code>cldapi.dll</code>). Nur geöffnete Dateien (inklusive aus dem verbundenen <code>PlainDrive-Explorer</code> geöffneter), neu gespeicherte/kopierte Dateien im Sync-Ordner und als „Immer auf diesem Gerät behalten“ markierte Dateien liegen unter <code>%USERPROFILE%\PlainDrive\&lt;Laufwerksname&gt;</code>; nach Abschluss genügt ein Rechtsklick auf <strong>„Speicherplatz freigeben“</strong> für den sofortigen Wechsel zurück auf Cloud-only (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Hinweise beim Umstieg (Verwaltungsdaten &amp; 16-MiB-Grenze)</strong>
+        <ul>
+          <li>Auch im Virtuellen USB-Modus benötigen kleine Verwaltungsdaten wie Einstellungen, Sync-Status und Protokolle (<code>%APPDATA%\PlainDrive</code> und <code>%LOCALAPPDATA%\PlainDrive</code>; im Microsoft-Store-MSIX virtualisiert unter <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> und <code>...\LocalCache\Local\PlainDrive</code>), temporäre Dateien für Demo-Laufwerk/Offline-Öffnen (<code>%TEMP%\PlainDrive-open</code>) und „Auf PC speichern…“-Exporte lokalen Speicher.</li>
+          <li>Im Virtuellen USB-Modus werden Teilüberschreibungen, Anhängen und Rückwärtssprung-Exporte auf bestehende Dateien über 16 MiB (ca. 16,8 MB) nicht unterstützt (sequenzielle Uploads und Komplettüberschreibungen ab Byte 0 funktionieren). Für häufig überschriebene Großprojekte empfiehlt sich der Standardmodus.</li>
+          <li>Prüfen Sie vor dem Wechsel von Google Drive für Desktop, ob noch offene Uploads laufen, und beenden Sie die offizielle App, um Doppel-Mounts zu vermeiden.</li>
+        </ul>
+      </div>
+
+    <h2>Häufige Fragen</h2>
+      <h3>Kann ich PlainDrive testen, ohne Google Drive für Desktop zu deinstallieren?</h3>
+      <p>Ja. PlainDrive kommuniziert direkt mit Google Drive API v3 und läuft völlig unabhängig. Über „Demo-Laufwerk ohne Einrichtung testen“ im Startassistenten prüfen Sie das Bediengefühl sogar ohne Google-Anmeldung.</p>
+      <h3>Bleibt der freie SSD-Platz beim Abspielen eines 10-GB-Videos im Virtuellen USB-Modus wirklich unverändert?</h3>
+      <p>Ja. PlainDrive selbst schreibt keine Dateiinhalte auf die lokale SSD, sondern streamt über den 1-MiB-RAM-Vorauslesepuffer – der Dateicache von PlainDrive beträgt 0 Byte (abgesehen von eventuellen Player-Vorschaubildern).</p>
+      <h3>Werden lokal gespeicherte Dateien im Standardmodus automatisch gelöscht?</h3>
+      <p>Im Standardmodus bleiben geöffnete oder mit „Immer auf diesem Gerät behalten“ fixierte Dateien lokal, bis Sie den Ordner oder die Datei per Rechtsklick und „Speicherplatz freigeben“ sofort freiräumen.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Erst kostenlos ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos im Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demo-Laufwerk ohne Einrichtung testen“, um Bedienung und Geschwindigkeit sofort mit dem integrierten schreibgeschützten Demo-Laufwerk zu prüfen – ohne OAuth-Schlüssel (JSON) und ohne Google-Anmeldung. Für Ihr eigenes Google Drive führen Sie vor dem Kauf die kurze Verbindungsprüfung aus und nutzen es nach einmaligem In-App-Kauf (ohne Abo) uneingeschränkt.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos herunterladen (Testversion)</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Weiterführende Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive Ratgeber-Übersicht</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Unterschiede zwischen Google Drive für Desktop, rclone mount und PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming-Workflow für volle SSDs mit 4K-Videos, RAW-Fotos & KI-Assets</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+<nav class="breadcrumb" aria-label="Jalur navigasi">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Daftar Panduan</a> &gt; <span aria-current="page">Penyebab Cache Drive C: Membengkak di Google Drive untuk Desktop dan Solusinya</span>
+  </nav>
+  <article>
+    <h1>Penyebab Cache Drive C: Membengkak di Google Drive untuk Desktop dan Solusi Operasional 0 Byte</h1>
+    <div class="meta">Diperbarui: 21 Des 2026 &middot; Waktu baca: ~4 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Ringkasan Utama (3 Poin)</strong>
+      <ul>
+          <li>Walaupun Google Drive untuk desktop diatur ke «Streaming file», isi file yang dibuka atau diputar tetap ditumpuk di <code>AppData\Local\Google\DriveFS\content_cache</code> sehingga ruang kosong drive C: terus menyusut.</li>
+          <li>Dengan <strong>Mode Drive USB Virtual (D:–Z:)</strong> PlainDrive, streaming HTTP <code>Range</code> dan baca-awal RAM 1 MiB menjaga konsumsi SSD isi file tetap 0 byte (kecuali data manajemen kecil) tanpa perlu repot membersihkan cache.</li>
+          <li>Jika tidak dapat memasang driver tambahan, <strong>Mode Standar (Cloud Files API Windows 11)</strong> hanya mengunduh file yang dibuka dan membebaskan ruang seketika lewat klik kanan «Kosongkan ruang».</li>
+      </ul>
+    </div>
+
+      <h2>1. Mengapa Ruang Drive C: Tetap Berkurang Meski Memakai Mode «Streaming»</h2>
+      <p>Google Drive untuk desktop menyediakan opsi «Cerminkan file» dan «Streaming file», sehingga banyak pengguna mengira mode streaming hampir tidak memakan SSD. Nyatanya, aplikasi resmi tetap menyimpan isi video, foto, dan arsip ZIP yang dibuka ke folder lokal <code>content_cache</code> agar pemuatan berikutnya lebih cepat.</p>
+      <p>Akibatnya, sekadar meninjau beberapa video berukuran gigabita atau folder foto besar dapat menyedot puluhan GB ruang drive C: atau memicu peringatan ruang disk penuh di tengah pemutaran video.</p>
+
+      <h2>2. Cara Mengatasi yang Umum Dipakai dan Keterbatasannya</h2>
+      <ul>
+        <li><strong>Membatasi ukuran cache atau menghapus folder cache secara manual:</strong> Ruang hanya kembali sementara; membuka file besar berulang kali memicu unduh-hapus terus-menerus yang menambah beban tulis SSD (TBW).</li>
+        <li><strong>Memindahkan lokasi cache ke drive lain:</strong> Tidak memungkinkan pada laptop tipis 256 GB / 512 GB yang hanya memiliki satu drive C: internal.</li>
+        <li><strong>Mengunduh dari browser lalu menghapus setiap selesai:</strong> File cloud tidak bisa dibuka langsung di aplikasi lokal dan memperlambat pekerjaan.</li>
+      </ul>
+
+      <h2>3. Dua Cara PlainDrive Mencegah Pembengkakan Cache dari Akarnya</h2>
+      <h3>Metode A: Mode Drive USB Virtual (D:–Z:) dengan Cache Isi File 0 Byte</h3>
+      <p>Pasang <code>Dokan Library v2</code> open-source secara terpisah lalu aktifkan <strong>Mode Drive USB Virtual</strong>. PlainDrive hanya mengambil rentang data yang diperlukan melalui HTTP <code>Range</code> dari Google Drive API v3 lewat buffer geser RAM 1 MiB, tanpa meninggalkan isi file apa pun di SSD lokal.</p>
+      <p>Saat memindahkan file besar ke cloud, seret dan lepas (atau tempel) langsung ke Explorer khusus «Buka di PlainDrive» untuk mengunggah langsung ke Google Drive tanpa salinan sementara lokal.</p>
+
+      <h3>Metode B: Mode Standar (Cloud Files API) + Klik Kanan «Kosongkan Ruang»</h3>
+      <p>Pada PC kantor yang melarang instalasi driver tambahan, pilih <strong>Mode Standar</strong> (default tanpa Dokan, memakai <code>cldapi.dll</code> bawaan Windows 11). File yang dibuka (termasuk dari <code>PlainDrive Explorer</code> yang terhubung), file baru yang disimpan/disalin ke folder sinkronisasi, dan file «Selalu simpan di perangkat ini» disimpan di <code>%USERPROFILE%\PlainDrive\&lt;nama drive&gt;</code>; setelah selesai dan sinkron, klik kanan <strong>«Kosongkan ruang»</strong> untuk mengembalikannya ke khusus cloud (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Hal yang Perlu Dicek Saat Beralih (Pengecualian Data Manajemen &amp; Batas 16 MiB)</strong>
+        <ul>
+          <li>Pada Mode USB Virtual pun, penyimpanan lokal tetap dipakai untuk data manajemen kecil seperti pengaturan, status sinkronisasi, dan log diagnostik (<code>%APPDATA%\PlainDrive</code> dan <code>%LOCALAPPDATA%\PlainDrive</code>; pada MSIX Microsoft Store divirtualisasikan di <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> dan <code>...\LocalCache\Local\PlainDrive</code>), ruang sementara Drive Demo atau baca offline (<code>%TEMP%\PlainDrive-open</code>), serta ekspor «Simpan ke PC…».</li>
+          <li>Mode USB Virtual tidak mendukung timpa sebagian, append, atau ekspor langsung seek mundur pada file lama di atas 16 MiB (sekitar 16,8 MB) — unggahan baru berurutan dan timpa penuh dari awal didukung. Gunakan Mode Standar untuk drive tempat Anda rutin menimpa file proyek besar.</li>
+          <li>Saat bermigrasi dari Google Drive untuk desktop, pastikan tidak ada unggahan yang belum tersinkronisasi sebelum keluar dari aplikasi resmi agar tidak membingungkan karena mount ganda.</li>
+        </ul>
+      </div>
+
+    <h2>Pertanyaan yang Sering Diajukan</h2>
+      <h3>Bisakah mencoba PlainDrive tanpa menghapus instalasi Google Drive untuk desktop?</h3>
+      <p>Bisa. PlainDrive berkomunikasi langsung dengan Google Drive API v3 dan berjalan terpisah dari Google Drive untuk desktop. Lewat «Coba Drive Demo tanpa penyiapan» di wizard awal, Anda bisa langsung mencobanya tanpa login Google.</p>
+      <h3>Apakah memutar video 10 GB di Mode USB Virtual benar-benar tidak mengurangi ruang kosong SSD?</h3>
+      <p>Ya. PlainDrive tidak menulis isi file ke SSD lokal dan men-streaming lewat buffer baca-awal RAM 1 MiB, sehingga konsumsi cache file dari PlainDrive adalah 0 byte (kecuali thumbnail sementara yang dibuat pemutar media).</p>
+      <h3>Apakah file lokal di Mode Standar terhapus otomatis?</h3>
+      <p>Di Mode Standar, file yang pernah dibuka atau disematkan dengan «Selalu simpan di perangkat ini» tetap tersimpan lokal sampai Anda klik kanan file atau folder lalu memilih «Kosongkan ruang» untuk melegakannya seketika.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba versi uji coba gratis terlebih dahulu</h2>
+    <p>Unduh gratis dari Microsoft Store lalu klik “Coba Drive Demo tanpa penyiapan” di wizard awal untuk langsung merasakan kenyamanan dan kecepatan aplikasi lewat Drive Demo bawaan hanya-baca — tanpa kunci koneksi OAuth (JSON) dan tanpa login Google. Untuk Google Drive Anda sendiri, jalankan pemeriksaan koneksi singkat sebelum membeli lalu gunakan tanpa batas dengan lisensi sekali bayar di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Unduh gratis (Uji coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke Daftar Panduan PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cara Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">Perbedaan Google Drive untuk Desktop, rclone mount, dan PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Alur Kerja Streaming untuk Melegakan SSD Penuh Video 4K, Foto RAW & Aset AI</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+<nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">รวมคู่มือใช้งาน</a> &gt; <span aria-current="page">สาเหตุที่ Google Drive สำหรับเดสก์ท็อปทำให้แคชไดรฟ์ C: บวมและวิธีแก้ไข</span>
+  </nav>
+  <article>
+    <h1>สาเหตุที่ Google Drive สำหรับเดสก์ท็อปทำให้แคชไดรฟ์ C: บวม และทางออกด้วยการใช้งานแบบ 0 ไบต์</h1>
+    <div class="meta">อัปเดต: 21 ธ.ค. 2026 &middot; เวลาอ่าน: ~4 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปสาระสำคัญ (3 ข้อ)</strong>
+      <ul>
+          <li>แม้ตั้งค่า Google Drive สำหรับเดสก์ท็อปเป็น “สตรีมไฟล์” แอปก็ยังสะสมตัวไฟล์ที่เปิดดูหรือเล่นไว้ใน <code>AppData\Local\Google\DriveFS\content_cache</code> ยิ่งเปิดไฟล์ใหญ่ พื้นที่ไดรฟ์ C: ยิ่งลดลง</li>
+          <li><strong>โหมดไดรฟ์ USB เสมือน (D:–Z:)</strong> ของ PlainDrive ใช้ HTTP <code>Range</code> และบัฟเฟอร์อ่านล่วงหน้า RAM 1 MiB โดยไม่เขียนตัวไฟล์ลง SSD เครื่อง (0 ไบต์ ยกเว้นข้อมูลจัดการขนาดเล็ก) ไม่ต้องคอยลบแคชอีกต่อไป</li>
+          <li>หากเครื่องไม่สามารถลงไดรเวอร์เสริมได้ ให้ใช้ <strong>โหมดมาตรฐาน (Windows 11 Cloud Files API)</strong> เพื่อโหลดเฉพาะไฟล์ที่เปิด แล้วคลิกขวา “เพิ่มพื้นที่ว่าง” เพื่อคืนพื้นที่ได้ทันที</li>
+      </ul>
+    </div>
+
+      <h2>1. เหตุใดพื้นที่ไดรฟ์ C: ยังลดลงทั้งที่เลือก “สตรีมไฟล์”</h2>
+      <p>Google Drive สำหรับเดสก์ท็อปมี 2 รูปแบบคือ “มิเรอร์ไฟล์” และ “สตรีมไฟล์” หลายคนเข้าใจว่าแบบหลังแทบไม่กิน SSD แต่ความจริงแล้วแม้เลือกสตรีมไฟล์ ตัวแอปจะบันทึกวิดีโอ รูปภาพ และไฟล์ ZIP ที่คุณเปิดลงในโฟลเดอร์ <code>content_cache</code> ในเครื่องเพื่อเร่งความเร็วการเปิดครั้งถัดไป</p>
+      <p>ผลที่ตามมาคือแค่เปิดดูวิดีโอขนาดหลาย GB หรือโฟลเดอร์รูปขนาดใหญ่ไม่กี่ครั้ง พื้นที่ไดรฟ์ C: ก็หายไปหลายสิบ GB หรือขึ้นแจ้งเตือนพื้นที่ดิสก์ไม่พอระหว่างดูวิดีโอ</p>
+
+      <h2>2. วิธีแก้เฉพาะหน้าที่พบบ่อยและข้อจำกัด</h2>
+      <ul>
+        <li><strong>ลดขีดจำกัดแคชหรือลบโฟลเดอร์แคชเอง:</strong> คืนพื้นที่ได้แค่ชั่วคราว เมื่อเปิดไฟล์ใหญ่ต่อเนื่องจะเกิดการดาวน์โหลดและลบซ้ำ ๆ เพิ่มภาระการเขียนของ SSD (TBW)</li>
+        <li><strong>ย้ายที่เก็บแคชไปไดรฟ์อื่น:</strong> ทำไม่ได้บนโน้ตบุ๊กบางเบา 256GB / 512GB ที่มีเฉพาะไดรฟ์ C: ไดรฟ์เดียว</li>
+        <li><strong>ดาวน์โหลดจากเบราว์เซอร์แล้วลบทิ้งทุกครั้ง:</strong> เปิดไฟล์ตรงจากโปรแกรมในเครื่องไม่ได้ ทำให้ทำงานช้าลงมาก</li>
+      </ul>
+
+      <h2>3. 2 วิธีแก้ปัญหาแคชบวมที่ต้นเหตุด้วย PlainDrive</h2>
+      <h3>วิธี A: โหมดไดรฟ์ USB เสมือน (D:–Z:) แคชตัวไฟล์ 0 ไบต์</h3>
+      <p>ติดตั้งโอเพนซอร์ส <code>Dokan Library v2</code> แยกต่างหากแล้วเปิด <strong>โหมดไดรฟ์ USB เสมือน</strong> ในตั้งค่าไดรฟ์ PlainDrive จะดึงเฉพาะช่วงข้อมูลที่ต้องใช้ผ่าน HTTP <code>Range</code> จาก Google Drive API v3 ผ่านบัฟเฟอร์ RAM 1 MiB ส่งให้โปรแกรมโดยไม่เหลือตัวไฟล์ไว้บน SSD หลังใช้งาน</p>
+      <p>เมื่อต้องการส่งไฟล์ใหญ่ขึ้นคลาวด์ เพียงลากวาง (หรือวาง) เข้าสู่ Explorer เฉพาะทาง “เปิดใน PlainDrive” ก็อัปโหลดตรงสู่ Google Drive โดยไม่สร้างไฟล์ชั่วคราวบนเครื่อง</p>
+
+      <h3>วิธี B: โหมดมาตรฐาน (Cloud Files API) + คลิกขวา “เพิ่มพื้นที่ว่าง”</h3>
+      <p>สำหรับคอมพิวเตอร์บริษัทที่ลงไดรเวอร์เพิ่มไม่ได้ ให้ใช้ <strong>โหมดมาตรฐาน</strong> (ค่าเริ่มต้นเมื่อยังไม่มี Dokan ใช้ <code>cldapi.dll</code> ในตัว Windows 11) เฉพาะไฟล์ที่เปิดดู (รวมถึงที่เปิดจาก <code>PlainDrive Explorer</code> ที่เชื่อมต่ออยู่) ไฟล์ที่บันทึก/คัดลอกใหม่ในโฟลเดอร์ซิงก์ และไฟล์ที่ตั้ง “เก็บไว้บนอุปกรณ์นี้เสมอ” จะถูกเก็บใน <code>%USERPROFILE%\PlainDrive\&lt;ชื่อไดรฟ์&gt;</code> และเมื่อซิงก์เสร็จและปิดแล้ว เพียงคลิกขวา <strong>“เพิ่มพื้นที่ว่าง”</strong> ก็คืนเป็นโหมดคลาวด์อย่างเดียว (<code>☁</code>) ได้ทันที</p>
+
+      <div class="warn">
+        <strong>จุดตรวจสอบเมื่อเปลี่ยนมาใช้งาน (ข้อยกเว้นข้อมูลจัดการและข้อจำกัด 16 MiB)</strong>
+        <ul>
+          <li>แม้ในโหมด USB เสมือน ระบบยังคงใช้พื้นที่เครื่องสำหรับข้อมูลจัดการขนาดเล็ก เช่น การตั้งค่า สถานะซิงก์ และบันทึกการวินิจฉัย (<code>%APPDATA%\PlainDrive</code> และ <code>%LOCALAPPDATA%\PlainDrive</code> รุ่น MSIX จำลองใต้ <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> และ <code>...\LocalCache\Local\PlainDrive</code>) พื้นที่ชั่วคราวของไดรฟ์เดโมหรือการเปิดออฟไลน์ (<code>%TEMP%\PlainDrive-open</code>) และการส่งออก “บันทึกลงพีซี…”</li>
+          <li>โหมด USB เสมือนไม่รองรับการเขียนทับบางส่วน ต่อท้าย หรือส่งออกแบบย้อนตำแหน่งบนไฟล์เดิมที่ใหญ่กว่า 16 MiB (ประมาณ 16.8 MB) แต่รองรับการสร้างใหม่และเขียนทับทั้งไฟล์ตั้งแต่ต้น ไดรฟ์ที่แก้ไขไฟล์งานขนาดใหญ่บ่อยควรใช้คู่กับโหมดมาตรฐาน</li>
+          <li>ก่อนย้ายจาก Google Drive สำหรับเดสก์ท็อป ควรตรวจให้แน่ใจว่าไม่มีไฟล์ค้างอัปโหลด แล้วค่อยปิดแอปทางการเพื่อป้องกันความสับสนจากการเมาท์ซ้ำซ้อน</li>
+        </ul>
+      </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+      <h3>ทดลองใช้ PlainDrive โดยไม่ต้องถอนการติดตั้ง Google Drive สำหรับเดสก์ท็อปได้ไหม?</h3>
+      <p>ได้ครับ PlainDrive เชื่อมต่อตรงกับ Google Drive API v3 และทำงานแยกอิสระจาก Google Drive สำหรับเดสก์ท็อป กด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยเริ่มต้นเพื่อลองใช้งานก่อนได้โดยไม่ต้องลงชื่อเข้าใช้ Google</p>
+      <h3>เล่นวิดีโอ 10 GB ในโหมด USB เสมือน พื้นที่ว่าง SSD ไม่ลดลงจริงหรือ?</h3>
+      <p>จริงครับ PlainDrive ไม่เขียนตัวไฟล์ลง SSD เครื่องแต่สตรีมผ่านบัฟเฟอร์อ่านล่วงหน้า RAM 1 MiB ดังนั้นแคชตัวไฟล์ของ PlainDrive จึงเป็น 0 ไบต์ (ยกเว้นภาพย่อชั่วคราวที่โปรแกรมเล่นวิดีโอสร้างขึ้นเอง)</p>
+      <h3>ไฟล์ที่เก็บในเครื่องของโหมดมาตรฐานจะถูกลบอัตโนมัติไหม?</h3>
+      <p>ในโหมดมาตรฐาน ไฟล์ที่เปิดดูหรือปักหมุด “เก็บไว้บนอุปกรณ์นี้เสมอ” จะยังอยู่บนเครื่องจนกว่าคุณจะคลิกขวาที่ไฟล์หรือโฟลเดอร์แล้วเลือก “เพิ่มพื้นที่ว่าง” เพื่อเคลียร์พื้นที่ทันที</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้รุ่นทดลองฟรีดูก่อน</h2>
+    <p>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยตั้งค่าเริ่มต้น เพื่อสัมผัสการใช้งานและความเร็วได้ทันทีผ่านไดรฟ์เดโมแบบอ่านอย่างเดียวในตัว โดยไม่ต้องมีคีย์เชื่อมต่อ OAuth (JSON) หรือลงชื่อเข้าใช้ Google สำหรับ Google Drive ของคุณเอง ให้ตรวจสอบการเชื่อมต่อเบื้องต้นก่อนซื้อ แล้วใช้งานได้ไม่จำกัดด้วยใบอนุญาตซื้อขาดครั้งเดียวในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (รุ่นทดลอง)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังรวมคู่มือใช้งาน PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">วิธีเมาท์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">ความต่างระหว่าง Google Drive สำหรับเดสก์ท็อป, rclone mount และ PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">เทคนิคสตรีมมิงเพื่อคืนพื้นที่ SSD ที่เต็มไปด้วยวิดีโอ 4K ภาพ RAW และไฟล์ AI</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+<nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Danh sách hướng dẫn</a> &gt; <span aria-current="page">Nguyên nhân Google Drive cho máy tính làm phình bộ nhớ đệm ổ C: và cách khắc phục</span>
+  </nav>
+  <article>
+    <h1>Nguyên nhân Google Drive cho máy tính làm phình bộ nhớ đệm ổ C: và giải pháp vận hành 0 byte</h1>
+    <div class="meta">Cập nhật: 21/12/2026 &middot; Thời gian đọc: ~4 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt nhanh (3 điểm chính)</strong>
+      <ul>
+          <li>Dù đặt Google Drive cho máy tính ở chế độ «Truyền trực tuyến tệp», ứng dụng vẫn tích trữ nội dung tệp đã xem/phát vào <code>AppData\Local\Google\DriveFS\content_cache</code> khiến dung lượng trống ổ C: giảm dần.</li>
+          <li><strong>Chế độ Ổ đĩa USB ảo (D:–Z:)</strong> của PlainDrive dùng HTTP <code>Range</code> và bộ đệm đọc trước RAM 1 MiB nên không ghi nội dung tệp xuống SSD cục bộ (0 byte, trừ dữ liệu quản lý nhỏ), loại bỏ hoàn toàn việc dọn bộ nhớ đệm.</li>
+          <li>Nếu không thể cài driver bổ sung, <strong>Chế độ Tiêu chuẩn (Windows 11 Cloud Files API)</strong> chỉ tải đúng tệp bạn mở và giải phóng dung lượng ngay lập tức bằng nhấp chuột phải «Giải phóng dung lượng».</li>
+      </ul>
+    </div>
+
+      <h2>1. Vì sao chọn «Truyền trực tuyến» mà dung lượng ổ C: vẫn giảm</h2>
+      <p>Google Drive cho máy tính có hai chế độ là «Phản chiếu tệp» và «Truyền trực tuyến tệp», khiến nhiều người nghĩ chế độ sau hầu như không tốn SSD. Thực tế, ngay cả khi truyền trực tuyến, ứng dụng vẫn lưu nội dung video, ảnh và tệp ZIP bạn đã mở vào thư mục <code>content_cache</code> trên máy để tăng tốc lần mở sau.</p>
+      <p>Do đó, chỉ cần xem trước vài video nặng vài GB hoặc thư mục ảnh lớn, ổ C: có thể mất hàng chục GB hoặc hiện cảnh báo hết dung lượng ngay giữa lúc xem video.</p>
+
+      <h2>2. Các cách xử lý phổ biến và hạn chế</h2>
+      <ul>
+        <li><strong>Hạ giới hạn hoặc xóa thủ công thư mục bộ nhớ đệm:</strong> Dung lượng chỉ trống tạm thời; mở liên tiếp tệp lớn sẽ lặp lại vòng tải xuống – xóa bỏ gây hao mòn SSD (TBW).</li>
+        <li><strong>Chuyển thư mục bộ nhớ đệm sang ổ khác:</strong> Không khả thi trên laptop mỏng nhẹ 256GB / 512GB chỉ có duy nhất ổ C:.</li>
+        <li><strong>Tải từ trình duyệt rồi xóa sau mỗi lần dùng:</strong> Không mở thẳng được bằng ứng dụng trên máy và làm giảm mạnh hiệu suất làm việc.</li>
+      </ul>
+
+      <h2>3. Hai cách ngăn phình bộ nhớ đệm tận gốc với PlainDrive</h2>
+      <h3>Cách A: Chế độ Ổ đĩa USB ảo (D:–Z:) với 0 byte bộ nhớ đệm tệp</h3>
+      <p>Cài riêng mã nguồn mở <code>Dokan Library v2</code> rồi bật <strong>Chế độ Ổ đĩa USB ảo</strong>. PlainDrive chỉ tải đúng phần cần thiết qua HTTP <code>Range</code> từ Google Drive API v3 và đưa qua bộ đệm trượt RAM 1 MiB, không để lại bất kỳ nội dung tệp nào trên SSD cục bộ.</p>
+      <p>Khi đưa tệp lớn lên đám mây, chỉ cần kéo thả (hoặc dán) vào trình duyệt tệp tích hợp «Mở bằng PlainDrive» để tải thẳng lên Google Drive mà không tạo bản sao tạm trên máy.</p>
+
+      <h3>Cách B: Chế độ Tiêu chuẩn (Cloud Files API) + nhấp chuột phải «Giải phóng dung lượng»</h3>
+      <p>Trên máy tính công ty không được cài thêm driver, hãy dùng <strong>Chế độ Tiêu chuẩn</strong> (mặc định khi chưa cài Dokan, chạy qua <code>cldapi.dll</code> gốc Windows 11). Chỉ tệp đã mở (kể cả mở từ <code>PlainDrive Explorer</code> đang kết nối), tệp mới lưu/sao chép vào thư mục đồng bộ và tệp «Luôn giữ trên thiết bị này» nằm dưới <code>%USERPROFILE%\PlainDrive\&lt;tên ổ&gt;</code>; khi đã đồng bộ và đóng tệp, nhấp chuột phải chọn <strong>«Giải phóng dung lượng»</strong> để đưa ngay về trạng thái chỉ đám mây (<code>☁</code>).</p>
+
+      <div class="warn">
+        <strong>Điểm cần kiểm tra khi chuyển đổi (ngoại lệ dữ liệu quản lý &amp; giới hạn 16 MiB)</strong>
+        <ul>
+          <li>Ngay cả ở Chế độ USB ảo, bộ nhớ cục bộ vẫn dùng cho dữ liệu quản lý nhỏ như cài đặt, trạng thái đồng bộ và nhật ký (<code>%APPDATA%\PlainDrive</code> và <code>%LOCALAPPDATA%\PlainDrive</code>; gói MSIX trên Microsoft Store ảo hóa dưới <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> và <code>...\LocalCache\Local\PlainDrive</code>), vùng tạm của Ổ đĩa Demo hoặc mở ngoại tuyến (<code>%TEMP%\PlainDrive-open</code>) và thao tác «Lưu vào PC…».</li>
+          <li>Chế độ USB ảo không hỗ trợ ghi đè một phần, nối thêm hay xuất lùi con trỏ trên tệp có sẵn lớn hơn 16 MiB (khoảng 16,8 MB) — tạo mới tuần tự và ghi đè toàn bộ từ đầu được hỗ trợ. Hãy dùng Chế độ Tiêu chuẩn cho ổ thường xuyên ghi đè tệp dự án lớn.</li>
+          <li>Khi chuyển từ Google Drive cho máy tính, hãy đảm bảo không còn hàng đợi tải lên chưa đồng bộ trước khi thoát ứng dụng chính thức để tránh nhầm lẫn do gắn trùng.</li>
+        </ul>
+      </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+      <h3>Có thể dùng thử PlainDrive mà không gỡ cài đặt Google Drive cho máy tính không?</h3>
+      <p>Có. PlainDrive giao tiếp trực tiếp với Google Drive API v3 và chạy độc lập. Nhấn «Dùng thử Ổ đĩa Demo không cần thiết lập» ở trình hướng dẫn ban đầu để kiểm tra trải nghiệm mà không cần đăng nhập Google.</p>
+      <h3>Phát video 10 GB ở Chế độ USB ảo có thực sự không làm giảm dung lượng trống SSD không?</h3>
+      <p>Đúng. PlainDrive không ghi nội dung tệp xuống SSD mà truyền trực tuyến qua bộ đệm đọc trước RAM 1 MiB, nên mức dùng bộ nhớ đệm tệp phía PlainDrive là 0 byte (trừ ảnh thu nhỏ tạm do trình phát tạo ra nếu có).</p>
+      <h3>Tệp lưu cục bộ ở Chế độ Tiêu chuẩn có tự động xóa không?</h3>
+      <p>Ở Chế độ Tiêu chuẩn, tệp bạn đã mở hoặc chọn «Luôn giữ trên thiết bị này» sẽ ở lại máy cho tới khi bạn nhấp chuột phải vào tệp/thư mục và chọn «Giải phóng dung lượng» để giải phóng ngay.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Dùng thử bản miễn phí trước</h2>
+    <p>Tải miễn phí từ Microsoft Store và nhấn “Dùng thử Ổ đĩa Demo không cần thiết lập” trong trình hướng dẫn khởi chạy để kiểm tra ngay cảm giác thao tác và tốc độ hiển thị qua Ổ đĩa Demo chỉ đọc tích hợp sẵn — không cần khóa kết nối OAuth (JSON) hay đăng nhập Google. Với Google Drive của riêng bạn, hãy chạy kiểm tra kết nối nhanh trước khi mua rồi sử dụng không giới hạn với giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách hướng dẫn PlainDrive</a></li>
+          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html" data-nav-page="./google-drive-virtual-usb-drive-zero-ssd.html">Cách gắn trực tiếp Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD</a></li>
+          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html" data-nav-page="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">So sánh Google Drive cho máy tính, rclone mount và PlainDrive</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Quy trình phát trực tuyến giải phóng SSD đầy video 4K, ảnh RAW và tài nguyên AI</a></li>
+    </ul>
+  </section>
+  </div>
+
   <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
     <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <h2 id="store-pending-title" data-i18n="dialogTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dialogLeadPrefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dialogLeadSuffix">）。</span></p>
+      <p data-i18n="dialogBody">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
       <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dialogGithub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dialogClose">閉じる</button>
       </div>
     </form>
   </dialog>
-
-  <section class="related">
-    <h2>関連ガイド</h2>
-    <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-virtual-usb-drive-zero-ssd.html">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</a></li>
-          <li><a href="./rclone-mount-vs-google-drive-desktop-vs-plaindrive.html">パソコン版 Google ドライブ・rclone mount・PlainDrive の違いと選び方</a></li>
-          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放するストリーミング活用術</a></li>
-    </ul>
-  </section>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -692,20 +1635,382 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var TITLES = {
+    "ja": "パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と 0 バイト運用の解決策",
+    "en": "Why Google Drive for Desktop Bloats Your C: Drive Cache and How to Switch to 0-Byte Usage | PlainDrive",
+    "zh-Hans": "桌面版 Google 云端硬盘导致 C 盘缓存持续膨胀的原因与 0 字节方案｜PlainDrive",
+    "zh-Hant": "電腦版 Google 雲端硬碟造成 C 槽快取膨脹的原因與 0 位元組運用解法｜PlainDrive",
+    "ko": "데스크톱용 Google 드라이브에서 C 드라이브 캐시가 비대화되는 원인과 0바이트 운용 해결책 | PlainDrive",
+    "es": "Por qué Google Drive para ordenadores infla la caché de la unidad C: y cómo pasar al uso con 0 bytes | PlainDrive",
+    "pt-BR": "Por que o Google Drive para computador infla o cache do disco C: e como mudar para uso com 0 bytes | PlainDrive",
+    "fr": "Pourquoi Google Drive pour ordinateur fait gonfler le cache du lecteur C: et comment passer à 0 octet | PlainDrive",
+    "de": "Warum Google Drive für Desktop den Cache auf Laufwerk C: aufbläht und wie der 0-Byte-Betrieb hilft | PlainDrive",
+    "id": "Penyebab Cache Drive C: Membengkak di Google Drive untuk Desktop dan Solusi Operasional 0 Byte | PlainDrive",
+    "th": "สาเหตุที่ Google Drive สำหรับเดสก์ท็อปทำให้แคชไดรฟ์ C: บวม และทางออกด้วยการใช้งานแบบ 0 ไบต์ | PlainDrive",
+    "vi": "Nguyên nhân Google Drive cho máy tính làm phình bộ nhớ đệm ổ C: và giải pháp vận hành 0 byte | PlainDrive"
+};
+  var UI = {
+    "ja": {
+        "skip": "本文へスキップ",
+        "navAria": "サイトナビゲーション",
+        "navHow": "仕組み",
+        "navPricing": "価格",
+        "navFaq": "よくある質問",
+        "navArticles": "活用ガイド",
+        "navGuide": "API 設定ガイド",
+        "navSupport": "サポート",
+        "themeGroup": "外観テーマ",
+        "themeLight": "ライト",
+        "themeDark": "ダーク",
+        "themeAuto": "自動（OSの設定）",
+        "langLabel": "言語",
+        "footHome": "ホーム",
+        "footGuide": "Google API 設定ガイド",
+        "footSupport": "サポート",
+        "footContact": "お問い合わせ",
+        "footPrivacy": "プライバシーポリシー",
+        "storeAlt": "Microsoft Store からダウンロード",
+        "dialogTitle": "Microsoft Store 公開審査中",
+        "dialogLeadPrefix": "現在 Microsoft Store の公開審査中です（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。",
+        "dialogGithub": "GitHub でソースコードを見る",
+        "dialogClose": "閉じる"
+    },
+    "en": {
+        "skip": "Skip to main content",
+        "navAria": "Site navigation",
+        "navHow": "How it works",
+        "navPricing": "Pricing",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "API Setup",
+        "navSupport": "Support",
+        "themeGroup": "Color theme",
+        "themeLight": "Light",
+        "themeDark": "Dark",
+        "themeAuto": "Auto (System)",
+        "langLabel": "Language",
+        "footHome": "Home",
+        "footGuide": "Google API Setup Guide",
+        "footSupport": "Support",
+        "footContact": "Contact",
+        "footPrivacy": "Privacy Policy",
+        "storeAlt": "Download from Microsoft Store",
+        "dialogTitle": "Microsoft Store Certification in Progress",
+        "dialogLeadPrefix": "PlainDrive is currently undergoing Microsoft Store certification (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Once published, you will be able to download the free app from Microsoft Store (with a setup-free built-in Demo Drive) and unlock unlimited use with a one-time in-app license. Full source code and design docs are already public on GitHub.",
+        "dialogGithub": "View source code on GitHub",
+        "dialogClose": "Close"
+    },
+    "zh-Hans": {
+        "skip": "跳至正文",
+        "navAria": "站点导航",
+        "navHow": "原理",
+        "navPricing": "价格",
+        "navFaq": "常见问题",
+        "navArticles": "使用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支持",
+        "themeGroup": "外观主题",
+        "themeLight": "浅色",
+        "themeDark": "深色",
+        "themeAuto": "自动（跟随系统）",
+        "langLabel": "语言",
+        "footHome": "首页",
+        "footGuide": "Google API 配置指南",
+        "footSupport": "支持",
+        "footContact": "联系表单",
+        "footPrivacy": "隐私政策",
+        "storeAlt": "前往 Microsoft Store 下载",
+        "dialogTitle": "Microsoft Store 审核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在进行 Microsoft Store 上架审核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "审核通过后，您即可在 Microsoft Store 免费下载主程序（内置免配置演示驱动器）并在应用内一次性买断正式版授权。完整源代码与设计文档已在 GitHub 提前公开。",
+        "dialogGithub": "在 GitHub 查看源代码",
+        "dialogClose": "关闭"
+    },
+    "zh-Hant": {
+        "skip": "跳至主內容",
+        "navAria": "網站導覽",
+        "navHow": "運作方式",
+        "navPricing": "價格",
+        "navFaq": "常見問題",
+        "navArticles": "活用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支援",
+        "themeGroup": "外觀主題",
+        "themeLight": "淺色",
+        "themeDark": "深色",
+        "themeAuto": "自動（依系統設定）",
+        "langLabel": "語言",
+        "footHome": "首頁",
+        "footGuide": "Google API 設定指南",
+        "footSupport": "支援",
+        "footContact": "聯繫表單",
+        "footPrivacy": "隱私權政策",
+        "storeAlt": "前往 Microsoft Store 下載",
+        "dialogTitle": "Microsoft Store 審核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在進行 Microsoft Store 上架審核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "審核完成後，您即可自 Microsoft Store 免費下載主程式（內建免設定示範磁碟機），並於應用程式內一次買斷正式版授權。完整原始碼與設計文件已於 GitHub 搶先公開。",
+        "dialogGithub": "在 GitHub 檢視原始碼",
+        "dialogClose": "關閉"
+    },
+    "ko": {
+        "skip": "본문으로 건너뛰기",
+        "navAria": "사이트 탐색",
+        "navHow": "작동 방식",
+        "navPricing": "가격",
+        "navFaq": "자주 묻는 질문",
+        "navArticles": "활용 가이드",
+        "navGuide": "API 가이드",
+        "navSupport": "지원",
+        "themeGroup": "테마",
+        "themeLight": "라이트",
+        "themeDark": "다크",
+        "themeAuto": "자동 (시스템 설정)",
+        "langLabel": "언어",
+        "footHome": "홈",
+        "footGuide": "Google API 설정 가이드",
+        "footSupport": "지원",
+        "footContact": "문의하기",
+        "footPrivacy": "개인정보 처리방침",
+        "storeAlt": "Microsoft Store에서 다운로드",
+        "dialogTitle": "Microsoft Store 심사 진행 중",
+        "dialogLeadPrefix": "현재 Microsoft Store 공개 심사가 진행 중입니다 (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "심사가 완료되면 Microsoft Store에서 무료로 다운로드(별도 설정 없는 내장 데모 드라이브 포함)하고 앱 내 1회 구매 라이선스로 무제한 사용할 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.",
+        "dialogGithub": "GitHub에서 소스 코드 보기",
+        "dialogClose": "닫기"
+    },
+    "es": {
+        "skip": "Ir al contenido principal",
+        "navAria": "Navegación del sitio",
+        "navHow": "Cómo funciona",
+        "navPricing": "Precio",
+        "navFaq": "FAQ",
+        "navArticles": "Guías",
+        "navGuide": "Guía API",
+        "navSupport": "Soporte",
+        "themeGroup": "Tema de color",
+        "themeLight": "Claro",
+        "themeDark": "Oscuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Inicio",
+        "footGuide": "Guía de Google API",
+        "footSupport": "Soporte",
+        "footContact": "Contacto",
+        "footPrivacy": "Política de privacidad",
+        "storeAlt": "Descargar en Microsoft Store",
+        "dialogTitle": "Certificación de Microsoft Store en curso",
+        "dialogLeadPrefix": "PlainDrive se encuentra actualmente en proceso de certificación en Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "En cuanto se publique, podrás descargar la aplicación gratis desde Microsoft Store (con una unidad de demostración integrada sin configuración previa) y desbloquear el uso ilimitado con una licencia de pago único dentro de la app. El código fuente y la documentación técnica ya están disponibles en GitHub.",
+        "dialogGithub": "Ver código fuente en GitHub",
+        "dialogClose": "Cerrar"
+    },
+    "pt-BR": {
+        "skip": "Pular para o conteúdo principal",
+        "navAria": "Navegação do site",
+        "navHow": "Como funciona",
+        "navPricing": "Preço",
+        "navFaq": "FAQ",
+        "navArticles": "Guias",
+        "navGuide": "Guia da API",
+        "navSupport": "Suporte",
+        "themeGroup": "Tema de cores",
+        "themeLight": "Claro",
+        "themeDark": "Escuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Início",
+        "footGuide": "Guia de configuração da Google API",
+        "footSupport": "Suporte",
+        "footContact": "Contato",
+        "footPrivacy": "Política de privacidade",
+        "storeAlt": "Baixar na Microsoft Store",
+        "dialogTitle": "Certificação da Microsoft Store em andamento",
+        "dialogLeadPrefix": "O PlainDrive está atualmente em processo de certificação na Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Assim que for publicado, você poderá baixar o aplicativo gratuitamente na Microsoft Store (com uma unidade de demonstração integrada sem precisar configurar nada) e desbloquear o uso ilimitado com uma licença de pagamento único no app. O código-fonte e a documentação de design já estão públicos no GitHub.",
+        "dialogGithub": "Ver código-fonte no GitHub",
+        "dialogClose": "Fechar"
+    },
+    "fr": {
+        "skip": "Aller au contenu principal",
+        "navAria": "Navigation du site",
+        "navHow": "Fonctionnement",
+        "navPricing": "Tarif",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "Guide API",
+        "navSupport": "Assistance",
+        "themeGroup": "Thème de couleur",
+        "themeLight": "Clair",
+        "themeDark": "Sombre",
+        "themeAuto": "Automatique (système)",
+        "langLabel": "Langue",
+        "footHome": "Accueil",
+        "footGuide": "Guide de configuration Google API",
+        "footSupport": "Assistance",
+        "footContact": "Contact",
+        "footPrivacy": "Politique de confidentialité",
+        "storeAlt": "Télécharger sur le Microsoft Store",
+        "dialogTitle": "Certification Microsoft Store en cours",
+        "dialogLeadPrefix": "PlainDrive est actuellement en cours de certification sur le Microsoft Store (Store ID : ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Dès sa publication, vous pourrez télécharger l’application gratuitement sur le Microsoft Store (avec un lecteur de démonstration intégré sans configuration) et débloquer l’utilisation illimitée par achat unique intégré. Le code source et la documentation technique sont déjà publics sur GitHub.",
+        "dialogGithub": "Voir le code source sur GitHub",
+        "dialogClose": "Fermer"
+    },
+    "de": {
+        "skip": "Zum Hauptinhalt springen",
+        "navAria": "Seitennavigation",
+        "navHow": "Funktionen",
+        "navPricing": "Preis",
+        "navFaq": "FAQ",
+        "navArticles": "Ratgeber",
+        "navGuide": "API-Setup",
+        "navSupport": "Support",
+        "themeGroup": "Farbdesign",
+        "themeLight": "Hell",
+        "themeDark": "Dunkel",
+        "themeAuto": "Automatisch (System)",
+        "langLabel": "Sprache",
+        "footHome": "Start",
+        "footGuide": "Google-API-Anleitung",
+        "footSupport": "Support",
+        "footContact": "Kontakt",
+        "footPrivacy": "Datenschutz",
+        "storeAlt": "Im Microsoft Store herunterladen",
+        "dialogTitle": "Microsoft-Store-Prüfung läuft",
+        "dialogLeadPrefix": "PlainDrive befindet sich derzeit in der Erstzertifizierung im Microsoft Store (Store-ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Sobald die Freigabe erfolgt ist, können Sie die App kostenlos im Microsoft Store herunterladen (inklusive integriertem Demo-Laufwerk ohne Einrichtung) und per einmaligem In-App-Kauf uneingeschränkt freischalten. Quellcode und Entwurfsdokumentation sind bereits auf GitHub einsehbar.",
+        "dialogGithub": "Quellcode auf GitHub ansehen",
+        "dialogClose": "Schließen"
+    },
+    "id": {
+        "skip": "Lompat ke konten utama",
+        "navAria": "Navigasi situs",
+        "navHow": "Cara kerja",
+        "navPricing": "Harga",
+        "navFaq": "FAQ",
+        "navArticles": "Panduan",
+        "navGuide": "Panduan API",
+        "navSupport": "Dukungan",
+        "themeGroup": "Tema warna",
+        "themeLight": "Terang",
+        "themeDark": "Gelap",
+        "themeAuto": "Otomatis (sistem)",
+        "langLabel": "Bahasa",
+        "footHome": "Beranda",
+        "footGuide": "Panduan Penyiapan Google API",
+        "footSupport": "Dukungan",
+        "footContact": "Kontak",
+        "footPrivacy": "Kebijakan Privasi",
+        "storeAlt": "Unduh dari Microsoft Store",
+        "dialogTitle": "Sedang Dalam Peninjauan Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive saat ini sedang menjalani proses sertifikasi Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Setelah diterbitkan, Anda dapat mengunduh aplikasi secara gratis dari Microsoft Store (lengkap dengan Drive Demo bawaan tanpa penyiapan) dan membuka penggunaan tak terbatas melalui lisensi sekali bayar dalam aplikasi. Kode sumber dan dokumen desain sudah tersedia secara publik di GitHub.",
+        "dialogGithub": "Lihat kode sumber di GitHub",
+        "dialogClose": "Tutup"
+    },
+    "th": {
+        "skip": "ข้ามไปยังเนื้อหาหลัก",
+        "navAria": "การนำทางเว็บไซต์",
+        "navHow": "หลักการทำงาน",
+        "navPricing": "ราคา",
+        "navFaq": "คำถามที่พบบ่อย",
+        "navArticles": "คู่มือใช้งาน",
+        "navGuide": "ตั้งค่า API",
+        "navSupport": "ช่วยเหลือ",
+        "themeGroup": "ธีมสี",
+        "themeLight": "สว่าง",
+        "themeDark": "มืด",
+        "themeAuto": "อัตโนมัติ (ตามระบบ)",
+        "langLabel": "ภาษา",
+        "footHome": "หน้าแรก",
+        "footGuide": "คู่มือการตั้งค่า Google API",
+        "footSupport": "ช่วยเหลือ",
+        "footContact": "ติดต่อเรา",
+        "footPrivacy": "นโยบายความเป็นส่วนตัว",
+        "storeAlt": "ดาวน์โหลดจาก Microsoft Store",
+        "dialogTitle": "อยู่ระหว่างการตรวจสอบบน Microsoft Store",
+        "dialogLeadPrefix": "ขณะนี้ PlainDrive อยู่ระหว่างขั้นตอนการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ")",
+        "dialogBody": "เมื่อเผยแพร่เสร็จสิ้น คุณจะสามารถดาวน์โหลดแอปได้ฟรีจาก Microsoft Store (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และปลดล็อกการใช้งานไม่จำกัดด้วยใบอนุญาตซื้อครั้งเดียวในแอป ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub",
+        "dialogGithub": "ดูซอร์สโค้ดบน GitHub",
+        "dialogClose": "ปิด"
+    },
+    "vi": {
+        "skip": "Chuyển đến nội dung chính",
+        "navAria": "Điều hướng trang",
+        "navHow": "Cách hoạt động",
+        "navPricing": "Giá",
+        "navFaq": "Câu hỏi thường gặp",
+        "navArticles": "Hướng dẫn",
+        "navGuide": "Thiết lập API",
+        "navSupport": "Hỗ trợ",
+        "themeGroup": "Giao diện màu",
+        "themeLight": "Sáng",
+        "themeDark": "Tối",
+        "themeAuto": "Tự động (hệ thống)",
+        "langLabel": "Ngôn ngữ",
+        "footHome": "Trang chủ",
+        "footGuide": "Hướng dẫn thiết lập Google API",
+        "footSupport": "Hỗ trợ",
+        "footContact": "Liên hệ",
+        "footPrivacy": "Chính sách quyền riêng tư",
+        "storeAlt": "Tải xuống từ Microsoft Store",
+        "dialogTitle": "Đang chờ duyệt trên Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Ngay khi được phát hành, bạn có thể tải ứng dụng miễn phí từ Microsoft Store (kèm Ổ đĩa Demo tích hợp không cần thiết lập) và mở khóa sử dụng không giới hạn bằng giấy phép mua một lần trong ứng dụng. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.",
+        "dialogGithub": "Xem mã nguồn trên GitHub",
+        "dialogClose": "Đóng"
+    }
+};
 
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = root.getAttribute('data-lang') || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -728,26 +2033,86 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var base = a.getAttribute('data-nav-page');
+      if (base) {
+        a.setAttribute('href', base + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) {
+      footerCopy.textContent = (code === 'ja')
+        ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive'
+        : '\u00A9 hinatamaxxx \u00B7 PlainDrive';
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
         if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
+          ev.preventDefault();
+          if (!dialog.open) { dialog.showModal(); }
         }
       });
     });

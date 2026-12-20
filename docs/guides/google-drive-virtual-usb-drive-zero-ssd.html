@@ -1,11 +1,24 @@
 <!DOCTYPE html>
-<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto">
+<html lang="ja" data-lang="ja" data-theme="light" data-theme-mode="auto" data-store-status="pending">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法｜Windows 11</title>
 <meta name="description" content="256GB・512GB ノート PC の SSD を削らずに、Google ドライブを仮想 USB ドライブ（D:/Z:）として直接マウントする手順。Dokan Library v2 の別途導入、HTTP Range と RAM 1 MiB 先読みの仕組み、16 MiB 超の上書き制限まで整理します。">
 <link rel="canonical" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html">
+<link rel="alternate" hreflang="ja" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=ja">
+<link rel="alternate" hreflang="en" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=en">
+<link rel="alternate" hreflang="zh-Hans" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=zh-Hans">
+<link rel="alternate" hreflang="zh-Hant" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=zh-Hant">
+<link rel="alternate" hreflang="ko" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=ko">
+<link rel="alternate" hreflang="es" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=es">
+<link rel="alternate" hreflang="pt-BR" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=pt-BR">
+<link rel="alternate" hreflang="fr" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=fr">
+<link rel="alternate" hreflang="de" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=de">
+<link rel="alternate" hreflang="id" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=id">
+<link rel="alternate" hreflang="th" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=th">
+<link rel="alternate" hreflang="vi" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html?lang=vi">
+<link rel="alternate" hreflang="x-default" href="https://hinatamaxxx.github.io/PlainDrive/guides/google-drive-virtual-usb-drive-zero-ssd.html">
 <link rel="alternate" type="text/plain" title="LLMs.txt" href="https://hinatamaxxx.github.io/PlainDrive/llms.txt">
 <meta name="color-scheme" content="light dark" id="meta-color-scheme">
 <meta name="theme-color" content="#f8fafc" id="meta-theme-color">
@@ -34,6 +47,47 @@
   if (mc) { mc.setAttribute('content', mode === 'auto' ? 'light dark' : mode); }
   var mt = document.getElementById('meta-theme-color');
   if (mt) { mt.setAttribute('content', theme === 'dark' ? '#0b0f19' : '#f8fafc'); }
+
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
+
+  var lang = null;
+  var qMatch = /[?&]lang=([^&#]+)/i.exec(location.search);
+  if (qMatch) { try { lang = normLang(decodeURIComponent(qMatch[1])); } catch (e) { lang = normLang(qMatch[1]); } }
+  if (!lang && location.hash) {
+    var h = location.hash.slice(1);
+    var hMatch = /^lang=([^&]+)/i.exec(h);
+    if (hMatch) { try { lang = normLang(decodeURIComponent(hMatch[1])); } catch (e) { lang = normLang(hMatch[1]); } }
+    else { lang = normLang(h); }
+  }
+  if (!lang) {
+    try { lang = normLang(localStorage.getItem('plaindrive-lang')); } catch (e) {}
+  }
+  if (!lang) {
+    var navLangs = Array.isArray(navigator.languages) ? navigator.languages : [];
+    for (var i = 0; i < navLangs.length; i++) {
+      lang = normLang(navLangs[i]);
+      if (lang) { break; }
+    }
+    if (!lang) { lang = normLang(navigator.language || navigator.userLanguage) || 'en'; }
+  }
+  root.setAttribute('data-lang', lang);
+  root.lang = lang;
 })();
 </script>
 <script type="application/ld+json">
@@ -46,7 +100,20 @@
       "description": "256GB・512GB ノート PC の SSD を削らずに、Google ドライブを仮想 USB ドライブ（D:/Z:）として直接マウントする手順。Dokan Library v2 の別途導入、HTTP Range と RAM 1 MiB 先読みの仕組み、16 MiB 超の上書き制限まで整理します。",
       "datePublished": "2026-12-21",
       "dateModified": "2026-12-21",
-      "inLanguage": "ja",
+      "inLanguage": [
+        "ja",
+        "en",
+        "zh-Hans",
+        "zh-Hant",
+        "ko",
+        "es",
+        "pt-BR",
+        "fr",
+        "de",
+        "id",
+        "th",
+        "vi"
+      ],
       "about": {
         "@type": "SoftwareApplication",
         "@id": "https://hinatamaxxx.github.io/PlainDrive/#app",
@@ -235,10 +302,24 @@
   html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
   button, select { font: inherit; }
   *, *::before, *::after { box-sizing: border-box; }
+  [data-pane] { display: none !important; }
+  html[data-lang="ja"] [data-pane="ja"],
+  html[data-lang="en"] [data-pane="en"],
+  html[data-lang="zh-Hans"] [data-pane="zh-Hans"],
+  html[data-lang="zh-Hant"] [data-pane="zh-Hant"],
+  html[data-lang="ko"] [data-pane="ko"],
+  html[data-lang="es"] [data-pane="es"],
+  html[data-lang="pt-BR"] [data-pane="pt-BR"],
+  html[data-lang="fr"] [data-pane="fr"],
+  html[data-lang="de"] [data-pane="de"],
+  html[data-lang="id"] [data-pane="id"],
+  html[data-lang="th"] [data-pane="th"],
+  html[data-lang="vi"] [data-pane="vi"] { display: revert !important; }
+  html[data-store-status="live"] [data-when-store="pending"] { display: none !important; }
+  html[data-store-status="pending"] [data-when-store="live"] { display: none !important; }
   body {
     margin: 0;
-    font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, system-ui, sans-serif;
-    font-weight: 500;
+    font-family: system-ui, "Segoe UI", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, "Microsoft YaHei UI", "Microsoft JhengHei UI", "Malgun Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
     line-height: 1.78;
@@ -292,6 +373,7 @@
     vertical-align: middle;
   }
 
+  html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
   .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
@@ -535,7 +617,7 @@
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main">本文へスキップ</a>
+<a class="skip-link" href="#main" data-i18n="skip">本文へスキップ</a>
 <svg class="visually-hidden" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <linearGradient id="cb" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#38BDF8"/><stop offset="1" stop-color="#0284C7"/></linearGradient>
@@ -561,35 +643,48 @@
 </svg>
 <header class="site-header" id="site-header">
   <div class="header-inner">
-    <a class="brand" href="../index.html">
+    <a class="brand" href="../index.html" data-nav-page="../index.html">
       <svg class="brand-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#brand-icon"/></svg>
       <span>PlainDrive</span>
     </a>
-    <nav class="site-nav" aria-label="サイトナビゲーション">
-      <a href="../index.html#how-it-works">仕組み</a>
-      <a href="../index.html#pricing">価格</a>
-      <a href="../index.html#faq">よくある質問</a>
-      <a href="./index.html">活用ガイド</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
+    <nav class="site-nav" data-i18n-aria="navAria" aria-label="サイトナビゲーション">
+      <a href="../index.html#how-it-works" data-nav-page="../index.html" data-i18n="navHow">仕組み</a>
+      <a href="../index.html#pricing" data-nav-page="../index.html" data-i18n="navPricing">価格</a>
+      <a href="../index.html#faq" data-nav-page="../index.html" data-i18n="navFaq">よくある質問</a>
+      <a href="./index.html" data-nav-page="./index.html" data-i18n="navArticles">活用ガイド</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
-      <div class="theme-seg" role="group" aria-label="外観テーマ">
+      <div class="theme-seg" role="group" data-i18n-aria="themeGroup" aria-label="外観テーマ">
         <span class="theme-pill" aria-hidden="true"></span>
-        <button type="button" data-set-theme="light" aria-pressed="false" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
-        <button type="button" data-set-theme="dark" aria-pressed="false" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
-        <button type="button" data-set-theme="auto" aria-pressed="true" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
+        <button type="button" data-set-theme="light" aria-pressed="false" data-i18n-aria="themeLight" data-i18n-title="themeLight" aria-label="ライト" title="ライト"><svg class="icon" aria-hidden="true"><use href="#i-sun"/></svg></button>
+        <button type="button" data-set-theme="dark" aria-pressed="false" data-i18n-aria="themeDark" data-i18n-title="themeDark" aria-label="ダーク" title="ダーク"><svg class="icon" aria-hidden="true"><use href="#i-moon"/></svg></button>
+        <button type="button" data-set-theme="auto" aria-pressed="true" data-i18n-aria="themeAuto" data-i18n-title="themeAuto" aria-label="自動（OSの設定）" title="自動（OSの設定）"><svg class="icon" aria-hidden="true"><use href="#i-auto"/></svg></button>
       </div>
-      <select id="lang-select" class="lang-select" aria-label="言語">
+      <select id="lang-select" class="lang-select" data-i18n-aria="langLabel" aria-label="言語">
         <option value="ja">日本語</option>
+        <option value="en">English</option>
+        <option value="zh-Hans">简体中文</option>
+        <option value="zh-Hant">繁體中文</option>
+        <option value="ko">한국어</option>
+        <option value="es">Español</option>
+        <option value="pt-BR">Português (Brasil)</option>
+        <option value="fr">Français</option>
+        <option value="de">Deutsch</option>
+        <option value="id">Bahasa Indonesia</option>
+        <option value="th">ไทย</option>
+        <option value="vi">Tiếng Việt</option>
       </select>
     </div>
   </div>
 </header>
 
 <main id="main" tabindex="-1">
-  <nav class="breadcrumb" aria-label="パンくずリスト">
-    <a href="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</span>
+  <!-- ================= JA ================= -->
+  <div data-pane="ja" lang="ja">
+<nav class="breadcrumb" aria-label="パンくずリスト">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive ホーム</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用ガイド一覧</a> &gt; <span aria-current="page">Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法</span>
   </nav>
   <article>
     <h1>Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法｜Windows 11</h1>
@@ -679,45 +774,1267 @@
     <h2>まずは体験版で触ってみよう</h2>
     <p>Microsoft Store から無料ダウンロードし、初回ウィザードの「設定せずにデモドライブを試す」を押すと、OAuth 接続キー（JSON）も Google ログインも不要のアプリ内蔵の閲覧専用デモドライブで、操作感や表示速度をすぐ確認できます。ご自身の Google ドライブは購入前の簡易接続チェック後、アプリ内の買い切りライセンス（月額なし）で無制限に使えます。</p>
     <div class="cta-row">
-      <button type="button" class="store-badge-link" data-open-store-dialog>
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
         <img data-store-badge src="../assets/badges/ms-store-ja-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store からダウンロード">
-      </button>
+      </a>
     </div>
   </section>
 
+<section class="related">
+    <h2>関連ガイド</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">追加ドライバー・管理者権限なしで Windows 11 エクスプローラーに統合する方法</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放するストリーミング活用術</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= EN ================= -->
+  <div data-pane="en" lang="en">
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Home</a> &gt; <a href="./index.html" data-nav-page="./index.html">Usage Guides</a> &gt; <span aria-current="page">Mount Google Drive as a 0-Byte Local SSD Virtual USB Drive (D:/Z:)</span>
+  </nav>
+  <article>
+    <h1>How to Mount Google Drive Directly as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11</h1>
+    <div class="meta">Updated: Dec 21, 2026 &middot; Read time: ~4 min &middot; Developer: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Key Takeaways (3-Line Summary)</strong>
+      <ul>
+          <li>PlainDrive lets you switch each drive individually between <strong>Virtual USB Drive Mode (D:–Z:)</strong> (0-byte local SSD file-body cache, excluding small app metadata/temp exports) and driver-free <strong>Standard Mode</strong> (Windows 11 built-in Cloud Files API).</li>
+          <li>Virtual USB Drive Mode pairs with separately installed open-source <code>Dokan Library v2</code>, combining HTTP <code>Range</code> requests with a 1 MiB sliding RAM read-ahead buffer so you can scrub large videos and browse photos or archives without wearing down a 256 GB / 512 GB laptop SSD.</li>
+          <li>Files up to 16 MiB (approx. 16.8 MB) can be edited and saved directly in RAM, while new copies or sequential full-file overwrites above 16 MiB stream straight to Google Drive without local temp files (partial overwrite/append or backward-seek direct export on existing files &gt; 16 MiB is unsupported—save locally first, then copy).</li>
+      </ul>
+    </div>
+
+      <h2>1. Why 256 GB / 512 GB Laptop SSDs Fill Up When Using Cloud Storage</h2>
+      <p>Even if you subscribe to 2 TB or more on Google Drive, conventional desktop sync clients and cache-backed mounts write downloaded data into your C: drive cache every time you play a video or preview a large folder, steadily eating away free space on 256 GB and 512 GB laptops.</p>
+      <p>PlainDrive’s <strong>Virtual USB Drive Mode (D:–Z:)</strong> fetches only the byte ranges you need via HTTP <code>Range</code> requests from Google Drive API v3 and serves them through a 1 MiB sliding read-ahead buffer in RAM as an external USB-style drive alongside “This PC” in File Explorer. Because files stay in their original unencrypted Google Drive format, you can also open and share them seamlessly from Google Drive on the web and on iOS / Android.</p>
+
+      <h2>2. Virtual USB Drive Mode vs. Standard Mode (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Comparison table between Virtual USB Drive Mode and Standard Mode">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Item</th>
+              <th scope="col">Virtual USB Drive Mode (D:–Z: · Default when Dokan is installed)</th>
+              <th scope="col">Standard Mode (Default without Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Extra Driver &amp; Admin Rights</th>
+              <td>Requires separately installed open-source <code>Dokan Library v2</code> (not bundled; auto-selected when present)</td>
+              <td><strong>None required</strong> (connects directly to Windows 11 <code>cldapi.dll</code>; no admin rights)</td>
+            </tr>
+            <tr>
+              <th scope="row">Local SSD Usage for File Bodies</th>
+              <td><strong>0 bytes</strong> (streamed via HTTP <code>Range</code> + 1 MiB RAM read-ahead)</td>
+              <td>Stores only opened, newly saved, or always-keep files (reclaim space anytime via right-click “Free up space” once synced and closed)</td>
+            </tr>
+            <tr>
+              <th scope="row">File Explorer Display</th>
+              <td>External USB-style drive letter (<code>D:</code>–<code>Z:</code>) outside “This PC” in the left navigation pane</td>
+              <td>Integrated folder in the navigation pane with <code>☁</code> / <code>✓</code> status icons</td>
+            </tr>
+            <tr>
+              <th scope="row">Editing &amp; Large Writes</th>
+              <td>Direct editing up to 16 MiB. New uploads and sequential full overwrites &gt; 16 MiB stream directly (partial overwrite, append, or backward-seek export on existing files &gt; 16 MiB unsupported)</td>
+              <td>Supports offline editing and arbitrary-size partial overwrites</td>
+            </tr>
+            <tr>
+              <th scope="row">Best Suited For</th>
+              <td>Watching 4K videos, browsing huge photo/AI libraries, and keeping 256 GB / 512 GB laptop SSD usage at zero</td>
+              <td>Daily Office/PDF document editing, offline travel access, and PCs where extra drivers cannot be installed</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Setup Steps for Virtual USB Drive Mode (No Reboot Needed)</h2>
+      <ol>
+        <li><strong>Install Dokan Library v2 separately:</strong> Download and run <code>DokanSetup.exe</code> from the official <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> releases page. No PC reboot is usually required—returning to (activating) PlainDrive’s “Drive Settings” or “Add Drive” window triggers automatic re-detection.</li>
+        <li><strong>Sign in to your Google account:</strong> Signing in inside PlainDrive automatically registers your entire account storage (full My Drive) and keeps it mounted while signed in. <strong>If Dokan Library v2 is already installed before sign-in, the drive is automatically set up in Virtual USB Drive Mode</strong> (proceed to step 3 only if you want to change the drive letter or switch from Standard Mode).</li>
+        <li><strong>Adjust settings from the drive card if needed:</strong> Click “Settings” on the drive card (button order: <code>Open in PlainDrive</code> &rarr; <code>Open in Explorer</code> &rarr; <code>Settings</code>), turn on <strong>“Mount as Virtual USB Drive”</strong>, choose <code>Auto (free letter from Z:)</code> or <code>D:</code>–<code>Z:</code> under <strong>“Drive letter”</strong> (and optionally use <strong>“Rename…”</strong> for the display name), then click <strong>“OK (Apply settings)”</strong>.</li>
+        <li><strong>Use it like an external USB drive in File Explorer:</strong> Once applied, <code>Z:</code> (or your chosen letter) appears in File Explorer. Video seeking and image browsing work smoothly with 0-byte local SSD file-body caching.</li>
+      </ol>
+
+      <h2>4. Important Exceptions and Write Constraints to Know First</h2>
+      <div class="warn">
+        <strong>Understand the exact storage boundaries and write limits before choosing a mode</strong>
+        <ul>
+          <li><strong>Scope of “0-byte local SSD usage”:</strong> The 0-byte specification applies to file-body caching on the Virtual USB Drive. Local storage is still used for small app configuration, sync state, and diagnostic logs (<code>%APPDATA%\PlainDrive</code> and <code>%LOCALAPPDATA%\PlainDrive</code>; virtualized under <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> and <code>...\LocalCache\Local\PlainDrive</code> in the Microsoft Store MSIX package), temporary extraction when opening built-in Demo Drive or offline files (<code>%TEMP%\PlainDrive-open</code>), and “Save to PC…” exports.</li>
+          <li><strong>Partial overwrite / append / backward-seek writes on existing files &gt; 16 MiB are unsupported:</strong> Because PlainDrive streams without staging local temporary files, random-access partial overwrites or appends on existing files larger than 16 MiB (such as direct video-editor rendering) return <code>NotImplemented</code>. New sequential uploads and full-file overwrites from offset 0 work at any size; for heavy exports, render to a local folder first and then copy to <code>Z:</code> or drag and drop into “Open in PlainDrive” Explorer.</li>
+          <li><strong>DLL security &amp; session isolation:</strong> PlainDrive does not bundle Dokan. It loads <code>dokan2.dll</code> exclusively by absolute path from the Windows system directory (<code>System32</code>) and mounts the drive only for the current Windows user session (<code>CurrentSession</code>) by default.</li>
+        </ul>
+      </div>
+
+    <h2>Frequently Asked Questions</h2>
+      <h3>Do I need to restart my PC after installing Dokan Library v2?</h3>
+      <p>Usually no. After <code>DokanSetup.exe</code> finishes, simply return to (activate) the “Drive Settings” or “Add Drive” window and PlainDrive re-detects Dokan automatically (already connected drives configured for Virtual USB Mode also auto-redetect and remount in the background).</p>
+      <h3>Can I mix Virtual USB Mode and Standard Mode across different accounts?</h3>
+      <p>Yes. The mount mode is configured per drive, so you can mount a media archive account as a Virtual USB Drive (Z:) with 0-byte SSD file caching while keeping your primary work-documents account in Standard Mode.</p>
+      <h3>Are the same files visible from Google Drive on the web and mobile apps?</h3>
+      <p>Yes. PlainDrive is dedicated to unencrypted direct mounting, so files keep their native Google Drive format and folder structure and open normally in the web interface and official iOS / Android apps.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Try the free trial first</h2>
+    <p>Download for free from Microsoft Store and click "Try Demo Drive without setup" in the first-launch wizard to immediately test the feel and speed of the app with the built-in read-only Demo Drive—no OAuth connection key (JSON) and no Google login required. For your own Google Drive, run the quick pre-purchase connection check and unlock unlimited use with a one-time in-app license (no subscription).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Download for free (Trial)</span>
+        <img data-store-badge src="../assets/badges/ms-store-en-dark.svg" height="46" width="168" loading="lazy" alt="Download from Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Related Guides</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Back to PlainDrive Usage Guides</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Why Google Drive for Desktop Bloats Your C: Drive Cache and How to Fix It</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">How to Integrate Google Drive into Windows 11 Explorer Without Extra Drivers or Admin Rights</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming Workflows to Free Up an SSD Filled with 4K Videos, RAW Photos & AI Assets</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANS ================= -->
+  <div data-pane="zh-Hans" lang="zh-Hans">
+<nav class="breadcrumb" aria-label="面包屑导航">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首页</a> &gt; <a href="./index.html" data-nav-page="./index.html">使用指南一览</a> &gt; <span aria-current="page">将 Google 云端硬盘挂载为 0 字节 SSD 虚拟 USB 驱动器（D:/Z:）</span>
+  </nav>
+  <article>
+    <h1>在 Windows 11 上将 Google 云端硬盘直接挂载为 SSD 消耗 0 字节的虚拟 USB 驱动器（D:/Z:）</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 预计阅读：约 4 分钟 &middot; 开发者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文要点（3 行速览）</strong>
+      <ul>
+          <li>PlainDrive 支持按驱动器分别切换<strong>虚拟 USB 驱动器（D:～Z:）模式</strong>（文件本体本地 SSD 消耗 0 字节，管理数据等除外）与免额外驱动的<strong>标准模式</strong>（Windows 11 内置 Cloud Files API）。</li>
+          <li>虚拟 USB 驱动器模式搭配单独安装的开源 <code>Dokan Library v2</code>，通过 HTTP <code>Range</code> 与 RAM 1 MiB 滑动预读缓冲，不消耗 256GB / 512GB 笔记本 SSD 即可流畅拖动播放大型视频及浏览照片与资料。</li>
+          <li>16 MiB（约 16.8 MB）以内的文件可直接在内存中编辑保存；超过 16 MiB 的新建复制与从头整文件覆盖支持无本地临时副本的流式上传（不支持对超过 16 MiB 的已有文件进行局部覆盖、追加或回退寻址直接导出，需先保存到本机再复制）。</li>
+      </ul>
+    </div>
+
+      <h2>1. 为何 256GB / 512GB 笔记本使用云盘后 SSD 很快告急</h2>
+      <p>即使订阅了 2TB 以上的 Google 云端硬盘，传统桌面同步客户端与缓存型挂载工具在每次播放视频或浏览大文件夹时，都会把数据不断写入本地 C 盘缓存，导致 256GB / 512GB 笔记本的可用空间被迅速吞噬。</p>
+      <p>PlainDrive 的<strong>虚拟 USB 驱动器（D:～Z:）模式</strong>通过 Google Drive API v3 的 HTTP <code>Range</code> 请求仅拉取所需字节片段，经由内存中的 1 MiB 滑动预读缓冲，在 Windows 资源管理器左侧“此电脑”外侧呈现为外接 USB 样式的盘符。由于不加密且保持 Google 云端硬盘原始文件格式，网页版与手机端官方应用也能原样浏览与分享。</p>
+
+      <h2>2. 虚拟 USB 驱动器模式与标准模式（Cloud Files API）对比</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="虚拟 USB 驱动器模式与标准模式对比表">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">对比项目</th>
+              <th scope="col">虚拟 USB 驱动器模式（D:～Z:·已装 Dokan 时默认选中）</th>
+              <th scope="col">标准模式（未装 Dokan 时默认·Cloud Files API）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">额外驱动与管理员权限</th>
+              <td>需单独安装开源 <code>Dokan Library v2</code>（不随程序捆绑；已安装环境自动默认选中）</td>
+              <td><strong>无需安装</strong>（直连 Windows 11 内置 <code>cldapi.dll</code>，无需管理员权限）</td>
+            </tr>
+            <tr>
+              <th scope="row">文件本体本地 SSD 占用</th>
+              <td><strong>0 字节</strong>（HTTP <code>Range</code> ＋ RAM 1 MiB 预读流式传输）</td>
+              <td>仅保留已打开、新建保存或设为始终保留的文件（已同步且未占用时右键“释放空间”即可清理）</td>
+            </tr>
+            <tr>
+              <th scope="row">资源管理器显示方式</th>
+              <td>在左侧“此电脑”外显示为外接 USB 风格盘符（<code>D:</code>～<code>Z:</code>）</td>
+              <td>集成在导航窗格中，带 <code>☁</code>／<code>✓</code> 同步状态图标</td>
+            </tr>
+            <tr>
+              <th scope="row">编辑与大文件写入</th>
+              <td>16 MiB 以内可直接编辑；超过 16 MiB 的新建复制与整文件覆盖支持流式传输（不支持对超过 16 MiB 已有文件的局部覆盖、追加或回退写入）</td>
+              <td>支持离线编辑及任意大小的局部覆盖保存</td>
+            </tr>
+            <tr>
+              <th scope="row">适用场景</th>
+              <td>观看 4K 视频、浏览海量照片与 AI 素材、希望 256GB / 512GB 笔记本零缓存占用</td>
+              <td>日常反复修改 Office / PDF 文档、离线携带办公、无法安装内核驱动的电脑</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. 虚拟 USB 驱动器（D:/Z:）配置步骤（无需重启）</h2>
+      <ol>
+        <li><strong>单独安装 Dokan Library v2：</strong>前往 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2（dokan-dev/dokany）</a> 官方发布页下载并运行 <code>DokanSetup.exe</code>。通常无需重启电脑，安装完成后切回（激活）PlainDrive 的“驱动器设置”或“添加驱动器”界面即会自动重新检测。</li>
+        <li><strong>登录 Google 账号：</strong>在 PlainDrive 中登录 Google 账号后，整个账号的存储空间（整个“我的云端硬盘”）会自动加入列表并在登录期间常驻挂载。<strong>若登录前已安装 Dokan Library v2，此时会自动以虚拟 USB 驱动器模式注册</strong>（仅在需要更改盘符或从标准模式切换时执行第 3 步）。</li>
+        <li><strong>按需在驱动器卡片的“设置”中切换：</strong>点击驱动器卡片按钮（<code>在 PlainDrive 中打开</code> &rarr; <code>在资源管理器中打开</code> &rarr; <code>设置</code>）进入“驱动器设置”，开启<strong>“挂载为虚拟 USB 驱动器”</strong>，在<strong>“分配盘符”</strong>中选择 <code>自动（从 Z: 起分配空闲盘符）</code> 或 <code>D:</code>～<code>Z:</code>（如需修改显示名可点<strong>“重命名…”</strong>），最后点击<strong>“确定（应用设置）”</strong>。</li>
+        <li><strong>像外接硬盘一样在资源管理器中使用：</strong>应用后左侧栏将出现 <code>Z:</code> 等盘符，播放器拖动进度条和查看图片均可在文件本体 SSD 消耗 0 字节的状态下流畅运行。</li>
+      </ol>
+
+      <h2>4. 使用前需了解的例外范围与写入限制</h2>
+      <div class="warn">
+        <strong>了解技术边界与例外情况，更安心地分工使用</strong>
+        <ul>
+          <li><strong>“本地 SSD 消耗 0 字节”的例外范围：</strong>0 字节指虚拟 USB 驱动器上的文件本体缓存。应用的配置、同步状态与诊断日志等少量管理数据（<code>%APPDATA%\PlainDrive</code>、<code>%LOCALAPPDATA%\PlainDrive</code>；Microsoft Store 版 MSIX 会虚拟化至 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 与 <code>...\LocalCache\Local\PlainDrive</code>）、内置演示驱动器或离线打开时的临时目录（<code>%TEMP%\PlainDrive-open</code>）以及“保存到电脑…”导出操作会占用本地存储。</li>
+          <li><strong>不支持对超过 16 MiB 的已有文件进行局部覆盖、追加或回退寻址直接写入：</strong>由于采用不建本地临时文件的流式方案，视频剪辑软件直接渲染等超过 16 MiB 的随机覆盖或追加会返回错误（<code>NotImplemented</code>）。从头新建与整文件覆盖不受大小限制；大型导出请先保存到本机再复制到 <code>Z:</code>，或直接拖入“在 PlainDrive 中打开”的专用资源管理器。</li>
+          <li><strong>DLL 加载与用户会话安全边界：</strong>PlainDrive 不捆绑 Dokan，仅通过绝对路径从 Windows 系统目录（<code>System32</code>）加载用户自行安装的 <code>dokan2.dll</code>，且默认仅对当前 Windows 用户会话（<code>CurrentSession</code>）开放盘符。</li>
+        </ul>
+      </div>
+
+    <h2>常见问题</h2>
+      <h3>安装 Dokan Library v2 后需要重启电脑吗？</h3>
+      <p>通常不需要。运行完 <code>DokanSetup.exe</code> 后，返回（激活）“驱动器设置”或“添加驱动器”界面即可自动重新检测（已配置为虚拟 USB 模式的在线驱动器也会在后台自动重新检测并挂载）。</p>
+      <h3>可以为不同账号混用虚拟 USB 模式和标准模式吗？</h3>
+      <p>可以。挂载方式按驱动器单独设置，例如将存放视频和照片的备用账号设为虚拟 USB（Z:），将日常修改文档的主账号设为标准模式。</p>
+      <h3>在网页版和手机版 Google 云端硬盘中也能看到同样的文件吗？</h3>
+      <p>可以。PlainDrive 是非加密原生挂载专用应用，完全保留 Google 云端硬盘原有的文件格式与文件夹结构，网页版和 iOS / Android 官方应用均可直接打开。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先试试免费体验版</h2>
+    <p>从 Microsoft Store 免费下载并在首次设置向导中点击“免设置试用演示驱动器”，无需 OAuth 连接密钥（JSON）也无需登录 Google，即可直接通过应用内置只读演示驱动器体验操作手感和响应速度。连接您自己的 Google 云端硬盘时，先在购买前完成简易连接检查，再通过应用内一次性买断授权（无月费）无限使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免费下载（体验版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hans-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下载">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相关指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 使用指南一览</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">桌面版 Google 云端硬盘导致 C 盘缓存持续膨胀的原因与解决方案</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">无需额外驱动和管理员权限将 Google 云端硬盘集成至 Windows 11 资源管理器</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">用流式访问解放被 4K 视频、RAW 照片与生成式 AI 素材塞满的 SSD</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ZH-HANT ================= -->
+  <div data-pane="zh-Hant" lang="zh-Hant">
+<nav class="breadcrumb" aria-label="麵包屑導覽">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 首頁</a> &gt; <a href="./index.html" data-nav-page="./index.html">活用指南一覽</a> &gt; <span aria-current="page">將 Google 雲端硬碟掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）</span>
+  </nav>
+  <article>
+    <h1>在 Windows 11 上將 Google 雲端硬碟直接掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）</h1>
+    <div class="meta">更新日期：2026年12月21日 &middot; 閱讀時間：約 4 分鐘 &middot; 開發者：hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>本文結論（3 行重點）</strong>
+      <ul>
+          <li>PlainDrive 可針對每個磁碟機自由切換<strong>虛擬 USB 磁碟機（D:～Z:）模式</strong>（檔案本體本機 SSD 消耗 0 位元組，管理資料等除外）與免額外驅動程式的<strong>標準模式</strong>（Windows 11 內建 Cloud Files API）。</li>
+          <li>虛擬 USB 磁碟機模式搭配另行安裝的開源 <code>Dokan Library v2</code>，透過 HTTP <code>Range</code> 與 RAM 1 MiB 滑動預讀緩衝區，不耗損 256GB / 512GB 筆電 SSD 就能流暢拖曳播放大型影片及瀏覽照片與檔案。</li>
+          <li>16 MiB（約 16.8 MB）以內的檔案可直接在記憶體編輯儲存；超過 16 MiB 的新建複製與從頭整檔覆寫支援免本機暫存檔串流上傳（不支援對超過 16 MiB 既有檔案進行局部覆寫、附加或回捲直接輸出，請先存於本機再複製）。</li>
+      </ul>
+    </div>
+
+      <h2>1. 為何 256GB / 512GB 筆電使用雲端硬碟容易塞滿 SSD</h2>
+      <p>即使訂閱了 2TB 以上的 Google 雲端硬碟，傳統桌面同步程式與快取型掛載工具只要播放影片或瀏覽大型資料夾，就會持續把快取寫入本機 C 槽，迅速壓縮 256GB / 512GB 筆電的剩餘空間。</p>
+      <p>PlainDrive 的<strong>虛擬 USB 磁碟機（D:～Z:）模式</strong>僅透過 Google Drive API v3 的 HTTP <code>Range</code> 請求抓取必要區段，經由 RAM 1 MiB 滑動預讀緩衝區在檔案總管左側「本機」外側以外接 USB 風格磁碟機呈現。因維持 Google 雲端硬碟原始未加密格式，網頁版與手機版官方 App 也能直接瀏覽分享。</p>
+
+      <h2>2. 虛擬 USB 磁碟機模式 vs 標準模式（Cloud Files API）</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="虛擬 USB 磁碟機模式與標準模式比較表">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">比較項目</th>
+              <th scope="col">虛擬 USB 磁碟機模式（D:～Z:·已安裝 Dokan 時預設）</th>
+              <th scope="col">標準模式（未安裝 Dokan 時預設·Cloud Files API）</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">額外驅動與管理員權限</th>
+              <td>另行安裝開源 <code>Dokan Library v2</code>（本體未內含；已安裝環境自動預設選用）</td>
+              <td><strong>不需要</strong>（直連 Windows 11 內建 <code>cldapi.dll</code>，免管理員權限）</td>
+            </tr>
+            <tr>
+              <th scope="row">檔案本體本機 SSD 消耗</th>
+              <td><strong>0 位元組</strong>（HTTP <code>Range</code> ＋ RAM 1 MiB 預讀串流）</td>
+              <td>僅保留開啟過、新儲存或設為永遠保留的檔案（已同步且未開啟時右鍵「釋放空間」即可釋出）</td>
+            </tr>
+            <tr>
+              <th scope="row">檔案總管顯示方式</th>
+              <td>於左側「本機」外側顯示為外接 USB 風格磁碟機（<code>D:</code>～<code>Z:</code>）</td>
+              <td>整合至導覽窗格，顯示 <code>☁</code>／<code>✓</code> 狀態圖示</td>
+            </tr>
+            <tr>
+              <th scope="row">編輯與大檔寫入</th>
+              <td>16 MiB 以內可直接編輯；超過 16 MiB 的新建複製與整檔覆寫支援串流傳送（不支援對超過 16 MiB 既有檔案局部覆寫、附加或回捲寫出）</td>
+              <td>支援離線編輯與任意大小覆寫儲存</td>
+            </tr>
+            <tr>
+              <th scope="row">適用情境</th>
+              <td>觀賞 4K 影片、瀏覽大量照片與 AI 素材、希望 256GB / 512GB 筆電零快取消耗</td>
+              <td>日常反覆覆寫 Office / PDF 文件、離線攜帶、無法安裝驅動程式的電腦</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. 虛擬 USB 磁碟機（D:/Z:）設定步驟（免重開機）</h2>
+      <ol>
+        <li><strong>另行安裝 Dokan Library v2：</strong>前往 <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2（dokan-dev/dokany）</a> 官方發布頁面下載並執行 <code>DokanSetup.exe</code>。通常無需重新啟動電腦，完成後切回（啟用）PlainDrive 的「磁碟機設定」或「新增磁碟機」畫面即會自動重新偵測。</li>
+        <li><strong>登入 Google 帳號：</strong>於 PlainDrive 登入 Google 帳號後，整個帳號儲存空間（整個「我的雲端硬碟」）會自動加入清單並在登入期間常駐掛載。<strong>若登入前已安裝 Dokan Library v2，此時會自動註冊為虛擬 USB 磁碟機模式</strong>（僅需更改磁碟機代號或從標準模式切換時再進行步驟 3）。</li>
+        <li><strong>視需要於卡片「設定」切換：</strong>透過磁碟機卡片按鈕（<code>以 PlainDrive 開啟</code> &rarr; <code>在檔案總管中開啟</code> &rarr; <code>設定</code>）開啟「磁碟機設定」，啟用<strong>「掛載為虛擬 USB 磁碟機」</strong>，於<strong>「指派磁碟機代號」</strong>選擇 <code>自動（從 Z: 起使用空代號）</code> 或 <code>D:</code>～<code>Z:</code>（若需變更顯示名稱可按<strong>「重新命名…」</strong>），再按<strong>「確定（套用設定）」</strong>。</li>
+        <li><strong>像外接碟一樣在檔案總管操作：</strong>套用後左側欄即會出現 <code>Z:</code> 等磁碟機，影片拖曳播放與圖片瀏覽都能維持檔案本體本機 SSD 消耗 0 位元組。</li>
+      </ol>
+
+      <h2>4. 導入前需掌握的例外條件與寫入限制</h2>
+      <div class="warn">
+        <strong>掌握規格邊界與例外範圍，安全分配使用情境</strong>
+        <ul>
+          <li><strong>「本機 SSD 消耗 0 位元組」的例外範圍：</strong>0 位元組係針對虛擬 USB 磁碟機上的檔案本體快取。應用程式設定、同步狀態與診斷記錄等小型管理資料（<code>%APPDATA%\PlainDrive</code>、<code>%LOCALAPPDATA%\PlainDrive</code>；Microsoft Store 版 MSIX 虛擬化於 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 與 <code>...\LocalCache\Local\PlainDrive</code>）、內建示範磁碟機或離線開啟暫存區（<code>%TEMP%\PlainDrive-open</code>）以及「儲存至電腦…」匯出操作仍會使用本機儲存空間。</li>
+          <li><strong>不支援對超過 16 MiB 的既有檔案進行局部覆寫、附加或回捲直接輸出：</strong>因採用免本機暫存檔串流設計，影片剪輯軟體直接輸出等超過 16 MiB 的隨機覆寫或附加會回傳錯誤（<code>NotImplemented</code>）。從頭新建與整檔覆寫不限大小；大型輸出請先存於本機再複製至 <code>Z:</code>，或拖放至「以 PlainDrive 開啟」的專用檔案總管。</li>
+          <li><strong>DLL 載入與使用者工作階段安全邊界：</strong>PlainDrive 不內含 Dokan，僅以絕對路徑自 Windows 系統目錄（<code>System32</code>）載入使用者自行安裝的 <code>dokan2.dll</code>，且預設僅對目前 Windows 使用者工作階段（<code>CurrentSession</code>）公開磁碟機。</li>
+        </ul>
+      </div>
+
+    <h2>常見問題</h2>
+      <h3>安裝 Dokan Library v2 後需要重新啟動電腦嗎？</h3>
+      <p>通常不需要。<code>DokanSetup.exe</code> 完成後，回到（啟用）「磁碟機設定」或「新增磁碟機」畫面即會自動重新偵測（已設為虛擬 USB 模式的連線中磁碟機也會在背景自動偵測並重新掛載）。</p>
+      <h3>不同帳號可以混用虛擬 USB 模式與標準模式嗎？</h3>
+      <p>可以。掛載方式以單一磁碟機為單位設定，例如影音照片專用的備用帳號設為虛擬 USB（Z:），日常編輯文件的主帳號則維持標準模式。</p>
+      <h3>從網頁版或手機版 Google 雲端硬碟也看得到相同檔案嗎？</h3>
+      <p>可以。PlainDrive 為非加密原生掛載專用 App，完整保留 Google 雲端硬碟原本的檔案格式與資料夾結構，網頁版與 iOS / Android 官方 App 都能直接開啟。</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>先試試免費體驗版</h2>
+    <p>從 Microsoft Store 免費下載並於首次設定精靈中點擊「免設定試用示範磁碟機」，無需 OAuth 連線金鑰（JSON）也不用登入 Google，就能立即以應用程式內建唯讀示範磁碟機體驗操作手感與顯示速度。若要使用自己的 Google 雲端硬碟，於購買前完成簡易連線檢查後，透過應用程式內一次買斷授權（無月費）即可無限制使用。</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>免費下載（體驗版）</span>
+        <img data-store-badge src="../assets/badges/ms-store-zh-Hant-dark.svg" height="46" width="168" loading="lazy" alt="前往 Microsoft Store 下載">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>相關指南</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">返回 PlainDrive 活用指南一覽</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">電腦版 Google 雲端硬碟造成 C 槽快取膨脹的原因與解法</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">免額外驅動與管理員權限將 Google 雲端硬碟整合至 Windows 11 檔案總管</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">釋放被 4K 影片、RAW 照片與生成式 AI 素材塞滿的 SSD 串流活用術</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= KO ================= -->
+  <div data-pane="ko" lang="ko">
+<nav class="breadcrumb" aria-label="이동 경로">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive 홈</a> &gt; <a href="./index.html" data-nav-page="./index.html">활용 가이드 목록</a> &gt; <span aria-current="page">Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</span>
+  </nav>
+  <article>
+    <h1>Windows 11에서 Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법</h1>
+    <div class="meta">업데이트: 2026년 12월 21일 &middot; 읽는 시간: 약 4분 &middot; 개발자: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>핵심 요약 (3줄 정리)</strong>
+      <ul>
+          <li>PlainDrive는 드라이브마다 <strong>가상 USB 드라이브(D:–Z:) 모드</strong>(파일 본체 로컬 SSD 소비 0바이트, 관리 데이터 등 제외)와 추가 드라이버가 필요 없는 <strong>표준 모드</strong>(Windows 11 기본 Cloud Files API)를 자유롭게 선택할 수 있습니다.</li>
+          <li>가상 USB 드라이브 모드는 별도 설치하는 오픈소스 <code>Dokan Library v2</code>를 사용해 HTTP <code>Range</code> 요청과 RAM 1 MiB 슬라이딩 선읽기 버퍼로 동작하므로 256GB / 512GB 노트북 SSD를 소모하지 않고 대용량 영상 탐색 재생과 사진·자료 열람이 가능합니다.</li>
+          <li>16 MiB(약 16.8 MB) 이하 파일은 RAM에서 직접 편집·저장할 수 있으며, 16 MiB 초과 신규 복사나 처음부터 전체 덮어쓰기는 로컬 임시 복사본 없이 스트리밍 전송됩니다(16 MiB 초과 기존 파일의 부분 덮어쓰기·추가 기록이나 뒤로 탐색 직접 내보내기는 미지원이므로 로컬 저장 후 복사).</li>
+      </ul>
+    </div>
+
+      <h2>1. 클라우드 사용만으로 256GB / 512GB 노트북 SSD가 가득 차는 이유</h2>
+      <p>Google 드라이브 2TB 이상 요금제를 쓰더라도 기존 데스크톱 동기화 앱이나 캐시형 마운트 방식은 동영상을 재생하거나 큰 폴더를 열 때마다 로컬 C 드라이브에 캐시를 쌓아 256GB·512GB 노트북의 여유 공간을 빠르게 잠식합니다.</p>
+      <p>PlainDrive의 <strong>가상 USB 드라이브(D:–Z:) 모드</strong>는 Google Drive API v3에서 필요한 바이트 범위만 HTTP <code>Range</code>로 받아 RAM의 1 MiB 슬라이딩 선읽기 버퍼를 거쳐 Windows 탐색기 왼쪽 ‘내 PC’ 바깥에 외장 USB 형태 드라이브로 표시합니다. 암호화하지 않고 Google 드라이브 원본 형식 그대로 다루므로 웹 버전과 모바일 Google 드라이브 앱에서도 그대로 열고 공유할 수 있습니다.</p>
+
+      <h2>2. 가상 USB 드라이브 모드 vs 표준 모드(Cloud Files API) 비교</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="가상 USB 드라이브 모드와 표준 모드 비교표">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">비교 항목</th>
+              <th scope="col">가상 USB 드라이브 모드(D:–Z: · Dokan 설치 시 기본 선택)</th>
+              <th scope="col">표준 모드(Dokan 미설치 시 기본 · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">추가 드라이버 · 관리자 권한</th>
+              <td>오픈소스 <code>Dokan Library v2</code> 별도 설치(앱 미포함 · 설치된 환경에서는 자동 기본 선택)</td>
+              <td><strong>불필요</strong>(Windows 11 기본 <code>cldapi.dll</code> 직결 · 관리자 권한 불필요)</td>
+            </tr>
+            <tr>
+              <th scope="row">파일 본체 로컬 SSD 소비</th>
+              <td><strong>0바이트</strong>(HTTP <code>Range</code> + RAM 1 MiB 선읽기 스트리밍)</td>
+              <td>열어 본 파일·신규 저장 파일·항상 유지 파일만 저장(동기화 완료 및 미사용 시 우클릭 ‘공간 늘리기’로 즉시 해제)</td>
+            </tr>
+            <tr>
+              <th scope="row">파일 탐색기 표시</th>
+              <td>왼쪽 ‘내 PC’ 바깥에 외장 USB 스타일 드라이브(<code>D:</code>–<code>Z:</code>)로 표시</td>
+              <td>탐색 창에 <code>☁</code> / <code>✓</code> 상태 아이콘이 붙은 폴더로 통합</td>
+            </tr>
+            <tr>
+              <th scope="row">편집 · 대용량 쓰기</th>
+              <td>16 MiB 이하 직접 편집 가능. 16 MiB 초과 신규 복사·전체 덮어쓰기 스트리밍 지원(16 MiB 초과 부분 덮어쓰기·추가·뒤로 탐색 내보내기 미지원)</td>
+              <td>오프라인 편집 및 크기 제한 없는 덮어쓰기 저장 지원</td>
+            </tr>
+            <tr>
+              <th scope="row">적합한 용도</th>
+              <td>4K 영상·대량 사진·생성형 AI 소재 열람, 256GB / 512GB 노트북 SSD 절약</td>
+              <td>자주 덮어쓰는 Office / PDF 문서 편집, 오프라인 지참, 드라이버 설치가 제한된 PC</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. 가상 USB 드라이브(D:/Z:) 설정 절차 (재부팅 불필요)</h2>
+      <ol>
+        <li><strong>Dokan Library v2 별도 설치:</strong> <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2(dokan-dev/dokany)</a> 공식 릴리스 페이지에서 <code>DokanSetup.exe</code>를 받아 설치합니다. 보통 재부팅은 필요 없으며 완료 후 PlainDrive의 ‘드라이브 설정’ 또는 ‘드라이브 추가’ 창으로 돌아오면(활성화하면) 자동으로 다시 감지됩니다.</li>
+        <li><strong>Google 계정 연결:</strong> PlainDrive에서 Google 계정에 로그인하면 해당 계정의 전체 스토리지(내 드라이브 전체)가 자동으로 등록되어 로그인 중 상시 마운트됩니다. <strong>로그인 전에 Dokan Library v2를 이미 설치했다면 이 시점에 자동으로 가상 USB 드라이브 모드로 등록됩니다</strong>(드라이브 문자를 바꾸거나 표준 모드에서 전환할 때만 3단계로 이동).</li>
+        <li><strong>필요 시 드라이브 카드 ‘설정’에서 전환:</strong> 대상 드라이브 카드의 버튼(<code>PlainDrive로 열기</code> &rarr; <code>탐색기에서 열기</code> &rarr; <code>설정</code>)에서 ‘드라이브 설정’을 열고 <strong>‘가상 USB 드라이브로 마운트’</strong>를 켭니다. <strong>‘할당할 드라이브 문자’</strong>에서 <code>자동(Z:부터 빈 문자)</code> 또는 <code>D:</code>–<code>Z:</code>를 고르고(표시 이름을 바꿀 때는 <strong>‘이름 바꾸기…’</strong>), <strong>‘확인(설정 적용)’</strong>을 누릅니다.</li>
+        <li><strong>탐색기에서 외장 드라이브처럼 사용:</strong> 적용 즉시 탐색기 왼쪽에 <code>Z:</code> 등이 나타나며, 파일 본체 로컬 SSD 소비 0바이트 상태로 동영상 탐색 재생과 이미지 열람이 동작합니다.</li>
+      </ol>
+
+      <h2>4. 도입 전 알아 두어야 할 예외 범위와 쓰기 제약</h2>
+      <div class="warn">
+        <strong>사양 경계와 예외 조건을 파악해 안전하게 구분해 사용하세요</strong>
+        <ul>
+          <li><strong>‘로컬 SSD 소비 0바이트’의 예외 범위:</strong> 0바이트는 가상 USB 드라이브의 파일 본체 캐시에 대한 사양입니다. 앱 설정·동기화 상태·진단 로그 같은 소량의 관리 데이터(<code>%APPDATA%\PlainDrive</code>, <code>%LOCALAPPDATA%\PlainDrive</code> — Microsoft Store MSIX 버전에서는 <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> 및 <code>...\LocalCache\Local\PlainDrive</code> 하위로 가상화), 내장 데모 드라이브나 오프라인 열람 시 임시 영역(<code>%TEMP%\PlainDrive-open</code>), 그리고 ‘PC에 저장…’ 내보내기에는 로컬 스토리지가 사용됩니다.</li>
+          <li><strong>16 MiB 초과 기존 파일의 부분 덮어쓰기·추가 및 뒤로 탐색 직접 내보내기 미지원:</strong> 로컬 임시 파일을 만들지 않는 스트리밍 구조이므로 영상 편집기의 직접 렌더링 등 16 MiB를 넘는 기존 파일의 랜덤 액세스 부분 덮어쓰기·추가 쓰기는 오류(<code>NotImplemented</code>)를 반환합니다. 처음부터 새로 만들기와 파일 전체 일괄 덮어쓰기는 크기 제한 없이 동작하며, 대용량 내보내기는 PC에 먼저 저장한 뒤 <code>Z:</code>로 복사하거나 ‘PlainDrive로 열기’ 전용 탐색기에 드래그 앤 드롭하세요.</li>
+          <li><strong>DLL 로드 및 사용자 세션 보안 경계:</strong> PlainDrive는 Dokan을 본체에 포함하지 않으며 사용자가 설치한 Windows 시스템 디렉터리(<code>System32</code>)의 <code>dokan2.dll</code>만 절대 경로로 불러오고, 기본적으로 현재 Windows 사용자 세션(<code>CurrentSession</code>)에만 드라이브를 노출합니다.</li>
+        </ul>
+      </div>
+
+    <h2>자주 묻는 질문</h2>
+      <h3>Dokan Library v2를 설치한 뒤 PC를 재부팅해야 하나요?</h3>
+      <p>보통 필요하지 않습니다. <code>DokanSetup.exe</code> 완료 후 ‘드라이브 설정’ 또는 ‘드라이브 추가’ 화면으로 돌아오면(창을 활성화하면) 자동으로 다시 감지됩니다(이미 가상 USB 모드로 설정된 연결 중인 드라이브도 백그라운드에서 자동 재감지·재마운트됩니다).</p>
+      <h3>계정마다 가상 USB 모드와 표준 모드를 섞어서 쓸 수 있나요?</h3>
+      <p>네. 마운트 방식은 드라이브별로 설정하므로 영상·사진 보관용 보조 계정은 가상 USB(Z:), 평소 문서를 편집하는 주 계정은 표준 모드로 나눠 쓸 수 있습니다.</p>
+      <h3>웹 버전이나 스마트폰 Google 드라이브 앱에서도 같은 파일이 보이나요?</h3>
+      <p>네. PlainDrive는 비암호화 원본 마운트 전용 앱이므로 Google 드라이브 원래의 파일 형식과 폴더 구조 그대로 저장·열람되며 웹과 iOS / Android 공식 앱에서도 그대로 열립니다.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>먼저 체험판으로 직접 사용해 보세요</h2>
+    <p>Microsoft Store에서 무료로 다운로드한 뒤 최초 설정 마법사에서 ‘설정 없이 데모 드라이브 체험하기’를 누르면 OAuth 연결 키(JSON)나 Google 로그인 없이 앱 내장 읽기 전용 데모 드라이브로 조작감과 표시 속도를 바로 확인할 수 있습니다. 본인 Google 드라이브는 구매 전 간단 연결 확인 후 앱 내 1회 구매 라이선스(월 구독 없음)로 무제한 사용할 수 있습니다.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>무료 다운로드(체험판)</span>
+        <img data-store-badge src="../assets/badges/ms-store-ko-dark.svg" height="46" width="168" loading="lazy" alt="Microsoft Store에서 다운로드">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>관련 가이드</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">PlainDrive 활용 가이드 목록으로 돌아가기</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">데스크톱용 Google 드라이브에서 C 드라이브 캐시가 비대화되는 원인과 해결책</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">추가 드라이버·관리자 권한 없이 Windows 11 탐색기에 통합하는 방법</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">4K 영상·RAW 사진·생성형 AI 소재로 가득 찬 SSD를 해방하는 스트리밍 활용법</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ES ================= -->
+  <div data-pane="es" lang="es">
+<nav class="breadcrumb" aria-label="Ruta de navegación">
+    <a href="../index.html" data-nav-page="../index.html">Inicio de PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guías</a> &gt; <span aria-current="page">Montar Google Drive como unidad USB virtual (D:/Z:) con 0 bytes en SSD</span>
+  </nav>
+  <article>
+    <h1>Cómo montar Google Drive directamente como unidad USB virtual (D:/Z:) con 0 bytes en SSD en Windows 11</h1>
+    <div class="meta">Actualizado: 21 dic 2026 &middot; Lectura: ~4 min &middot; Desarrollador: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumen en 3 puntos</strong>
+      <ul>
+          <li>PlainDrive permite elegir por unidad entre el <strong>modo Unidad USB virtual (D:–Z:)</strong> (0 bytes de caché local de archivos en el SSD, salvo pequeños metadatos) y el <strong>modo Estándar</strong> sin controladores adicionales (Cloud Files API nativa de Windows 11).</li>
+          <li>El modo Unidad USB virtual utiliza <code>Dokan Library v2</code> de código abierto instalado por separado, combinando solicitudes HTTP <code>Range</code> con un búfer anticipado de 1 MiB en RAM para reproducir vídeos grandes y explorar fotos sin desgastar el SSD de portátiles de 256 GB / 512 GB.</li>
+          <li>Los archivos de hasta 16 MiB (aprox. 16,8 MB) se editan y guardan directamente en RAM; las copias nuevas y sobrescrituras completas desde el inicio de más de 16 MiB se transmiten en streaming sin temporales locales (la sobrescritura parcial, adición o exportación con retroceso en archivos existentes &gt; 16 MiB no está soportada: guarda primero en local y luego copia).</li>
+      </ul>
+    </div>
+
+      <h2>1. Por qué los SSD de 256 GB / 512 GB se llenan al usar la nube</h2>
+      <p>Aunque tengas un plan de 2 TB o más en Google Drive, los clientes de sincronización tradicionales y los montajes con caché acumulan copias locales en la unidad C: cada vez que reproduces un vídeo o abres carpetas pesadas, agotando el espacio libre en portátiles de 256 GB y 512 GB.</p>
+      <p>El <strong>modo Unidad USB virtual (D:–Z:)</strong> de PlainDrive solicita únicamente los rangos de bytes necesarios mediante HTTP <code>Range</code> a Google Drive API v3 y los sirve mediante un búfer deslizante de 1 MiB en RAM como una unidad USB externa fuera de «Este equipo». Al conservar el formato nativo sin cifrar de Google Drive, los archivos siguen siendo accesibles directamente desde la web y las apps móviles oficiales.</p>
+
+      <h2>2. Modo Unidad USB virtual vs. Modo Estándar (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabla comparativa entre modo Unidad USB virtual y modo Estándar">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Aspecto</th>
+              <th scope="col">Modo Unidad USB virtual (D:–Z: · Predeterminado si Dokan está instalado)</th>
+              <th scope="col">Modo Estándar (Predeterminado sin Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Controlador adicional y permisos admin</th>
+              <td>Instala aparte <code>Dokan Library v2</code> de código abierto (no incluido; se selecciona automáticamente si existe)</td>
+              <td><strong>No requiere</strong> (conexión directa a <code>cldapi.dll</code> de Windows 11 sin permisos de administrador)</td>
+            </tr>
+            <tr>
+              <th scope="row">Uso de SSD local para archivos</th>
+              <td><strong>0 bytes</strong> (streaming HTTP <code>Range</code> + lectura anticipada de 1 MiB en RAM)</td>
+              <td>Solo conserva archivos abiertos, recién guardados o fijados (libera espacio con clic derecho «Liberar espacio» cuando estén sincronizados y cerrados)</td>
+            </tr>
+            <tr>
+              <th scope="row">Vista en el Explorador</th>
+              <td>Unidad externa tipo USB (<code>D:</code>–<code>Z:</code>) fuera de «Este equipo»</td>
+              <td>Carpeta integrada en el panel de navegación con iconos de estado <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Edición y escritura de archivos grandes</th>
+              <td>Edición directa hasta 16 MiB; copias nuevas y sobrescrituras completas &gt; 16 MiB en streaming (sin sobrescritura parcial, adición ni retroceso &gt; 16 MiB)</td>
+              <td>Admite edición sin conexión y sobrescritura parcial de cualquier tamaño</td>
+            </tr>
+            <tr>
+              <th scope="row">Uso recomendado</th>
+              <td>Vídeos 4K, bibliotecas de fotos o recursos de IA y portátiles de 256 GB / 512 GB donde quieras 0 bytes de caché</td>
+              <td>Documentos Office / PDF editados a diario, trabajo sin conexión y equipos sin permiso para instalar controladores</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Pasos de configuración (sin reiniciar el PC)</h2>
+      <ol>
+        <li><strong>Instala Dokan Library v2 por separado:</strong> Descarga y ejecuta <code>DokanSetup.exe</code> desde la página oficial de lanzamientos de <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Normalmente no hace falta reiniciar: al volver a activar «Configuración de unidad» o «Añadir unidad» en PlainDrive se detecta automáticamente.</li>
+        <li><strong>Conecta tu cuenta de Google:</strong> Al iniciar sesión en PlainDrive, todo tu almacenamiento («Mi unidad» completa) se registra automáticamente y permanece montado mientras la sesión esté activa. <strong>Si Dokan Library v2 ya estaba instalado antes de iniciar sesión, la unidad se configura automáticamente en modo Unidad USB virtual</strong> (pasa al paso 3 solo si quieres cambiar la letra o pasar desde modo Estándar).</li>
+        <li><strong>Cambia opciones desde «Configuración» si lo necesitas:</strong> En la tarjeta de unidad (<code>Abrir en PlainDrive</code> &rarr; <code>Abrir en el Explorador</code> &rarr; <code>Configuración</code>), activa <strong>«Montar como unidad USB virtual»</strong>, elige <code>Automático (letra libre desde Z:)</code> o <code>D:</code>–<code>Z:</code> en <strong>«Letra de unidad»</strong> (o <strong>«Cambiar nombre…»</strong> si deseas renombrarla) y pulsa <strong>«Aceptar (aplicar configuración)»</strong>.</li>
+        <li><strong>Úsala como un disco externo en el Explorador:</strong> Al aplicar los cambios aparecerá <code>Z:</code> en el panel izquierdo y podrás reproducir vídeos con avance rápido y ver fotos manteniendo 0 bytes de caché de archivos en tu SSD.</li>
+      </ol>
+
+      <h2>4. Excepciones de almacenamiento y límites de escritura</h2>
+      <div class="warn">
+        <strong>Conoce las fronteras técnicas antes de elegir el modo</strong>
+        <ul>
+          <li><strong>Alcance de «0 bytes en SSD local»:</strong> Los 0 bytes se refieren a la caché de contenido de archivos en la Unidad USB virtual. Se utiliza almacenamiento local para pequeños datos de configuración, estado de sincronización y registros (<code>%APPDATA%\PlainDrive</code> y <code>%LOCALAPPDATA%\PlainDrive</code>; en el paquete MSIX de Microsoft Store se virtualizan bajo <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> y <code>...\LocalCache\Local\PlainDrive</code>), extracción temporal de la demo integrada o lectura sin conexión (<code>%TEMP%\PlainDrive-open</code>) y exportaciones «Guardar en el PC…».</li>
+          <li><strong>Sin sobrescritura parcial, adición ni exportación con retroceso en archivos existentes &gt; 16 MiB:</strong> Al transmitir sin archivos temporales locales, las escrituras aleatorias sobre archivos existentes de más de 16 MiB (como renderizado directo desde editores de vídeo) devuelven <code>NotImplemented</code>. Las creaciones nuevas y sobrescrituras completas desde el principio funcionan sin límite de tamaño; para exportaciones pesadas, guarda primero en el PC y copia luego a <code>Z:</code> o arrastra al explorador integrado «Abrir en PlainDrive».</li>
+          <li><strong>Seguridad de DLL y aislamiento de sesión:</strong> PlainDrive no incluye Dokan; carga <code>dokan2.dll</code> únicamente mediante ruta absoluta desde <code>System32</code> y expone la unidad solo en la sesión actual de Windows (<code>CurrentSession</code>) de forma predeterminada.</li>
+        </ul>
+      </div>
+
+    <h2>Preguntas frecuentes</h2>
+      <h3>¿Es necesario reiniciar el PC después de instalar Dokan Library v2?</h3>
+      <p>Por lo general no. Al finalizar <code>DokanSetup.exe</code>, vuelve a abrir o activar «Configuración de unidad» o «Añadir unidad» y se detectará automáticamente (las unidades ya configuradas en modo USB virtual también se vuelven a detectar y montar en segundo plano).</p>
+      <h3>¿Puedo combinar el modo Unidad USB virtual y el modo Estándar en distintas cuentas?</h3>
+      <p>Sí. El modo de montaje se configura individualmente por unidad, así que puedes usar USB virtual (Z:) para una cuenta de vídeos y fotos y modo Estándar para tu cuenta principal de documentos.</p>
+      <h3>¿Se ven los mismos archivos desde Google Drive web y las apps móviles?</h3>
+      <p>Sí. PlainDrive está dedicado al montaje directo sin cifrado, por lo que conserva el formato y la estructura originales de Google Drive y todo se abre normalmente en la web y en iOS / Android.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Prueba primero la versión gratuita</h2>
+    <p>Descárgalo gratis desde Microsoft Store y pulsa «Probar unidad de demostración sin configuración» en el asistente inicial para comprobar al instante la fluidez y la velocidad con la unidad de demostración integrada de solo lectura, sin clave OAuth (JSON) ni inicio de sesión en Google. Para tu propio Google Drive, realiza la comprobación rápida previa a la compra y desbloquea el uso ilimitado con una licencia de pago único dentro de la app (sin suscripción).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Descargar gratis (Prueba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-es-dark.svg" height="46" width="168" loading="lazy" alt="Descargar en Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guías relacionadas</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Volver al listado de guías de PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por qué Google Drive para ordenadores infla la caché de C: y cómo solucionarlo</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Integrar Google Drive en Windows 11 sin controladores adicionales ni permisos de administrador</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Flujo en streaming para liberar un SSD lleno de vídeos 4K, fotos RAW y recursos de IA</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= PT-BR ================= -->
+  <div data-pane="pt-BR" lang="pt-BR">
+<nav class="breadcrumb" aria-label="Trilha de navegação">
+    <a href="../index.html" data-nav-page="../index.html">Início do PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Lista de guias</a> &gt; <span aria-current="page">Montar o Google Drive como unidade USB virtual (D:/Z:) com 0 bytes no SSD</span>
+  </nav>
+  <article>
+    <h1>Como montar o Google Drive diretamente como unidade USB virtual (D:/Z:) com 0 bytes no SSD no Windows 11</h1>
+    <div class="meta">Atualizado em: 21 dez 2026 &middot; Leitura: ~4 min &middot; Desenvolvedor: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Resumo em 3 pontos</strong>
+      <ul>
+          <li>O PlainDrive permite alternar por unidade entre o <strong>modo Unidade USB virtual (D:–Z:)</strong> (0 bytes de cache de arquivos no SSD local, exceto pequenos metadados) e o <strong>modo Padrão</strong> sem drivers extras (Cloud Files API nativa do Windows 11).</li>
+          <li>O modo Unidade USB virtual usa o <code>Dokan Library v2</code> de código aberto instalado separadamente, combinando requisições HTTP <code>Range</code> com buffer deslizante de leitura antecipada de 1 MiB na RAM para reproduzir vídeos grandes e navegar por fotos sem gastar o SSD de notebooks de 256 GB / 512 GB.</li>
+          <li>Arquivos de até 16 MiB (aprox. 16,8 MB) podem ser editados e salvos diretamente na RAM; cópias novas ou sobrescritas sequenciais completas acima de 16 MiB são enviadas por streaming sem arquivos temporários locais (sobrescrita parcial, acréscimo ou exportação com retrocesso em arquivos existentes &gt; 16 MiB não são suportados: salve localmente primeiro e copie depois).</li>
+      </ul>
+    </div>
+
+      <h2>1. Por que SSDs de 256 GB / 512 GB lotam ao usar a nuvem</h2>
+      <p>Mesmo assinando 2 TB ou mais no Google Drive, clientes de sincronização tradicionais e montagens baseadas em cache gravam dados no disco C: toda vez que você reproduz um vídeo ou abre pastas grandes, consumindo rapidamente o espaço livre em notebooks de 256 GB e 512 GB.</p>
+      <p>O <strong>modo Unidade USB virtual (D:–Z:)</strong> do PlainDrive busca apenas os intervalos de bytes necessários via HTTP <code>Range</code> na Google Drive API v3 e os entrega por um buffer deslizante de 1 MiB na RAM como uma unidade USB externa fora de «Este Computador». Como mantém o formato original sem criptografia do Google Drive, os arquivos continuam acessíveis na web e nos apps oficiais de iOS e Android.</p>
+
+      <h2>2. Modo Unidade USB virtual vs. Modo Padrão (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabela comparativa entre modo Unidade USB virtual e modo Padrão">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Critério</th>
+              <th scope="col">Modo Unidade USB virtual (D:–Z: · Padrão com Dokan instalado)</th>
+              <th scope="col">Modo Padrão (Padrão sem Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver extra e privilégios de admin</th>
+              <td>Instalação separada do <code>Dokan Library v2</code> open-source (não embutido; selecionado por padrão quando presente)</td>
+              <td><strong>Não precisa</strong> (conexão direta à <code>cldapi.dll</code> do Windows 11 sem privilégios de administrador)</td>
+            </tr>
+            <tr>
+              <th scope="row">Uso do SSD local para arquivos</th>
+              <td><strong>0 bytes</strong> (streaming via HTTP <code>Range</code> + leitura antecipada de 1 MiB na RAM)</td>
+              <td>Mantém apenas arquivos abertos, novos ou fixados (clique direito em «Liberar espaço» quando sincronizado e fechado)</td>
+            </tr>
+            <tr>
+              <th scope="row">Exibição no Explorador</th>
+              <td>Unidade externa estilo USB (<code>D:</code>–<code>Z:</code>) fora de «Este Computador»</td>
+              <td>Pasta integrada no painel de navegação com ícones de status <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Edição e gravação de arquivos grandes</th>
+              <td>Edição direta até 16 MiB; envios novos e sobrescritas integrais &gt; 16 MiB em streaming (sem sobrescrita parcial, acréscimo ou retrocesso &gt; 16 MiB)</td>
+              <td>Suporta edição offline e sobrescrita parcial de qualquer tamanho</td>
+            </tr>
+            <tr>
+              <th scope="row">Mais indicado para</th>
+              <td>Assistir vídeos 4K, navegar por acervos grandes de fotos/IA e manter 0 bytes de cache em SSDs de 256 GB / 512 GB</td>
+              <td>Edição diária de documentos Office / PDF, uso offline em viagens e PCs sem permissão para instalar drivers</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Como configurar a Unidade USB virtual (sem reiniciar o PC)</h2>
+      <ol>
+        <li><strong>Instale o Dokan Library v2 separadamente:</strong> Baixe e execute o <code>DokanSetup.exe</code> na página oficial de lançamentos do <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Normalmente não é preciso reiniciar: ao voltar a ativar «Configurações da unidade» ou «Adicionar unidade» no PlainDrive, a detecção ocorre automaticamente.</li>
+        <li><strong>Conecte sua conta Google:</strong> Ao fazer login no PlainDrive, todo o armazenamento da conta (Meu Drive completo) é registrado automaticamente e fica sempre montado enquanto estiver conectado. <strong>Se o Dokan Library v2 já estiver instalado antes do login, a unidade será criada automaticamente no modo Unidade USB virtual</strong> (siga para o passo 3 apenas para trocar a letra ou migrar do modo Padrão).</li>
+        <li><strong>Ajuste em «Configurações» se precisar:</strong> No cartão da unidade (<code>Abrir no PlainDrive</code> &rarr; <code>Abrir no Explorador</code> &rarr; <code>Configurações</code>), ative <strong>«Montar como unidade USB virtual»</strong>, escolha <code>Automático (letra livre a partir de Z:)</code> ou <code>D:</code>–<code>Z:</code> em <strong>«Letra da unidade»</strong> (e use <strong>«Renomear…»</strong> se quiser mudar o nome exibido) e clique em <strong>«OK (aplicar configurações)»</strong>.</li>
+        <li><strong>Use como um drive externo no Explorador:</strong> Após aplicar, <code>Z:</code> aparecerá na barra lateral e você poderá avançar vídeos e abrir imagens com 0 bytes de cache de arquivos no SSD local.</li>
+      </ol>
+
+      <h2>4. Exceções de espaço em disco e limites de gravação</h2>
+      <div class="warn">
+        <strong>Conheça as fronteiras técnicas antes de escolher o modo</strong>
+        <ul>
+          <li><strong>Escopo de «0 bytes no SSD local»:</strong> Os 0 bytes aplicam-se ao cache do conteúdo dos arquivos na Unidade USB virtual. Pequenos dados de gerenciamento do aplicativo, estado de sincronização e logs de diagnóstico (<code>%APPDATA%\PlainDrive</code> e <code>%LOCALAPPDATA%\PlainDrive</code>; no MSIX da Microsoft Store virtualizados em <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> e <code>...\LocalCache\Local\PlainDrive</code>), extração temporária da demo integrada ou leitura offline (<code>%TEMP%\PlainDrive-open</code>) e exportações «Salvar no PC…» usam armazenamento local.</li>
+          <li><strong>Sem sobrescrita parcial, acréscimo ou gravação com retrocesso em arquivos existentes &gt; 16 MiB:</strong> Como o envio é feito por streaming sem arquivos temporários locais, gravações aleatórias em arquivos existentes maiores que 16 MiB (como renderização direta de editores de vídeo) retornam <code>NotImplemented</code>. Criações novas e sobrescritas completas desde o início funcionam em qualquer tamanho; para exportações pesadas, salve primeiro no PC e copie para <code>Z:</code> ou arraste para o explorador dedicado «Abrir no PlainDrive».</li>
+          <li><strong>Segurança de DLL e isolamento de sessão:</strong> O PlainDrive não embute o Dokan; carrega <code>dokan2.dll</code> exclusivamente por caminho absoluto a partir de <code>System32</code> e expõe a unidade por padrão apenas para a sessão atual do Windows (<code>CurrentSession</code>).</li>
+        </ul>
+      </div>
+
+    <h2>Perguntas frequentes</h2>
+      <h3>É preciso reiniciar o PC após instalar o Dokan Library v2?</h3>
+      <p>Normalmente não. Depois que o <code>DokanSetup.exe</code> concluir, volte a abrir/ativar «Configurações da unidade» ou «Adicionar unidade» para detecção automática (unidades já conectadas no modo USB virtual também detectam e remontam automaticamente em segundo plano).</p>
+      <h3>Posso combinar o modo USB virtual e o modo Padrão entre contas diferentes?</h3>
+      <p>Sim. O modo de montagem é definido individualmente por unidade: você pode usar USB virtual (Z:) para uma conta de vídeos e fotos e modo Padrão para a conta principal de documentos.</p>
+      <h3>Os mesmos arquivos aparecem no Google Drive da web e nos apps móveis?</h3>
+      <p>Sim. O PlainDrive é dedicado à montagem direta sem criptografia, preservando os formatos e pastas nativos do Google Drive para acesso normal na web e nos apps oficiais iOS / Android.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Experimente primeiro a versão de avaliação gratuita</h2>
+    <p>Baixe gratuitamente na Microsoft Store e clique em «Testar unidade de demonstração sem configuração» no assistente inicial para conferir na hora a fluidez e a velocidade com a unidade de demonstração integrada somente leitura — sem chave OAuth (JSON) nem login do Google. Para usar seu próprio Google Drive, faça a verificação rápida de conexão antes da compra e libere o uso ilimitado com uma licença de pagamento único no app (sem assinatura).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Baixar grátis (Avaliação)</span>
+        <img data-store-badge src="../assets/badges/ms-store-pt-BR-dark.svg" height="46" width="168" loading="lazy" alt="Baixar na Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guias relacionados</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Voltar à lista de guias do PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Por que o Google Drive para computador infla o cache do disco C: e como resolver</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Integrar o Google Drive ao Explorador do Windows 11 sem drivers extras nem admin</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming para liberar SSDs lotados com vídeos 4K, fotos RAW e arquivos de IA</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= FR ================= -->
+  <div data-pane="fr" lang="fr">
+<nav class="breadcrumb" aria-label="Fil d’Ariane">
+    <a href="../index.html" data-nav-page="../index.html">Accueil PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Liste des guides</a> &gt; <span aria-current="page">Monter Google Drive en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD</span>
+  </nav>
+  <article>
+    <h1>Monter Google Drive directement en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD sous Windows 11</h1>
+    <div class="meta">Mis à jour : 21 déc. 2026 &middot; Lecture : ~4 min &middot; Développeur : hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>L’essentiel en 3 points</strong>
+      <ul>
+          <li>PlainDrive permet de choisir lecteur par lecteur entre le <strong>mode Lecteur USB virtuel (D:–Z:)</strong> (0 octet de cache fichier sur SSD local, hors petites données de gestion) et le <strong>mode Standard</strong> sans pilote supplémentaire (Cloud Files API intégrée de Windows 11).</li>
+          <li>Le mode Lecteur USB virtuel s’appuie sur l’open-source <code>Dokan Library v2</code> installé séparément, combinant requêtes HTTP <code>Range</code> et tampon glissant de prélecture de 1 MiB en RAM pour naviguer dans des vidéos volumineuses et photos sans user le SSD d’un portable 256 Go / 512 Go.</li>
+          <li>Les fichiers jusqu’à 16 MiB (env. 16,8 Mo) s’éditent et s’enregistrent directement en RAM ; les nouveaux envois et écrasements complets depuis le début au-delà de 16 MiB passent en streaming sans fichier temporaire local (la modification partielle, l’ajout ou l’export avec retour arrière sur un fichier existant &gt; 16 MiB n’est pas pris en charge : enregistrez d’abord localement puis copiez).</li>
+      </ul>
+    </div>
+
+      <h2>1. Pourquoi les SSD 256 Go / 512 Go saturent avec le cloud classique</h2>
+      <p>Même avec un forfait Google Drive de 2 To ou plus, les clients de synchronisation classiques et les montages à cache écrivent continuellement dans le cache du lecteur C: dès que vous lisez une vidéo ou ouvrez un gros dossier, rognant rapidement l’espace libre des portables 256 Go et 512 Go.</p>
+      <p>Le <strong>mode Lecteur USB virtuel (D:–Z:)</strong> de PlainDrive ne télécharge que les plages d’octets nécessaires via HTTP <code>Range</code> depuis Google Drive API v3, via un tampon de prélecture de 1 MiB en RAM, et présente le disque comme un lecteur USB externe hors de « Ce PC ». Les fichiers restant au format natif non chiffré de Google Drive, ils demeurent directement accessibles sur le web et les applications mobiles officielles.</p>
+
+      <h2>2. Mode Lecteur USB virtuel vs Mode Standard (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tableau comparatif entre mode Lecteur USB virtuel et mode Standard">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Critère</th>
+              <th scope="col">Mode Lecteur USB virtuel (D:–Z: · Par défaut si Dokan est présent)</th>
+              <th scope="col">Mode Standard (Par défaut sans Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Pilote tiers &amp; droits administrateur</th>
+              <td>Installation séparée de l’open-source <code>Dokan Library v2</code> (non intégré ; choisi automatiquement s’il est installé)</td>
+              <td><strong>Aucun requis</strong> (connexion directe à <code>cldapi.dll</code> de Windows 11 sans droits administrateur)</td>
+            </tr>
+            <tr>
+              <th scope="row">Espace SSD local pour les fichiers</th>
+              <td><strong>0 octet</strong> (streaming HTTP <code>Range</code> + prélecture 1 MiB en RAM)</td>
+              <td>Ne conserve que les fichiers ouverts, créés ou épinglés (clic droit « Libérer de l’espace » une fois synchronisé et fermé)</td>
+            </tr>
+            <tr>
+              <th scope="row">Affichage dans l’Explorateur</th>
+              <td>Lecteur externe de type USB (<code>D:</code>–<code>Z:</code>) hors de « Ce PC »</td>
+              <td>Dossier intégré au volet de navigation avec icônes d’état <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Édition et gros fichiers</th>
+              <td>Édition directe jusqu’à 16 MiB ; nouveaux envois et écrasements complets &gt; 16 MiB en streaming (pas de modification partielle/ajout/retour arrière &gt; 16 MiB)</td>
+              <td>Édition hors ligne et réécriture partielle de toute taille</td>
+            </tr>
+            <tr>
+              <th scope="row">Usages recommandés</th>
+              <td>Vidéos 4K, bibliothèques photo/IA et portables 256 Go / 512 Go à garder sans cache fichier</td>
+              <td>Documents Office / PDF modifiés quotidiennement, accès hors ligne et postes où aucun pilote ne peut être installé</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Mise en place du lecteur USB virtuel (sans redémarrage)</h2>
+      <ol>
+        <li><strong>Installer Dokan Library v2 séparément :</strong> Téléchargez et lancez <code>DokanSetup.exe</code> depuis la page officielle <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. En général aucun redémarrage n’est nécessaire : revenez dans « Paramètres du lecteur » ou « Ajouter un lecteur » de PlainDrive pour qu’il soit redétecté automatiquement.</li>
+        <li><strong>Connecter votre compte Google :</strong> La connexion dans PlainDrive enregistre automatiquement tout l’espace du compte (« Mon Drive » entier) et le maintient monté tant que vous êtes connecté. <strong>Si Dokan Library v2 était déjà installé avant la connexion, le lecteur est automatiquement enregistré en mode Lecteur USB virtuel</strong> (passez à l’étape 3 uniquement pour changer la lettre ou quitter le mode Standard).</li>
+        <li><strong>Ajuster dans « Paramètres » si besoin :</strong> Sur la carte du lecteur (<code>Ouvrir dans PlainDrive</code> &rarr; <code>Ouvrir dans l’Explorateur</code> &rarr; <code>Paramètres</code>), activez <strong>« Monter en lecteur USB virtuel »</strong>, sélectionnez <code>Automatique (lettre libre depuis Z:)</code> ou <code>D:</code>–<code>Z:</code> dans <strong>« Lettre de lecteur »</strong> (ou <strong>« Renommer… »</strong>) puis cliquez sur <strong>« OK (appliquer les paramètres) »</strong>.</li>
+        <li><strong>Utiliser comme un disque externe dans l’Explorateur :</strong> <code>Z:</code> apparaît dans le volet gauche ; la lecture vidéo avec avance rapide et le parcours d’images fonctionnent avec 0 octet de cache fichier sur SSD.</li>
+      </ol>
+
+      <h2>4. Exceptions de stockage et limites d’écriture à connaître</h2>
+      <div class="warn">
+        <strong>Connaître les limites techniques pour choisir sereinement</strong>
+        <ul>
+          <li><strong>Périmètre du « 0 octet sur SSD local » :</strong> Les 0 octet concernent le cache de contenu des fichiers du lecteur USB virtuel. L’espace local reste utilisé pour les petits fichiers de configuration, d’état de synchronisation et de journaux (<code>%APPDATA%\PlainDrive</code> et <code>%LOCALAPPDATA%\PlainDrive</code> ; virtualisés sous <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> et <code>...\LocalCache\Local\PlainDrive</code> en MSIX Microsoft Store), l’extraction temporaire du lecteur de démo ou de lecture hors ligne (<code>%TEMP%\PlainDrive-open</code>), ainsi que les exports « Enregistrer sur le PC… ».</li>
+          <li><strong>Pas de réécriture partielle, d’ajout ni d’export à accès aléatoire sur les fichiers existants &gt; 16 MiB :</strong> Le streaming ne créant pas de fichier temporaire local, ces opérations sur des fichiers existants dépassant 16 MiB (ex. rendu vidéo direct) renvoient <code>NotImplemented</code>. Les créations séquentielles et écrasements intégraux depuis l’octet 0 fonctionnent à toute taille ; pour un export lourd, enregistrez d’abord sur le PC puis copiez vers <code>Z:</code> ou glissez dans l’explorateur dédié « Ouvrir dans PlainDrive ».</li>
+          <li><strong>Sécurité DLL et isolation de session :</strong> PlainDrive n’embarque pas Dokan ; il charge <code>dokan2.dll</code> uniquement par chemin absolu depuis <code>System32</code> et n’expose le lecteur qu’à la session Windows active (<code>CurrentSession</code>) par défaut.</li>
+        </ul>
+      </div>
+
+    <h2>Questions fréquentes</h2>
+      <h3>Faut-il redémarrer le PC après avoir installé Dokan Library v2 ?</h3>
+      <p>Généralement non. Une fois <code>DokanSetup.exe</code> terminé, réactivez la fenêtre « Paramètres du lecteur » ou « Ajouter un lecteur » pour la détection automatique (les lecteurs déjà configurés en USB virtuel se redétectent et se remontent aussi en arrière-plan).</p>
+      <h3>Peut-on combiner mode USB virtuel et mode Standard selon les comptes ?</h3>
+      <p>Oui. Le mode de montage se règle par lecteur : vous pouvez par exemple monter un compte multimédia en USB virtuel (Z:) tout en gardant un compte bureautique en mode Standard.</p>
+      <h3>Les mêmes fichiers restent-ils visibles sur Google Drive web et mobile ?</h3>
+      <p>Oui. PlainDrive assure un montage direct sans chiffrement : les fichiers gardent leur format et arborescence Google Drive d’origine et s’ouvrent normalement sur le web ainsi que sur iOS / Android.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Essayez d’abord la version d’essai gratuite</h2>
+    <p>Téléchargez gratuitement depuis le Microsoft Store et cliquez sur « Essayer le lecteur de démonstration sans configuration » dans l’assistant de démarrage pour tester immédiatement la fluidité et la réactivité grâce au lecteur de démonstration intégré en lecture seule, sans clé OAuth (JSON) ni connexion Google. Pour votre propre Google Drive, effectuez la vérification rapide avant achat puis débloquez l’utilisation illimitée avec une licence en achat unique dans l’application (sans abonnement).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Télécharger gratuitement (Essai)</span>
+        <img data-store-badge src="../assets/badges/ms-store-fr-dark.svg" height="46" width="168" loading="lazy" alt="Télécharger sur le Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Guides associés</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Retour à la liste des guides PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Pourquoi Google Drive pour ordinateur fait gonfler le cache de C: et comment y remédier</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Intégrer Google Drive dans Windows 11 sans pilote ni droits administrateur</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Libérer un SSD saturé de vidéos 4K, photos RAW et ressources IA grâce au streaming</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= DE ================= -->
+  <div data-pane="de" lang="de">
+<nav class="breadcrumb" aria-label="Brotkrümelnavigation">
+    <a href="../index.html" data-nav-page="../index.html">PlainDrive Start</a> &gt; <a href="./index.html" data-nav-page="./index.html">Ratgeber-Übersicht</a> &gt; <span aria-current="page">Google Drive als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</span>
+  </nav>
+  <article>
+    <h1>Google Drive unter Windows 11 direkt als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden</h1>
+    <div class="meta">Aktualisiert: 21.12.2026 &middot; Lesezeit: ca. 4 Min. &middot; Entwickler: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Das Wichtigste in 3 Punkten</strong>
+      <ul>
+          <li>PlainDrive lässt Sie pro Laufwerk zwischen dem <strong>Virtuellen USB-Laufwerksmodus (D:–Z:)</strong> (0 Byte lokaler SSD-Dateicache, ausgenommen kleine Verwaltungsdaten) und dem treiberfreien <strong>Standardmodus</strong> (integrierte Windows-11-Cloud-Files-API) wechseln.</li>
+          <li>Der Virtuelle USB-Modus nutzt das separat installierte Open-Source-Paket <code>Dokan Library v2</code> samt HTTP-<code>Range</code>-Abrufen und einem 1-MiB-RAM-Vorauslesepuffer – so lassen sich große Videos spulen und Fotos durchstöbern, ohne 256-GB-/512-GB-Notebook-SSDs zu füllen.</li>
+          <li>Dateien bis 16 MiB (ca. 16,8 MB) lassen sich direkt im RAM bearbeiten und speichern; neue Kopien oder sequenzielle Komplettüberschreibungen über 16 MiB werden ohne lokale Zwischendatei gestreamt (Teilüberschreibungen, Anhängen oder Rückwärtssprung-Exporte auf bestehende Dateien &gt; 16 MiB werden nicht unterstützt – bitte zuerst lokal speichern und dann kopieren).</li>
+      </ul>
+    </div>
+
+      <h2>1. Warum 256-GB-/512-GB-SSDs trotz Cloud-Speicher voll laufen</h2>
+      <p>Selbst mit einem 2-TB-Abo bei Google Drive schreiben herkömmliche Synchronisations-Clients und Cache-Laufwerke bei jeder Videowiedergabe oder Ordnervorschau Daten in den Cache auf Laufwerk C:, sodass der freie Platz auf 256-GB- und 512-GB-Notebooks rasch schrumpft.</p>
+      <p>Der <strong>Virtuelle USB-Laufwerksmodus (D:–Z:)</strong> von PlainDrive lädt per HTTP <code>Range</code> über Google Drive API v3 nur die benötigten Bytebereiche in einen 1-MiB-RAM-Vorauslesepuffer und stellt das Laufwerk im Windows-Explorer außerhalb von „Dieser PC“ wie ein externes USB-Laufwerk bereit. Da die Dateien unverschlüsselt im nativen Google-Drive-Format bleiben, sind sie auch im Browser und in den offiziellen Mobil-Apps direkt nutzbar.</p>
+
+      <h2>2. Virtueller USB-Modus vs. Standardmodus (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Vergleichstabelle zwischen Virtuellem USB-Modus und Standardmodus">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Kriterium</th>
+              <th scope="col">Virtueller USB-Modus (D:–Z: · Vorauswahl bei installiertem Dokan)</th>
+              <th scope="col">Standardmodus (Standard ohne Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Zusatztreiber &amp; Admin-Rechte</th>
+              <td>Separat installiertes Open-Source-Paket <code>Dokan Library v2</code> (nicht mitgeliefert; bei Vorhandensein vorausgewählt)</td>
+              <td><strong>Nicht erforderlich</strong> (direkt über Windows-11-<code>cldapi.dll</code>, ohne Admin-Rechte)</td>
+            </tr>
+            <tr>
+              <th scope="row">Lokaler SSD-Verbrauch für Dateiinhalte</th>
+              <td><strong>0 Byte</strong> (Streaming über HTTP <code>Range</code> + 1 MiB RAM-Vorauslesepuffer)</td>
+              <td>Speichert nur geöffnete, neu gesicherte oder angepinnte Dateien (nach Synchronisierung &amp; Schließen per Rechtsklick „Speicherplatz freigeben“ leerbar)</td>
+            </tr>
+            <tr>
+              <th scope="row">Darstellung im Explorer</th>
+              <td>Externes Laufwerk im USB-Stil (<code>D:</code>–<code>Z:</code>) außerhalb von „Dieser PC“</td>
+              <td>Integrierter Ordner im Navigationsbereich mit <code>☁</code>-/<code>✓</code>-Statussymbolen</td>
+            </tr>
+            <tr>
+              <th scope="row">Bearbeitung &amp; große Schreibvorgänge</th>
+              <td>Direkte Bearbeitung bis 16 MiB; neue Uploads &amp; Komplettüberschreibungen &gt; 16 MiB per Stream (keine Teilüberschreibung/Anhängen/Rückwärtssprung &gt; 16 MiB)</td>
+              <td>Offline-Bearbeitung und Überschreiben beliebiger Dateigrößen</td>
+            </tr>
+            <tr>
+              <th scope="row">Empfohlen für</th>
+              <td>4K-Videos, große Foto-/KI-Sammlungen und 256-GB-/512-GB-Notebooks ohne lokalen Dateicache</td>
+              <td>Regelmäßig bearbeitete Office-/PDF-Dokumente, Offline-Nutzung unterwegs und PCs ohne Treiber-Installation</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Einrichtung des virtuellen USB-Laufwerks (ohne Neustart)</h2>
+      <ol>
+        <li><strong>Dokan Library v2 separat installieren:</strong> Laden Sie <code>DokanSetup.exe</code> von der offiziellen <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>-Release-Seite herunter und führen Sie es aus. Ein Neustart ist in der Regel nicht nötig: Sobald Sie das Fenster „Laufwerkseinstellungen“ oder „Laufwerk hinzufügen“ in PlainDrive wieder aktivieren, wird Dokan automatisch erkannt.</li>
+        <li><strong>Google-Konto verbinden:</strong> Nach der Anmeldung in PlainDrive wird der gesamte Kontospeicher („Meine Ablage“) automatisch registriert und während der Anmeldung dauerhaft eingebunden. <strong>Ist Dokan Library v2 bereits vor der Anmeldung installiert, wird das Laufwerk automatisch im Virtuellen USB-Modus angelegt</strong> (fahren Sie nur dann mit Schritt 3 fort, wenn Sie den Buchstaben ändern oder aus dem Standardmodus wechseln möchten).</li>
+        <li><strong>Bei Bedarf in den Laufwerkseinstellungen anpassen:</strong> Öffnen Sie über die Laufwerkskarte (<code>In PlainDrive öffnen</code> &rarr; <code>Im Explorer öffnen</code> &rarr; <code>Einstellungen</code>) die „Laufwerkseinstellungen“, aktivieren Sie <strong>„Als virtuelles USB-Laufwerk einbinden“</strong>, wählen Sie unter <strong>„Laufwerksbuchstabe“</strong> <code>Automatisch (freier Buchstabe ab Z:)</code> oder <code>D:</code>–<code>Z:</code> (optional <strong>„Umbenennen…“</strong>) und klicken Sie auf <strong>„OK (Einstellungen anwenden)“</strong>.</li>
+        <li><strong>Wie ein externes Laufwerk im Explorer nutzen:</strong> Sofort erscheint <code>Z:</code> in der linken Seitenleiste – Video-Seeking und Bildansicht funktionieren bei 0 Byte lokalem SSD-Dateicache.</li>
+      </ol>
+
+      <h2>4. Wichtige Ausnahmen und Schreibgrenzen vorab</h2>
+      <div class="warn">
+        <strong>Grenzen und Ausnahmen für den sicheren Alltag kennen</strong>
+        <ul>
+          <li><strong>Geltungsbereich von „0 Byte lokaler SSD-Verbrauch“:</strong> Die 0-Byte-Angabe gilt für den Dateiinhalt-Cache des virtuellen USB-Laufwerks. Lokaler Speicher wird weiterhin für kleine App-Konfigurationen, Synchronisationsstatus und Diagnoseprotokolle (<code>%APPDATA%\PlainDrive</code> und <code>%LOCALAPPDATA%\PlainDrive</code>; im Microsoft-Store-MSIX-Paket virtualisiert unter <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> und <code>...\LocalCache\Local\PlainDrive</code>), temporäre Entpackungen des integrierten Demo-Laufwerks oder Offline-Öffnungen (<code>%TEMP%\PlainDrive-open</code>) sowie „Auf PC speichern…“-Exporte genutzt.</li>
+          <li><strong>Keine Teilüberschreibung, kein Anhängen und kein Rückwärtssprung-Export bei bestehenden Dateien &gt; 16 MiB:</strong> Da ohne lokale Zwischendateien gestreamt wird, liefern Direktzugriffe auf bestehende Dateien über 16 MiB (z. B. direktes Video-Rendering) <code>NotImplemented</code>. Neue sequenzielle Uploads und komplette Überschreibungen ab Byte 0 funktionieren unabhängig von der Größe; speichern Sie große Exporte zuerst lokal und kopieren Sie sie anschließend nach <code>Z:</code> oder ziehen Sie sie in den eigenen PlainDrive-Explorer.</li>
+          <li><strong>DLL-Sicherheit &amp; Sitzungsisolation:</strong> PlainDrive liefert Dokan nicht mit, lädt <code>dokan2.dll</code> ausschließlich über den absoluten Pfad aus <code>System32</code> und bindet Laufwerke standardmäßig nur für die aktuelle Windows-Benutzersitzung (<code>CurrentSession</code>) ein.</li>
+        </ul>
+      </div>
+
+    <h2>Häufige Fragen</h2>
+      <h3>Muss der PC nach der Installation von Dokan Library v2 neu gestartet werden?</h3>
+      <p>Normalerweise nicht. Nach Abschluss von <code>DokanSetup.exe</code> genügt es, das Fenster „Laufwerkseinstellungen“ oder „Laufwerk hinzufügen“ erneut zu aktivieren – Dokan wird automatisch erkannt (bereits verbundene virtuelle USB-Laufwerke werden zudem im Hintergrund automatisch neu erkannt und eingebunden).</p>
+      <h3>Lassen sich Virtueller USB-Modus und Standardmodus je Konto kombinieren?</h3>
+      <p>Ja. Der Mount-Modus gilt pro Laufwerk, sodass etwa ein Medienkonto als virtuelles USB-Laufwerk (Z:) und das Arbeitskonto für Dokumente im Standardmodus laufen kann.</p>
+      <h3>Sind dieselben Dateien auch im Web und in den Google-Drive-Mobil-Apps sichtbar?</h3>
+      <p>Ja. PlainDrive ist eine reine unverschlüsselte Direkt-Mount-App; alle Dateien behalten ihr originales Google-Drive-Format und lassen sich im Browser sowie unter iOS / Android direkt öffnen.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Erst kostenlos ausprobieren</h2>
+    <p>Laden Sie PlainDrive kostenlos im Microsoft Store herunter und klicken Sie im Einrichtungsassistenten auf „Demo-Laufwerk ohne Einrichtung testen“, um Bedienung und Geschwindigkeit sofort mit dem integrierten schreibgeschützten Demo-Laufwerk zu prüfen – ohne OAuth-Schlüssel (JSON) und ohne Google-Anmeldung. Für Ihr eigenes Google Drive führen Sie vor dem Kauf die kurze Verbindungsprüfung aus und nutzen es nach einmaligem In-App-Kauf (ohne Abo) uneingeschränkt.</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Kostenlos herunterladen (Testversion)</span>
+        <img data-store-badge src="../assets/badges/ms-store-de-dark.svg" height="46" width="168" loading="lazy" alt="Im Microsoft Store herunterladen">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Weiterführende Ratgeber</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Zurück zur PlainDrive Ratgeber-Übersicht</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Warum Google Drive für Desktop den Cache auf C: aufbläht und wie Sie es lösen</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Google Drive ohne Zusatztreiber und Admin-Rechte in Windows 11 integrieren</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Streaming-Workflow für volle SSDs mit 4K-Videos, RAW-Fotos & KI-Assets</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= ID ================= -->
+  <div data-pane="id" lang="id">
+<nav class="breadcrumb" aria-label="Jalur navigasi">
+    <a href="../index.html" data-nav-page="../index.html">Beranda PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Daftar Panduan</a> &gt; <span aria-current="page">Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD</span>
+  </nav>
+  <article>
+    <h1>Cara Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11</h1>
+    <div class="meta">Diperbarui: 21 Des 2026 &middot; Waktu baca: ~4 menit &middot; Pengembang: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Ringkasan Utama (3 Poin)</strong>
+      <ul>
+          <li>PlainDrive memungkinkan Anda memilih per drive antara <strong>Mode Drive USB Virtual (D:–Z:)</strong> (konsumsi SSD lokal untuk isi file 0 byte, kecuali data manajemen kecil) dan <strong>Mode Standar</strong> tanpa driver tambahan (Cloud Files API bawaan Windows 11).</li>
+          <li>Mode Drive USB Virtual memanfaatkan <code>Dokan Library v2</code> sumber terbuka yang dipasang terpisah, dengan permintaan HTTP <code>Range</code> dan buffer baca-awal RAM 1 MiB agar laptop SSD 256 GB / 512 GB tidak tergerus saat memutar video besar atau membuka foto.</li>
+          <li>File hingga 16 MiB (sekitar 16,8 MB) dapat diedit langsung di RAM, sedangkan salinan baru atau timpa penuh berurutan di atas 16 MiB dikirim secara streaming tanpa file sementara lokal (timpa sebagian, penambahan/append, atau ekspor langsung dengan seek mundur pada file lama &gt; 16 MiB tidak didukung — simpan lokal dulu lalu salin).</li>
+      </ul>
+    </div>
+
+      <h2>1. Mengapa SSD Laptop 256 GB / 512 GB Cepat Penuh Saat Memakai Cloud</h2>
+      <p>Meskipun Anda berlangganan Google Drive 2 TB atau lebih, aplikasi sinkronisasi desktop konvensional dan mount berbasis cache terus menumpuk cache di drive C: setiap kali Anda memutar video atau menelusuri folder besar, sehingga ruang kosong laptop 256 GB / 512 GB cepat habis.</p>
+      <p><strong>Mode Drive USB Virtual (D:–Z:)</strong> pada PlainDrive hanya mengambil rentang byte yang dibutuhkan melalui HTTP <code>Range</code> dari Google Drive API v3 dan menyalurkannya lewat buffer baca-awal RAM 1 MiB sebagai drive bergaya USB eksternal di luar “This PC” pada File Explorer. Karena file tetap dalam format asli Google Drive tanpa enkripsi, Anda tetap bisa membukanya langsung dari web maupun aplikasi resmi iOS / Android.</p>
+
+      <h2>2. Perbandingan Mode Drive USB Virtual vs. Mode Standar (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Tabel perbandingan Mode Drive USB Virtual dan Mode Standar">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Aspek</th>
+              <th scope="col">Mode Drive USB Virtual (D:–Z: · Default jika Dokan terpasang)</th>
+              <th scope="col">Mode Standar (Default tanpa Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver Tambahan &amp; Hak Admin</th>
+              <td>Pasang terpisah <code>Dokan Library v2</code> open-source (tidak dibundel; dipilih otomatis bila terpasang)</td>
+              <td><strong>Tidak perlu</strong> (terhubung langsung ke <code>cldapi.dll</code> Windows 11 tanpa hak admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Konsumsi SSD Lokal Isi File</th>
+              <td><strong>0 byte</strong> (streaming HTTP <code>Range</code> + baca-awal RAM 1 MiB)</td>
+              <td>Hanya menyimpan file yang dibuka, baru disimpan, atau disematkan (klik kanan “Kosongkan ruang” saat sudah sinkron dan ditutup)</td>
+            </tr>
+            <tr>
+              <th scope="row">Tampilan di File Explorer</th>
+              <td>Drive eksternal bergaya USB (<code>D:</code>–<code>Z:</code>) di luar “This PC”</td>
+              <td>Folder terintegrasi di panel navigasi dengan ikon status <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Pengeditan &amp; Penulisan Besar</th>
+              <td>Edit langsung hingga 16 MiB; unggahan baru &amp; timpa penuh &gt; 16 MiB via streaming (tanpa timpa sebagian/append/seek mundur &gt; 16 MiB)</td>
+              <td>Mendukung edit offline dan timpa sebagian berbagai ukuran</td>
+            </tr>
+            <tr>
+              <th scope="row">Paling Cocok Untuk</th>
+              <td>Video 4K, koleksi foto/aset AI besar, dan laptop 256 GB / 512 GB yang ingin menjaga cache file tetap 0 byte</td>
+              <td>Dokumen Office / PDF yang rutin diedit, akses offline, dan PC yang tidak boleh memasang driver</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Langkah Penyiapan Drive USB Virtual (Tanpa Restart PC)</h2>
+      <ol>
+        <li><strong>Pasang Dokan Library v2 secara terpisah:</strong> Unduh dan jalankan <code>DokanSetup.exe</code> dari halaman rilis resmi <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Biasanya tidak perlu restart PC — cukup kembali mengaktifkan jendela “Pengaturan Drive” atau “Tambah Drive” di PlainDrive untuk deteksi ulang otomatis.</li>
+        <li><strong>Masuk ke akun Google:</strong> Setelah login di PlainDrive, seluruh penyimpanan akun (seluruh Drive Saya) otomatis terdaftar dan tetap ter-mount selama login. <strong>Jika Dokan Library v2 sudah terpasang sebelum login, drive langsung terdaftar dalam Mode Drive USB Virtual</strong> (lanjut ke langkah 3 hanya jika ingin mengubah huruf drive atau beralih dari Mode Standar).</li>
+        <li><strong>Ubah lewat “Pengaturan” kartu drive bila perlu:</strong> Dari tombol kartu drive (<code>Buka di PlainDrive</code> &rarr; <code>Buka di Explorer</code> &rarr; <code>Pengaturan</code>), aktifkan <strong>“Mount sebagai Drive USB Virtual”</strong>, pilih <code>Otomatis (huruf kosong dari Z:)</code> atau <code>D:</code>–<code>Z:</code> di <strong>“Huruf drive”</strong> (dan gunakan <strong>“Ubah nama…”</strong> bila perlu), lalu klik <strong>“OK (Terapkan pengaturan)”</strong>.</li>
+        <li><strong>Gunakan layaknya drive eksternal di File Explorer:</strong> Setelah diterapkan, <code>Z:</code> muncul di panel kiri dan pemutaran seek video maupun tampilan gambar berjalan lancar dengan konsumsi SSD isi file 0 byte.</li>
+      </ol>
+
+      <h2>4. Pengecualian dan Batasan Penulisan yang Perlu Diketahui</h2>
+      <div class="warn">
+        <strong>Pahami batas spesifikasi dan pengecualian agar penggunaan tetap aman</strong>
+        <ul>
+          <li><strong>Ruang lingkup “konsumsi SSD lokal 0 byte”:</strong> 0 byte berlaku untuk cache isi file pada Drive USB Virtual. Penyimpanan lokal tetap dipakai untuk data manajemen kecil seperti pengaturan, status sinkronisasi, dan log diagnostik (<code>%APPDATA%\PlainDrive</code> dan <code>%LOCALAPPDATA%\PlainDrive</code>; pada MSIX Microsoft Store divirtualisasikan di <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> dan <code>...\LocalCache\Local\PlainDrive</code>), ekstraksi sementara Drive Demo bawaan atau buka offline (<code>%TEMP%\PlainDrive-open</code>), serta ekspor “Simpan ke PC…”.</li>
+          <li><strong>Timpa sebagian, append, dan ekspor seek mundur pada file lama &gt; 16 MiB tidak didukung:</strong> Karena streaming tidak membuat file sementara lokal, penulisan acak pada file yang sudah ada di atas 16 MiB (misalnya render langsung editor video) mengembalikan <code>NotImplemented</code>. Pembuatan file baru berurutan dan timpa penuh dari awal berjalan untuk ukuran apa pun; untuk ekspor besar, simpan dulu ke PC lalu salin ke <code>Z:</code> atau seret ke Explorer khusus “Buka di PlainDrive”.</li>
+          <li><strong>Keamanan DLL &amp; isolasi sesi pengguna:</strong> PlainDrive tidak menyertakan Dokan, memuat <code>dokan2.dll</code> hanya lewat jalur absolut dari <code>System32</code>, dan secara default hanya mengekspos drive pada sesi pengguna Windows aktif (<code>CurrentSession</code>).</li>
+        </ul>
+      </div>
+
+    <h2>Pertanyaan yang Sering Diajukan</h2>
+      <h3>Apakah PC perlu di-restart setelah memasang Dokan Library v2?</h3>
+      <p>Biasanya tidak perlu. Setelah <code>DokanSetup.exe</code> selesai, kembali ke (aktifkan) layar “Pengaturan Drive” atau “Tambah Drive” agar PlainDrive mendeteksi ulang otomatis (drive aktif yang sudah disetel ke Mode USB Virtual juga otomatis mendeteksi dan me-mount ulang di latar belakang).</p>
+      <h3>Bisakah mencampur Mode USB Virtual dan Mode Standar untuk akun berbeda?</h3>
+      <p>Bisa. Mode mount diatur per drive, sehingga akun cadangan untuk video dan foto bisa memakai USB Virtual (Z:) sementara akun utama dokumen memakai Mode Standar.</p>
+      <h3>Apakah file yang sama tetap bisa dilihat dari Google Drive web dan aplikasi ponsel?</h3>
+      <p>Ya. PlainDrive dirancang khusus untuk mount langsung tanpa enkripsi, sehingga format dan struktur folder asli Google Drive tetap utuh dan dapat dibuka langsung dari web maupun aplikasi resmi iOS / Android.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Coba versi uji coba gratis terlebih dahulu</h2>
+    <p>Unduh gratis dari Microsoft Store lalu klik “Coba Drive Demo tanpa penyiapan” di wizard awal untuk langsung merasakan kenyamanan dan kecepatan aplikasi lewat Drive Demo bawaan hanya-baca — tanpa kunci koneksi OAuth (JSON) dan tanpa login Google. Untuk Google Drive Anda sendiri, jalankan pemeriksaan koneksi singkat sebelum membeli lalu gunakan tanpa batas dengan lisensi sekali bayar di dalam aplikasi (tanpa langganan).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Unduh gratis (Uji coba)</span>
+        <img data-store-badge src="../assets/badges/ms-store-id-dark.svg" height="46" width="168" loading="lazy" alt="Unduh dari Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Panduan Terkait</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Kembali ke Daftar Panduan PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Penyebab Cache Drive C: Membengkak di Google Drive untuk Desktop dan Solusinya</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Mengintegrasikan Google Drive ke File Explorer Windows 11 Tanpa Driver Tambahan</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Alur Kerja Streaming untuk Melegakan SSD Penuh Video 4K, Foto RAW & Aset AI</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= TH ================= -->
+  <div data-pane="th" lang="th">
+<nav class="breadcrumb" aria-label="เส้นทางนำทาง">
+    <a href="../index.html" data-nav-page="../index.html">หน้าแรก PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">รวมคู่มือใช้งาน</a> &gt; <span aria-current="page">วิธีเมาท์ Google Drive เป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์</span>
+  </nav>
+  <article>
+    <h1>วิธีเมาท์ Google Drive โดยตรงเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11</h1>
+    <div class="meta">อัปเดต: 21 ธ.ค. 2026 &middot; เวลาอ่าน: ~4 นาที &middot; ผู้พัฒนา: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>สรุปสาระสำคัญ (3 ข้อ)</strong>
+      <ul>
+          <li>PlainDrive ให้สลับโหมดแยกตามแต่ละไดรฟ์ได้ระหว่าง <strong>โหมดไดรฟ์ USB เสมือน (D:–Z:)</strong> (ตัวไฟล์กินพื้นที่ SSD 0 ไบต์ ยกเว้นข้อมูลจัดการขนาดเล็ก) และ <strong>โหมดมาตรฐาน</strong> ที่ไม่ต้องลงไดรเวอร์เสริม (Cloud Files API ในตัว Windows 11)</li>
+          <li>โหมดไดรฟ์ USB เสมือนทำงานร่วมกับโอเพนซอร์ส <code>Dokan Library v2</code> ที่ติดตั้งแยกต่างหาก โดยใช้คำขอ HTTP <code>Range</code> และบัฟเฟอร์อ่านล่วงหน้าบน RAM ขนาด 1 MiB ทำให้กรอวิดีโอขนาดใหญ่และเปิดดูภาพได้โดยไม่เปลือง SSD โน้ตบุ๊ก 256GB / 512GB</li>
+          <li>ไฟล์ขนาดไม่เกิน 16 MiB (ประมาณ 16.8 MB) แก้ไขและบันทึกบน RAM ได้โดยตรง ส่วนการคัดลอกไฟล์ใหม่หรือเขียนทับทั้งไฟล์ตั้งแต่ต้นที่ใหญ่กว่า 16 MiB จะสตรีมขึ้นคลาวด์โดยไม่สร้างไฟล์ชั่วคราวบนเครื่อง (ไม่รองรับการเขียนทับบางส่วน/ต่อท้าย หรือส่งออกแบบย้อนตำแหน่งบนไฟล์เดิมที่ใหญ่กว่า 16 MiB ให้บันทึกลงเครื่องก่อนแล้วค่อยคัดลอก)</li>
+      </ul>
+    </div>
+
+      <h2>1. เหตุใด SSD โน้ตบุ๊ก 256GB / 512GB จึงเต็มเร็วเมื่อใช้คลาวด์</h2>
+      <p>แม้จะสมัครพื้นที่ Google Drive 2TB ขึ้นไป แอปซิงก์เดสก์ท็อปทั่วไปและเครื่องมือเมาท์แบบเก็บแคชจะสะสมข้อมูลลงไดรฟ์ C: ทุกครั้งที่เปิดดูวิดีโอหรือโฟลเดอร์ขนาดใหญ่ จนพื้นที่ว่างในโน้ตบุ๊ก 256GB / 512GB ลดฮวบอย่างรวดเร็ว</p>
+      <p><strong>โหมดไดรฟ์ USB เสมือน (D:–Z:)</strong> ของ PlainDrive ดึงเฉพาะช่วงไบต์ที่จำเป็นผ่าน HTTP <code>Range</code> จาก Google Drive API v3 ผ่านบัฟเฟอร์อ่านล่วงหน้า 1 MiB บน RAM แล้วแสดงเป็นไดรฟ์สไตล์ USB ภายนอกนอกหัวข้อ “This PC” ใน File Explorer และเนื่องจากไม่มีการเข้ารหัส จึงเปิดดูและแชร์จากหน้าเว็บและแอปมือถือ Google Drive ได้ทันที</p>
+
+      <h2>2. เปรียบเทียบโหมดไดรฟ์ USB เสมือน vs โหมดมาตรฐาน (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="ตารางเปรียบเทียบโหมดไดรฟ์ USB เสมือนและโหมดมาตรฐาน">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">หัวข้อเปรียบเทียบ</th>
+              <th scope="col">โหมดไดรฟ์ USB เสมือน (D:–Z: · ค่าเริ่มต้นเมื่อติดตั้ง Dokan แล้ว)</th>
+              <th scope="col">โหมดมาตรฐาน (ค่าเริ่มต้นเมื่อยังไม่มี Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">ไดรเวอร์เสริมและสิทธิ์ผู้ดูแล</th>
+              <td>ติดตั้งโอเพนซอร์ส <code>Dokan Library v2</code> แยกต่างหาก (ไม่รวมในตัวแอป · เลือกอัตโนมัติเมื่อติดตั้งแล้ว)</td>
+              <td><strong>ไม่ต้องใช้</strong> (เชื่อมตรง <code>cldapi.dll</code> ของ Windows 11 ไม่ต้องใช้สิทธิ์แอดมิน)</td>
+            </tr>
+            <tr>
+              <th scope="row">พื้นที่ SSD ของตัวไฟล์</th>
+              <td><strong>0 ไบต์</strong> (สตรีมผ่าน HTTP <code>Range</code> + บัฟเฟอร์ RAM 1 MiB)</td>
+              <td>เก็บเฉพาะไฟล์ที่เปิดดู บันทึกใหม่ หรือปักหมุดไว้ (คลิกขวา “เพิ่มพื้นที่ว่าง” ได้ทันทีเมื่อซิงก์เสร็จและปิดไฟล์แล้ว)</td>
+            </tr>
+            <tr>
+              <th scope="row">การแสดงผลใน File Explorer</th>
+              <td>ไดรฟ์สไตล์ USB ภายนอก (<code>D:</code>–<code>Z:</code>) นอกหัวข้อ “This PC”</td>
+              <td>โฟลเดอร์ในแถบนำทางพร้อมไอคอนสถานะ <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">การแก้ไขและเขียนไฟล์ใหญ่</th>
+              <td>แก้ไขตรงได้ถึง 16 MiB; อัปโหลดใหม่และเขียนทับทั้งไฟล์ &gt; 16 MiB แบบสตรีม (ไม่รองรับเขียนทับบางส่วน/ต่อท้าย/ย้อนตำแหน่ง &gt; 16 MiB)</td>
+              <td>รองรับการแก้ไขออฟไลน์และเขียนทับได้ทุกขนาด</td>
+            </tr>
+            <tr>
+              <th scope="row">เหมาะสำหรับ</th>
+              <td>ดูวิดีโอ 4K เปิดคลังภาพหรือไฟล์ AI ขนาดใหญ่ และรักษาพื้นที่ SSD โน้ตบุ๊ก 256GB / 512GB ให้เป็น 0 ไบต์</td>
+              <td>เอกสาร Office / PDF ที่แก้ไขบ่อย การพกพาแบบออฟไลน์ และเครื่องที่ลงไดรเวอร์เพิ่มไม่ได้</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. ขั้นตอนตั้งค่าไดรฟ์ USB เสมือน (ไม่ต้องรีสตาร์ทเครื่อง)</h2>
+      <ol>
+        <li><strong>ติดตั้ง Dokan Library v2 แยกต่างหาก:</strong> ดาวน์โหลดและเรียกใช้ <code>DokanSetup.exe</code> จากหน้าเผยแพร่อย่างเป็นทางการของ <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a> โดยปกติไม่ต้องรีสตาร์ทเครื่อง เพียงสลับกลับมาที่หน้าต่าง “ตั้งค่าไดรฟ์” หรือ “เพิ่มไดรฟ์” ของ PlainDrive ระบบจะตรวจพบใหม่โดยอัตโนมัติ</li>
+        <li><strong>ลงชื่อเข้าใช้บัญชี Google:</strong> เมื่อลงชื่อเข้าใช้ใน PlainDrive พื้นที่เก็บข้อมูลทั้งบัญชี (My Drive ทั้งหมด) จะถูกลงทะเบียนและเมาท์ค้างไว้ตลอดระหว่างลงชื่อเข้าใช้ <strong>หากติดตั้ง Dokan Library v2 ไว้ก่อนลงชื่อเข้าใช้ ระบบจะตั้งเป็นโหมดไดรฟ์ USB เสมือนให้อัตโนมัติ</strong> (ทำขั้นตอนที่ 3 เฉพาะกรณีต้องการเปลี่ยนอักษรไดรฟ์หรือสลับจากโหมดมาตรฐาน)</li>
+        <li><strong>ปรับตั้งค่าจากการ์ดไดรฟ์ตามต้องการ:</strong> กดปุ่ม “ตั้งค่า” บนการ์ดไดรฟ์ (ลำดับปุ่ม <code>เปิดใน PlainDrive</code> &rarr; <code>เปิดใน Explorer</code> &rarr; <code>ตั้งค่า</code>) เปิดสวิตช์ <strong>“เมาท์เป็นไดรฟ์ USB เสมือน”</strong> เลือก <code>อัตโนมัติ (อักษรว่างจาก Z:)</code> หรือ <code>D:</code>–<code>Z:</code> ใน <strong>“อักษรไดรฟ์”</strong> (หรือ <strong>“เปลี่ยนชื่อ…”</strong>) แล้วกด <strong>“ตกลง (ใช้การตั้งค่า)”</strong></li>
+        <li><strong>ใช้งานเหมือนไดรฟ์ภายนอกใน File Explorer:</strong> เมื่อบันทึกแล้ว อักษร <code>Z:</code> จะปรากฏด้านซ้าย และเล่นวิดีโอแบบกรอเวลาหรือเปิดดูรูปได้โดยตัวไฟล์กิน SSD 0 ไบต์</li>
+      </ol>
+
+      <h2>4. ข้อยกเว้นและข้อจำกัดการเขียนที่ควรรู้ก่อนใช้งาน</h2>
+      <div class="warn">
+        <strong>เข้าใจขอบเขตสเปกและข้อยกเว้นเพื่อเลือกใช้อย่างปลอดภัย</strong>
+        <ul>
+          <li><strong>ขอบเขตของ “กิน SSD 0 ไบต์”:</strong> ค่า 0 ไบต์หมายถึงแคชตัวไฟล์บนไดรฟ์ USB เสมือน ระบบยังคงใช้พื้นที่เครื่องสำหรับข้อมูลจัดการขนาดเล็ก เช่น การตั้งค่า สถานะซิงก์ และบันทึกการวินิจฉัย (<code>%APPDATA%\PlainDrive</code> และ <code>%LOCALAPPDATA%\PlainDrive</code> ซึ่งรุ่น MSIX บน Microsoft Store จะจำลองไว้ใต้ <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> และ <code>...\LocalCache\Local\PlainDrive</code>) พื้นที่ชั่วคราวตอนเปิดไฟล์เดโมในตัวหรือเปิดออฟไลน์ (<code>%TEMP%\PlainDrive-open</code>) และการส่งออก “บันทึกลงพีซี…”</li>
+          <li><strong>ไม่รองรับการเขียนทับบางส่วน ต่อท้าย หรือส่งออกแบบย้อนตำแหน่งบนไฟล์เดิมที่ใหญ่กว่า 16 MiB:</strong> เนื่องจากการสตรีมไม่สร้างไฟล์ชั่วคราวบนเครื่อง การเขียนแบบสุ่มบนไฟล์เดิมขนาดเกิน 16 MiB (เช่น เรนเดอร์ตรงจากโปรแกรมตัดต่อ) จะคืนค่าข้อผิดพลาด (<code>NotImplemented</code>) ส่วนการสร้างไฟล์ใหม่และเขียนทับทั้งไฟล์ตั้งแต่ต้นทำงานได้ทุกขนาด สำหรับไฟล์ส่งออกขนาดใหญ่ให้บันทึกลงเครื่องก่อนแล้วค่อยคัดลอกไปที่ <code>Z:</code> หรือลากวางใน Explorer เฉพาะทาง “เปิดใน PlainDrive”</li>
+          <li><strong>ความปลอดภัยการโหลด DLL และขอบเขตเซสชัน:</strong> PlainDrive ไม่รวม Dokan ไว้ในตัวแอป จะโหลด <code>dokan2.dll</code> ผ่านพาธเต็มจาก <code>System32</code> เท่านั้น และเปิดให้เห็นไดรฟ์เฉพาะเซสชันผู้ใช้ Windows ปัจจุบัน (<code>CurrentSession</code>) โดยค่าเริ่มต้น</li>
+        </ul>
+      </div>
+
+    <h2>คำถามที่พบบ่อย</h2>
+      <h3>หลังติดตั้ง Dokan Library v2 จำเป็นต้องรีสตาร์ทเครื่องไหม?</h3>
+      <p>โดยทั่วไปไม่จำเป็น เมื่อติดตั้ง <code>DokanSetup.exe</code> เสร็จแล้ว เพียงกลับมาเปิดหน้าต่าง “ตั้งค่าไดรฟ์” หรือ “เพิ่มไดรฟ์” ระบบจะตรวจพบใหม่โดยอัตโนมัติ (ไดรฟ์ที่ตั้งโหมด USB เสมือนค้างไว้ก็จะตรวจพบและเมาท์ใหม่ในพื้นหลังอัตโนมัติเช่นกัน)</p>
+      <h3>ใช้โหมด USB เสมือนและโหมดมาตรฐานผสมกันคนละบัญชีได้หรือไม่?</h3>
+      <p>ได้ครับ โหมดการเมาท์ตั้งแยกตามแต่ละไดรฟ์ จึงตั้งบัญชีเก็บวิดีโอและภาพเป็น USB เสมือน (Z:) พร้อมตั้งบัญชีเอกสารหลักเป็นโหมดมาตรฐานได้</p>
+      <h3>เปิดดูไฟล์เดียวกันจาก Google Drive บนเว็บและมือถือได้ไหม?</h3>
+      <p>ได้ครับ PlainDrive เป็นแอปเมาท์ตรงแบบไม่เข้ารหัส จึงคงรูปแบบไฟล์และโครงสร้างโฟลเดอร์ดั้งเดิมของ Google Drive ไว้ทั้งหมด เปิดได้ตามปกติทั้งบนเว็บและแอปทางการ iOS / Android</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>ลองใช้รุ่นทดลองฟรีดูก่อน</h2>
+    <p>ดาวน์โหลดฟรีจาก Microsoft Store แล้วกด “ทดลองใช้ไดรฟ์เดโมโดยไม่ต้องตั้งค่า” ในตัวช่วยตั้งค่าเริ่มต้น เพื่อสัมผัสการใช้งานและความเร็วได้ทันทีผ่านไดรฟ์เดโมแบบอ่านอย่างเดียวในตัว โดยไม่ต้องมีคีย์เชื่อมต่อ OAuth (JSON) หรือลงชื่อเข้าใช้ Google สำหรับ Google Drive ของคุณเอง ให้ตรวจสอบการเชื่อมต่อเบื้องต้นก่อนซื้อ แล้วใช้งานได้ไม่จำกัดด้วยใบอนุญาตซื้อขาดครั้งเดียวในแอป (ไม่มีรายเดือน)</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>ดาวน์โหลดฟรี (รุ่นทดลอง)</span>
+        <img data-store-badge src="../assets/badges/ms-store-th-dark.svg" height="46" width="168" loading="lazy" alt="ดาวน์โหลดจาก Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>คู่มือที่เกี่ยวข้อง</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">กลับไปยังรวมคู่มือใช้งาน PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">สาเหตุที่ Google Drive สำหรับเดสก์ท็อปทำให้แคชไดรฟ์ C: บวมและวิธีแก้ไข</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">วิธีเชื่อมต่อเข้ากับ Windows 11 File Explorer โดยไม่ต้องลงไดรเวอร์เสริมหรือสิทธิ์ผู้ดูแล</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">เทคนิคสตรีมมิงเพื่อคืนพื้นที่ SSD ที่เต็มไปด้วยวิดีโอ 4K ภาพ RAW และไฟล์ AI</a></li>
+    </ul>
+  </section>
+  </div>
+
+  <!-- ================= VI ================= -->
+  <div data-pane="vi" lang="vi">
+<nav class="breadcrumb" aria-label="Đường dẫn điều hướng">
+    <a href="../index.html" data-nav-page="../index.html">Trang chủ PlainDrive</a> &gt; <a href="./index.html" data-nav-page="./index.html">Danh sách hướng dẫn</a> &gt; <span aria-current="page">Gắn Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD</span>
+  </nav>
+  <article>
+    <h1>Cách gắn trực tiếp Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11</h1>
+    <div class="meta">Cập nhật: 21/12/2026 &middot; Thời gian đọc: ~4 phút &middot; Nhà phát triển: hinatamaxxx</div>
+
+    <div class="tldr">
+      <strong>Tóm tắt nhanh (3 điểm chính)</strong>
+      <ul>
+          <li>PlainDrive cho phép chuyển đổi riêng từng ổ giữa <strong>Chế độ Ổ đĩa USB ảo (D:–Z:)</strong> (0 byte tiêu thụ SSD cục bộ cho nội dung tệp, trừ dữ liệu quản lý nhỏ) và <strong>Chế độ Tiêu chuẩn</strong> không cần trình điều khiển bổ sung (Cloud Files API tích hợp của Windows 11).</li>
+          <li>Chế độ Ổ đĩa USB ảo kết hợp với mã nguồn mở <code>Dokan Library v2</code> cài riêng, dùng yêu cầu HTTP <code>Range</code> và bộ đệm đọc trước trượt 1 MiB trên RAM để tua video lớn, xem ảnh và tài liệu mà không hao SSD laptop 256GB / 512GB.</li>
+          <li>Tệp đến 16 MiB (khoảng 16,8 MB) được sửa và lưu trực tiếp trên RAM; bản sao mới hoặc ghi đè toàn bộ từ đầu trên 16 MiB truyền trực tuyến không tạo tệp tạm cục bộ (không hỗ trợ ghi đè một phần, nối thêm hay xuất lùi con trỏ trên tệp có sẵn &gt; 16 MiB — hãy lưu ra máy trước rồi sao chép).</li>
+      </ul>
+    </div>
+
+      <h2>1. Vì sao SSD laptop 256GB / 512GB nhanh đầy khi dùng lưu trữ đám mây</h2>
+      <p>Dù đã mua gói Google Drive 2TB trở lên, ứng dụng đồng bộ truyền thống và công cụ gắn ổ dùng bộ đệm vẫn ghi dữ liệu vào bộ nhớ đệm ổ C: mỗi khi bạn phát video hay mở thư mục lớn, khiến dung lượng trống trên laptop 256GB / 512GB cạn dần.</p>
+      <p><strong>Chế độ Ổ đĩa USB ảo (D:–Z:)</strong> của PlainDrive chỉ tải đúng khoảng byte cần thiết qua HTTP <code>Range</code> từ Google Drive API v3 và phân phối qua bộ đệm đọc trước 1 MiB trên RAM dưới dạng ổ USB rời bên ngoài mục “This PC” trong File Explorer. Vì giữ nguyên định dạng gốc không mã hóa của Google Drive, bạn vẫn xem và chia sẻ bình thường trên web cũng như ứng dụng di động chính thức.</p>
+
+      <h2>2. So sánh Chế độ Ổ đĩa USB ảo và Chế độ Tiêu chuẩn (Cloud Files API)</h2>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Bảng so sánh Chế độ Ổ đĩa USB ảo và Chế độ Tiêu chuẩn">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Tiêu chí</th>
+              <th scope="col">Chế độ Ổ đĩa USB ảo (D:–Z: · Mặc định khi đã cài Dokan)</th>
+              <th scope="col">Chế độ Tiêu chuẩn (Mặc định khi chưa cài Dokan · Cloud Files API)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Driver bổ sung &amp; quyền quản trị</th>
+              <td>Cài riêng mã nguồn mở <code>Dokan Library v2</code> (không đóng gói kèm; tự chọn sẵn nếu đã cài)</td>
+              <td><strong>Không cần</strong> (kết nối trực tiếp <code>cldapi.dll</code> gốc Windows 11, không cần quyền admin)</td>
+            </tr>
+            <tr>
+              <th scope="row">Dung lượng SSD cục bộ cho nội dung tệp</th>
+              <td><strong>0 byte</strong> (truyền trực tuyến HTTP <code>Range</code> + đọc trước RAM 1 MiB)</td>
+              <td>Chỉ giữ tệp đã mở, mới lưu hoặc ghim luôn giữ (nhấp chuột phải “Giải phóng dung lượng” khi đã đồng bộ và đóng tệp)</td>
+            </tr>
+            <tr>
+              <th scope="row">Hiển thị trong File Explorer</th>
+              <td>Ổ đĩa kiểu USB rời (<code>D:</code>–<code>Z:</code>) bên ngoài “This PC”</td>
+              <td>Thư mục tích hợp ở thanh điều hướng kèm biểu tượng trạng thái <code>☁</code> / <code>✓</code></td>
+            </tr>
+            <tr>
+              <th scope="row">Chỉnh sửa &amp; ghi tệp lớn</th>
+              <td>Sửa trực tiếp đến 16 MiB; tải mới và ghi đè toàn bộ &gt; 16 MiB theo luồng (không hỗ trợ ghi đè từng phần/nối thêm/ghi lùi &gt; 16 MiB)</td>
+              <td>Hỗ trợ sửa ngoại tuyến và ghi đè mọi kích thước</td>
+            </tr>
+            <tr>
+              <th scope="row">Phù hợp nhất cho</th>
+              <td>Xem video 4K, duyệt kho ảnh/tài nguyên AI lớn và giữ mức dùng SSD bằng 0 trên laptop 256GB / 512GB</td>
+              <td>Tài liệu Office / PDF chỉnh sửa hằng ngày, làm việc ngoại tuyến và máy không thể cài driver</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h2>3. Các bước thiết lập Ổ đĩa USB ảo (không cần khởi động lại PC)</h2>
+      <ol>
+        <li><strong>Cài riêng Dokan Library v2:</strong> Tải và chạy <code>DokanSetup.exe</code> từ trang phát hành chính thức của <a href="https://github.com/dokan-dev/dokany/releases" target="_blank" rel="noopener noreferrer">Dokan Library v2 (dokan-dev/dokany)</a>. Thông thường không cần khởi động lại: sau khi cài xong, quay lại (kích hoạt) màn hình “Cài đặt ổ đĩa” hoặc “Thêm ổ đĩa” của PlainDrive để tự động nhận diện lại.</li>
+        <li><strong>Đăng nhập tài khoản Google:</strong> Khi đăng nhập trong PlainDrive, toàn bộ bộ nhớ tài khoản (toàn bộ Drive của tôi) tự động được đăng ký và luôn gắn trong suốt phiên đăng nhập. <strong>Nếu đã cài Dokan Library v2 trước khi đăng nhập, ổ sẽ tự động đăng ký ở Chế độ Ổ đĩa USB ảo</strong> (chỉ sang bước 3 khi muốn đổi ký tự ổ hoặc chuyển từ Chế độ Tiêu chuẩn).</li>
+        <li><strong>Tùy chỉnh từ mục “Cài đặt” trên thẻ ổ đĩa nếu cần:</strong> Nhấn “Cài đặt” trên thẻ (thứ tự nút: <code>Mở bằng PlainDrive</code> &rarr; <code>Mở trong Explorer</code> &rarr; <code>Cài đặt</code>), bật <strong>“Gắn dưới dạng Ổ đĩa USB ảo”</strong>, chọn <code>Tự động (ký tự trống từ Z:)</code> hoặc <code>D:</code>–<code>Z:</code> ở mục <strong>“Ký tự ổ đĩa”</strong> (hoặc <strong>“Đổi tên…”</strong>) rồi nhấn <strong>“OK (Áp dụng cài đặt)”</strong>.</li>
+        <li><strong>Dùng như ổ gắn ngoài trong File Explorer:</strong> Sau khi áp dụng, <code>Z:</code> xuất hiện ở thanh trái; tua video và xem ảnh hoạt động mượt mà với 0 byte bộ đệm tệp trên SSD cục bộ.</li>
+      </ol>
+
+      <h2>4. Các ngoại lệ và giới hạn ghi cần nắm trước khi sử dụng</h2>
+      <div class="warn">
+        <strong>Hiểu rõ ranh giới kỹ thuật để phân chia chế độ an toàn</strong>
+        <ul>
+          <li><strong>Phạm vi của “0 byte SSD cục bộ”:</strong> Mức 0 byte áp dụng cho bộ đệm nội dung tệp của Ổ đĩa USB ảo. Bộ nhớ cục bộ vẫn được dùng cho dữ liệu quản lý nhỏ như cài đặt, trạng thái đồng bộ và nhật ký chẩn đoán (<code>%APPDATA%\PlainDrive</code> và <code>%LOCALAPPDATA%\PlainDrive</code>; ở gói MSIX trên Microsoft Store được ảo hóa dưới <code>%LOCALAPPDATA%\Packages\hinatamaxxx.PlainDrive_5ge8cg72y6bre\LocalCache\Roaming\PlainDrive</code> và <code>...\LocalCache\Local\PlainDrive</code>), vùng giải nén tạm khi mở Ổ đĩa Demo tích hợp hoặc mở ngoại tuyến (<code>%TEMP%\PlainDrive-open</code>) và thao tác xuất “Lưu vào PC…”.</li>
+          <li><strong>Không hỗ trợ ghi đè từng phần, nối thêm hoặc xuất lùi con trỏ trên tệp có sẵn &gt; 16 MiB:</strong> Vì truyền trực tuyến không tạo tệp tạm cục bộ, thao tác ghi ngẫu nhiên lên tệp hiện có lớn hơn 16 MiB (như xuất video trực tiếp từ phần mềm dựng phim) sẽ trả về lỗi <code>NotImplemented</code>. Tạo tệp mới tuần tự và ghi đè toàn bộ từ đầu hoạt động ở mọi kích thước; với tệp xuất lớn, hãy lưu ra máy trước rồi sao chép vào <code>Z:</code> hoặc kéo thả vào trình duyệt tệp tích hợp “Mở bằng PlainDrive”.</li>
+          <li><strong>Bảo mật nạp DLL &amp; cô lập phiên người dùng:</strong> PlainDrive không đóng gói kèm Dokan, chỉ nạp <code>dokan2.dll</code> bằng đường dẫn tuyệt đối từ thư mục hệ thống Windows (<code>System32</code>) và mặc định chỉ hiển thị ổ cho phiên người dùng Windows hiện tại (<code>CurrentSession</code>).</li>
+        </ul>
+      </div>
+
+    <h2>Câu hỏi thường gặp</h2>
+      <h3>Sau khi cài Dokan Library v2 có cần khởi động lại PC không?</h3>
+      <p>Thường là không cần. Sau khi <code>DokanSetup.exe</code> hoàn tất, chỉ cần quay lại (kích hoạt) cửa sổ “Cài đặt ổ đĩa” hoặc “Thêm ổ đĩa” là PlainDrive tự động phát hiện lại (các ổ đang kết nối đã bật Chế độ USB ảo cũng tự phát hiện và gắn lại ở nền).</p>
+      <h3>Có thể dùng kết hợp Chế độ USB ảo và Chế độ Tiêu chuẩn cho các tài khoản khác nhau không?</h3>
+      <p>Có. Chế độ gắn được thiết lập riêng theo từng ổ đĩa nên bạn có thể đặt tài khoản lưu video, ảnh ở USB ảo (Z:) còn tài khoản tài liệu chính ở Chế độ Tiêu chuẩn.</p>
+      <h3>Có xem được cùng tệp đó trên Google Drive web và ứng dụng điện thoại không?</h3>
+      <p>Có. PlainDrive là ứng dụng gắn trực tiếp không mã hóa nên giữ nguyên định dạng tệp và cấu trúc thư mục gốc của Google Drive, mở bình thường trên web và ứng dụng iOS / Android chính thức.</p>
+  </article>
+
+  <section class="cta-box">
+    <h2>Dùng thử bản miễn phí trước</h2>
+    <p>Tải miễn phí từ Microsoft Store và nhấn “Dùng thử Ổ đĩa Demo không cần thiết lập” trong trình hướng dẫn khởi chạy để kiểm tra ngay cảm giác thao tác và tốc độ hiển thị qua Ổ đĩa Demo chỉ đọc tích hợp sẵn — không cần khóa kết nối OAuth (JSON) hay đăng nhập Google. Với Google Drive của riêng bạn, hãy chạy kiểm tra kết nối nhanh trước khi mua rồi sử dụng không giới hạn với giấy phép mua một lần trong ứng dụng (không thuê bao).</p>
+    <div class="cta-row">
+      <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
+        <span>Tải miễn phí (Dùng thử)</span>
+        <img data-store-badge src="../assets/badges/ms-store-vi-dark.svg" height="46" width="168" loading="lazy" alt="Tải xuống từ Microsoft Store">
+      </a>
+    </div>
+  </section>
+
+  <section class="related">
+    <h2>Hướng dẫn liên quan</h2>
+    <ul>
+      <li><a href="./index.html" data-nav-page="./index.html">Quay lại danh sách hướng dẫn PlainDrive</a></li>
+          <li><a href="./google-drive-desktop-cache-bloat-fix.html" data-nav-page="./google-drive-desktop-cache-bloat-fix.html">Nguyên nhân Google Drive cho máy tính làm phình bộ nhớ đệm ổ C: và cách khắc phục</a></li>
+          <li><a href="./google-drive-windows-native-explorer-without-driver.html" data-nav-page="./google-drive-windows-native-explorer-without-driver.html">Tích hợp Google Drive vào Windows 11 Explorer không cần driver hay quyền admin</a></li>
+          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html" data-nav-page="./stream-videos-and-ai-assets-from-google-drive.html">Quy trình phát trực tuyến giải phóng SSD đầy video 4K, ảnh RAW và tài nguyên AI</a></li>
+    </ul>
+  </section>
+  </div>
+
   <dialog id="store-pending-dialog" class="store-dialog" closedby="any" aria-labelledby="store-pending-title">
     <form method="dialog" class="store-dialog-body">
-      <h2 id="store-pending-title">Microsoft Store 公開審査中</h2>
-      <p>現在 Microsoft Store の公開審査中です（Store ID: <code>9NVXQS885BFS</code>）。</p>
-      <p>公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
+      <h2 id="store-pending-title" data-i18n="dialogTitle">Microsoft Store 公開審査中</h2>
+      <p><span data-i18n="dialogLeadPrefix">現在 Microsoft Store の公開審査中です（Store ID: </span><code>9NVXQS885BFS</code><span data-i18n="dialogLeadSuffix">）。</span></p>
+      <p data-i18n="dialogBody">公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。</p>
       <div class="store-dialog-actions">
-        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer">GitHub でソースコードを見る</a>
-        <button type="submit" class="store-dialog-close">閉じる</button>
+        <a class="store-dialog-link" href="https://github.com/hinatamaxxx/PlainDrive" target="_blank" rel="noopener noreferrer" data-i18n="dialogGithub">GitHub でソースコードを見る</a>
+        <button type="submit" class="store-dialog-close" data-i18n="dialogClose">閉じる</button>
       </div>
     </form>
   </dialog>
-
-  <section class="related">
-    <h2>関連ガイド</h2>
-    <ul>
-      <li><a href="./index.html">PlainDrive 活用ガイド一覧に戻る</a></li>
-          <li><a href="./google-drive-desktop-cache-bloat-fix.html">パソコン版 Google ドライブで C ドライブのキャッシュが肥大化する原因と解決策</a></li>
-          <li><a href="./google-drive-windows-native-explorer-without-driver.html">追加ドライバー・管理者権限なしで Windows 11 エクスプローラーに統合する方法</a></li>
-          <li><a href="./stream-videos-and-ai-assets-from-google-drive.html">4K 動画・RAW 写真・生成 AI 素材で埋まる SSD を解放するストリーミング活用術</a></li>
-    </ul>
-  </section>
 </main>
 
 <footer>
   <div class="footer-inner">
-    <span>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
+    <span data-footer-copy>&copy; ひなたMAX@hinatamaxxx &middot; PlainDrive</span>
     <div class="footer-links">
-      <a href="../index.html">ホーム</a>
-      <a href="../google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
-      <a href="../support.html">サポート</a>
-      <a href="../contact.html" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
-      <a href="../privacy.html" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
+      <a href="../index.html" data-nav-page="../index.html" data-i18n="footHome">ホーム</a>
+      <a href="../google-api-setup-guide.html" data-nav-page="../google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+      <a href="../support.html" data-nav-page="../support.html" data-i18n="footSupport">サポート</a>
+      <a href="../contact.html" data-nav-page="../contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
+      <a href="../privacy.html" data-nav-page="../privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
       <a href="../llms.txt" target="_blank" rel="noopener noreferrer">llms.txt</a>
     </div>
   </div>
@@ -726,20 +2043,382 @@
 (function () {
   'use strict';
   var root = document.documentElement;
+  var baseCanonical = (document.querySelector('link[rel="canonical"]') || {}).href || '';
+  baseCanonical = baseCanonical.split('?')[0];
   var THEME_KEY = 'plaindrive-theme-mode';
+  var LANG_KEY = 'plaindrive-lang';
   var mqTheme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)');
+  var TITLES = {
+    "ja": "Google ドライブを SSD 消費 0 バイトの仮想 USB ドライブ（D:/Z:）として直接マウントする方法｜Windows 11",
+    "en": "How to Mount Google Drive Directly as a 0-Byte Local SSD Virtual USB Drive (D:/Z:) on Windows 11 | PlainDrive",
+    "zh-Hans": "在 Windows 11 上将 Google 云端硬盘直接挂载为 SSD 消耗 0 字节的虚拟 USB 驱动器（D:/Z:）｜PlainDrive",
+    "zh-Hant": "在 Windows 11 上將 Google 雲端硬碟直接掛載為 SSD 消耗 0 位元組的虛擬 USB 磁碟機（D:/Z:）｜PlainDrive",
+    "ko": "Windows 11에서 Google 드라이브를 SSD 소비 0바이트 가상 USB 드라이브(D:/Z:)로 직접 마운트하는 방법 | PlainDrive",
+    "es": "Cómo montar Google Drive directamente como unidad USB virtual (D:/Z:) con 0 bytes en SSD en Windows 11 | PlainDrive",
+    "pt-BR": "Como montar o Google Drive diretamente como unidade USB virtual (D:/Z:) com 0 bytes no SSD no Windows 11 | PlainDrive",
+    "fr": "Monter Google Drive directement en lecteur USB virtuel (D:/Z:) à 0 octet sur SSD sous Windows 11 | PlainDrive",
+    "de": "Google Drive unter Windows 11 direkt als virtuelles USB-Laufwerk (D:/Z:) mit 0 Byte SSD-Verbrauch einbinden | PlainDrive",
+    "id": "Cara Mount Langsung Google Drive sebagai Drive USB Virtual (D:/Z:) 0 Byte SSD di Windows 11 | PlainDrive",
+    "th": "วิธีเมาท์ Google Drive โดยตรงเป็นไดรฟ์ USB เสมือน (D:/Z:) กิน SSD 0 ไบต์บน Windows 11 | PlainDrive",
+    "vi": "Cách gắn trực tiếp Google Drive thành Ổ đĩa USB ảo (D:/Z:) tốn 0 byte SSD trên Windows 11 | PlainDrive"
+};
+  var UI = {
+    "ja": {
+        "skip": "本文へスキップ",
+        "navAria": "サイトナビゲーション",
+        "navHow": "仕組み",
+        "navPricing": "価格",
+        "navFaq": "よくある質問",
+        "navArticles": "活用ガイド",
+        "navGuide": "API 設定ガイド",
+        "navSupport": "サポート",
+        "themeGroup": "外観テーマ",
+        "themeLight": "ライト",
+        "themeDark": "ダーク",
+        "themeAuto": "自動（OSの設定）",
+        "langLabel": "言語",
+        "footHome": "ホーム",
+        "footGuide": "Google API 設定ガイド",
+        "footSupport": "サポート",
+        "footContact": "お問い合わせ",
+        "footPrivacy": "プライバシーポリシー",
+        "storeAlt": "Microsoft Store からダウンロード",
+        "dialogTitle": "Microsoft Store 公開審査中",
+        "dialogLeadPrefix": "現在 Microsoft Store の公開審査中です（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "公開が完了し次第、Microsoft Store から本体無料ダウンロード（設定不要のアプリ内蔵デモドライブ付き）とアプリ内買い切りライセンスをご利用いただけます。ソースコードや設計ドキュメントは GitHub で先行公開しています。",
+        "dialogGithub": "GitHub でソースコードを見る",
+        "dialogClose": "閉じる"
+    },
+    "en": {
+        "skip": "Skip to main content",
+        "navAria": "Site navigation",
+        "navHow": "How it works",
+        "navPricing": "Pricing",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "API Setup",
+        "navSupport": "Support",
+        "themeGroup": "Color theme",
+        "themeLight": "Light",
+        "themeDark": "Dark",
+        "themeAuto": "Auto (System)",
+        "langLabel": "Language",
+        "footHome": "Home",
+        "footGuide": "Google API Setup Guide",
+        "footSupport": "Support",
+        "footContact": "Contact",
+        "footPrivacy": "Privacy Policy",
+        "storeAlt": "Download from Microsoft Store",
+        "dialogTitle": "Microsoft Store Certification in Progress",
+        "dialogLeadPrefix": "PlainDrive is currently undergoing Microsoft Store certification (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Once published, you will be able to download the free app from Microsoft Store (with a setup-free built-in Demo Drive) and unlock unlimited use with a one-time in-app license. Full source code and design docs are already public on GitHub.",
+        "dialogGithub": "View source code on GitHub",
+        "dialogClose": "Close"
+    },
+    "zh-Hans": {
+        "skip": "跳至正文",
+        "navAria": "站点导航",
+        "navHow": "原理",
+        "navPricing": "价格",
+        "navFaq": "常见问题",
+        "navArticles": "使用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支持",
+        "themeGroup": "外观主题",
+        "themeLight": "浅色",
+        "themeDark": "深色",
+        "themeAuto": "自动（跟随系统）",
+        "langLabel": "语言",
+        "footHome": "首页",
+        "footGuide": "Google API 配置指南",
+        "footSupport": "支持",
+        "footContact": "联系表单",
+        "footPrivacy": "隐私政策",
+        "storeAlt": "前往 Microsoft Store 下载",
+        "dialogTitle": "Microsoft Store 审核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在进行 Microsoft Store 上架审核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "审核通过后，您即可在 Microsoft Store 免费下载主程序（内置免配置演示驱动器）并在应用内一次性买断正式版授权。完整源代码与设计文档已在 GitHub 提前公开。",
+        "dialogGithub": "在 GitHub 查看源代码",
+        "dialogClose": "关闭"
+    },
+    "zh-Hant": {
+        "skip": "跳至主內容",
+        "navAria": "網站導覽",
+        "navHow": "運作方式",
+        "navPricing": "價格",
+        "navFaq": "常見問題",
+        "navArticles": "活用指南",
+        "navGuide": "API 指南",
+        "navSupport": "支援",
+        "themeGroup": "外觀主題",
+        "themeLight": "淺色",
+        "themeDark": "深色",
+        "themeAuto": "自動（依系統設定）",
+        "langLabel": "語言",
+        "footHome": "首頁",
+        "footGuide": "Google API 設定指南",
+        "footSupport": "支援",
+        "footContact": "聯繫表單",
+        "footPrivacy": "隱私權政策",
+        "storeAlt": "前往 Microsoft Store 下載",
+        "dialogTitle": "Microsoft Store 審核中",
+        "dialogLeadPrefix": "PlainDrive 目前正在進行 Microsoft Store 上架審核（Store ID: ",
+        "dialogLeadSuffix": "）。",
+        "dialogBody": "審核完成後，您即可自 Microsoft Store 免費下載主程式（內建免設定示範磁碟機），並於應用程式內一次買斷正式版授權。完整原始碼與設計文件已於 GitHub 搶先公開。",
+        "dialogGithub": "在 GitHub 檢視原始碼",
+        "dialogClose": "關閉"
+    },
+    "ko": {
+        "skip": "본문으로 건너뛰기",
+        "navAria": "사이트 탐색",
+        "navHow": "작동 방식",
+        "navPricing": "가격",
+        "navFaq": "자주 묻는 질문",
+        "navArticles": "활용 가이드",
+        "navGuide": "API 가이드",
+        "navSupport": "지원",
+        "themeGroup": "테마",
+        "themeLight": "라이트",
+        "themeDark": "다크",
+        "themeAuto": "자동 (시스템 설정)",
+        "langLabel": "언어",
+        "footHome": "홈",
+        "footGuide": "Google API 설정 가이드",
+        "footSupport": "지원",
+        "footContact": "문의하기",
+        "footPrivacy": "개인정보 처리방침",
+        "storeAlt": "Microsoft Store에서 다운로드",
+        "dialogTitle": "Microsoft Store 심사 진행 중",
+        "dialogLeadPrefix": "현재 Microsoft Store 공개 심사가 진행 중입니다 (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "심사가 완료되면 Microsoft Store에서 무료로 다운로드(별도 설정 없는 내장 데모 드라이브 포함)하고 앱 내 1회 구매 라이선스로 무제한 사용할 수 있습니다. 소스 코드와 설계 문서는 GitHub에 먼저 공개되어 있습니다.",
+        "dialogGithub": "GitHub에서 소스 코드 보기",
+        "dialogClose": "닫기"
+    },
+    "es": {
+        "skip": "Ir al contenido principal",
+        "navAria": "Navegación del sitio",
+        "navHow": "Cómo funciona",
+        "navPricing": "Precio",
+        "navFaq": "FAQ",
+        "navArticles": "Guías",
+        "navGuide": "Guía API",
+        "navSupport": "Soporte",
+        "themeGroup": "Tema de color",
+        "themeLight": "Claro",
+        "themeDark": "Oscuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Inicio",
+        "footGuide": "Guía de Google API",
+        "footSupport": "Soporte",
+        "footContact": "Contacto",
+        "footPrivacy": "Política de privacidad",
+        "storeAlt": "Descargar en Microsoft Store",
+        "dialogTitle": "Certificación de Microsoft Store en curso",
+        "dialogLeadPrefix": "PlainDrive se encuentra actualmente en proceso de certificación en Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "En cuanto se publique, podrás descargar la aplicación gratis desde Microsoft Store (con una unidad de demostración integrada sin configuración previa) y desbloquear el uso ilimitado con una licencia de pago único dentro de la app. El código fuente y la documentación técnica ya están disponibles en GitHub.",
+        "dialogGithub": "Ver código fuente en GitHub",
+        "dialogClose": "Cerrar"
+    },
+    "pt-BR": {
+        "skip": "Pular para o conteúdo principal",
+        "navAria": "Navegação do site",
+        "navHow": "Como funciona",
+        "navPricing": "Preço",
+        "navFaq": "FAQ",
+        "navArticles": "Guias",
+        "navGuide": "Guia da API",
+        "navSupport": "Suporte",
+        "themeGroup": "Tema de cores",
+        "themeLight": "Claro",
+        "themeDark": "Escuro",
+        "themeAuto": "Automático (sistema)",
+        "langLabel": "Idioma",
+        "footHome": "Início",
+        "footGuide": "Guia de configuração da Google API",
+        "footSupport": "Suporte",
+        "footContact": "Contato",
+        "footPrivacy": "Política de privacidade",
+        "storeAlt": "Baixar na Microsoft Store",
+        "dialogTitle": "Certificação da Microsoft Store em andamento",
+        "dialogLeadPrefix": "O PlainDrive está atualmente em processo de certificação na Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Assim que for publicado, você poderá baixar o aplicativo gratuitamente na Microsoft Store (com uma unidade de demonstração integrada sem precisar configurar nada) e desbloquear o uso ilimitado com uma licença de pagamento único no app. O código-fonte e a documentação de design já estão públicos no GitHub.",
+        "dialogGithub": "Ver código-fonte no GitHub",
+        "dialogClose": "Fechar"
+    },
+    "fr": {
+        "skip": "Aller au contenu principal",
+        "navAria": "Navigation du site",
+        "navHow": "Fonctionnement",
+        "navPricing": "Tarif",
+        "navFaq": "FAQ",
+        "navArticles": "Guides",
+        "navGuide": "Guide API",
+        "navSupport": "Assistance",
+        "themeGroup": "Thème de couleur",
+        "themeLight": "Clair",
+        "themeDark": "Sombre",
+        "themeAuto": "Automatique (système)",
+        "langLabel": "Langue",
+        "footHome": "Accueil",
+        "footGuide": "Guide de configuration Google API",
+        "footSupport": "Assistance",
+        "footContact": "Contact",
+        "footPrivacy": "Politique de confidentialité",
+        "storeAlt": "Télécharger sur le Microsoft Store",
+        "dialogTitle": "Certification Microsoft Store en cours",
+        "dialogLeadPrefix": "PlainDrive est actuellement en cours de certification sur le Microsoft Store (Store ID : ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Dès sa publication, vous pourrez télécharger l’application gratuitement sur le Microsoft Store (avec un lecteur de démonstration intégré sans configuration) et débloquer l’utilisation illimitée par achat unique intégré. Le code source et la documentation technique sont déjà publics sur GitHub.",
+        "dialogGithub": "Voir le code source sur GitHub",
+        "dialogClose": "Fermer"
+    },
+    "de": {
+        "skip": "Zum Hauptinhalt springen",
+        "navAria": "Seitennavigation",
+        "navHow": "Funktionen",
+        "navPricing": "Preis",
+        "navFaq": "FAQ",
+        "navArticles": "Ratgeber",
+        "navGuide": "API-Setup",
+        "navSupport": "Support",
+        "themeGroup": "Farbdesign",
+        "themeLight": "Hell",
+        "themeDark": "Dunkel",
+        "themeAuto": "Automatisch (System)",
+        "langLabel": "Sprache",
+        "footHome": "Start",
+        "footGuide": "Google-API-Anleitung",
+        "footSupport": "Support",
+        "footContact": "Kontakt",
+        "footPrivacy": "Datenschutz",
+        "storeAlt": "Im Microsoft Store herunterladen",
+        "dialogTitle": "Microsoft-Store-Prüfung läuft",
+        "dialogLeadPrefix": "PlainDrive befindet sich derzeit in der Erstzertifizierung im Microsoft Store (Store-ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Sobald die Freigabe erfolgt ist, können Sie die App kostenlos im Microsoft Store herunterladen (inklusive integriertem Demo-Laufwerk ohne Einrichtung) und per einmaligem In-App-Kauf uneingeschränkt freischalten. Quellcode und Entwurfsdokumentation sind bereits auf GitHub einsehbar.",
+        "dialogGithub": "Quellcode auf GitHub ansehen",
+        "dialogClose": "Schließen"
+    },
+    "id": {
+        "skip": "Lompat ke konten utama",
+        "navAria": "Navigasi situs",
+        "navHow": "Cara kerja",
+        "navPricing": "Harga",
+        "navFaq": "FAQ",
+        "navArticles": "Panduan",
+        "navGuide": "Panduan API",
+        "navSupport": "Dukungan",
+        "themeGroup": "Tema warna",
+        "themeLight": "Terang",
+        "themeDark": "Gelap",
+        "themeAuto": "Otomatis (sistem)",
+        "langLabel": "Bahasa",
+        "footHome": "Beranda",
+        "footGuide": "Panduan Penyiapan Google API",
+        "footSupport": "Dukungan",
+        "footContact": "Kontak",
+        "footPrivacy": "Kebijakan Privasi",
+        "storeAlt": "Unduh dari Microsoft Store",
+        "dialogTitle": "Sedang Dalam Peninjauan Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive saat ini sedang menjalani proses sertifikasi Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Setelah diterbitkan, Anda dapat mengunduh aplikasi secara gratis dari Microsoft Store (lengkap dengan Drive Demo bawaan tanpa penyiapan) dan membuka penggunaan tak terbatas melalui lisensi sekali bayar dalam aplikasi. Kode sumber dan dokumen desain sudah tersedia secara publik di GitHub.",
+        "dialogGithub": "Lihat kode sumber di GitHub",
+        "dialogClose": "Tutup"
+    },
+    "th": {
+        "skip": "ข้ามไปยังเนื้อหาหลัก",
+        "navAria": "การนำทางเว็บไซต์",
+        "navHow": "หลักการทำงาน",
+        "navPricing": "ราคา",
+        "navFaq": "คำถามที่พบบ่อย",
+        "navArticles": "คู่มือใช้งาน",
+        "navGuide": "ตั้งค่า API",
+        "navSupport": "ช่วยเหลือ",
+        "themeGroup": "ธีมสี",
+        "themeLight": "สว่าง",
+        "themeDark": "มืด",
+        "themeAuto": "อัตโนมัติ (ตามระบบ)",
+        "langLabel": "ภาษา",
+        "footHome": "หน้าแรก",
+        "footGuide": "คู่มือการตั้งค่า Google API",
+        "footSupport": "ช่วยเหลือ",
+        "footContact": "ติดต่อเรา",
+        "footPrivacy": "นโยบายความเป็นส่วนตัว",
+        "storeAlt": "ดาวน์โหลดจาก Microsoft Store",
+        "dialogTitle": "อยู่ระหว่างการตรวจสอบบน Microsoft Store",
+        "dialogLeadPrefix": "ขณะนี้ PlainDrive อยู่ระหว่างขั้นตอนการตรวจสอบเพื่อเผยแพร่บน Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ")",
+        "dialogBody": "เมื่อเผยแพร่เสร็จสิ้น คุณจะสามารถดาวน์โหลดแอปได้ฟรีจาก Microsoft Store (พร้อมไดรฟ์เดโมในตัวที่ไม่ต้องตั้งค่า) และปลดล็อกการใช้งานไม่จำกัดด้วยใบอนุญาตซื้อครั้งเดียวในแอป ซอร์สโค้ดและเอกสารออกแบบเปิดให้ดูล่วงหน้าแล้วบน GitHub",
+        "dialogGithub": "ดูซอร์สโค้ดบน GitHub",
+        "dialogClose": "ปิด"
+    },
+    "vi": {
+        "skip": "Chuyển đến nội dung chính",
+        "navAria": "Điều hướng trang",
+        "navHow": "Cách hoạt động",
+        "navPricing": "Giá",
+        "navFaq": "Câu hỏi thường gặp",
+        "navArticles": "Hướng dẫn",
+        "navGuide": "Thiết lập API",
+        "navSupport": "Hỗ trợ",
+        "themeGroup": "Giao diện màu",
+        "themeLight": "Sáng",
+        "themeDark": "Tối",
+        "themeAuto": "Tự động (hệ thống)",
+        "langLabel": "Ngôn ngữ",
+        "footHome": "Trang chủ",
+        "footGuide": "Hướng dẫn thiết lập Google API",
+        "footSupport": "Hỗ trợ",
+        "footContact": "Liên hệ",
+        "footPrivacy": "Chính sách quyền riêng tư",
+        "storeAlt": "Tải xuống từ Microsoft Store",
+        "dialogTitle": "Đang chờ duyệt trên Microsoft Store",
+        "dialogLeadPrefix": "PlainDrive hiện đang trong quá trình xét duyệt phát hành trên Microsoft Store (Store ID: ",
+        "dialogLeadSuffix": ").",
+        "dialogBody": "Ngay khi được phát hành, bạn có thể tải ứng dụng miễn phí từ Microsoft Store (kèm Ổ đĩa Demo tích hợp không cần thiết lập) và mở khóa sử dụng không giới hạn bằng giấy phép mua một lần trong ứng dụng. Mã nguồn và tài liệu thiết kế đã được công khai trước trên GitHub.",
+        "dialogGithub": "Xem mã nguồn trên GitHub",
+        "dialogClose": "Đóng"
+    }
+};
 
   function each(sel, fn) { Array.prototype.forEach.call(document.querySelectorAll(sel), fn); }
+  function normLang(raw) {
+    if (!raw) { return null; }
+    var s = String(raw).trim().toLowerCase().replace(/_/g, '-');
+    if (s === 'ja' || s.indexOf('ja-') === 0) { return 'ja'; }
+    if (s === 'zh-hant' || s === 'zh-tw' || s === 'zh-hk' || s === 'zh-mo' || s === 'zh-cht' || s.indexOf('zh-hant-') === 0) { return 'zh-Hant'; }
+    if (s === 'zh' || s === 'zh-hans' || s === 'zh-cn' || s === 'zh-sg' || s === 'zh-chs' || s.indexOf('zh-') === 0) { return 'zh-Hans'; }
+    if (s === 'ko' || s.indexOf('ko-') === 0) { return 'ko'; }
+    if (s === 'es' || s.indexOf('es-') === 0) { return 'es'; }
+    if (s === 'pt' || s.indexOf('pt-') === 0) { return 'pt-BR'; }
+    if (s === 'fr' || s.indexOf('fr-') === 0) { return 'fr'; }
+    if (s === 'de' || s.indexOf('de-') === 0) { return 'de'; }
+    if (s === 'id' || s === 'in' || s.indexOf('id-') === 0 || s.indexOf('in-') === 0) { return 'id'; }
+    if (s === 'th' || s.indexOf('th-') === 0) { return 'th'; }
+    if (s === 'vi' || s.indexOf('vi-') === 0) { return 'vi'; }
+    if (s === 'en' || s.indexOf('en-') === 0) { return 'en'; }
+    return null;
+  }
   function storedMode() {
     try { var v = localStorage.getItem(THEME_KEY); return (v === 'light' || v === 'dark') ? v : 'auto'; } catch (e) { return 'auto'; }
   }
   function syncBadges() {
+    var code = root.getAttribute('data-lang') || 'en';
     var theme = root.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    var badgeUrl = theme === 'dark'
-      ? '../assets/badges/ms-store-ja-light.svg'
-      : '../assets/badges/ms-store-ja-dark.svg';
+    var badgeTheme = theme === 'dark' ? 'light' : 'dark';
+    var badgeUrl = ['..', 'assets', 'badges', 'ms-store-' + code + '-' + badgeTheme + '.svg'].join('/');
+    var alt = (UI[code] || UI.en).storeAlt;
     each('img[data-store-badge]', function (img) {
       if (img.getAttribute('src') !== badgeUrl) { img.setAttribute('src', badgeUrl); }
+      img.setAttribute('alt', alt);
     });
   }
   function applyTheme(mode, persist) {
@@ -762,26 +2441,86 @@
     if (mc) { mc.setAttribute('content', m === 'auto' ? 'light dark' : m); }
     syncBadges();
   }
+  function applyLang(lang, persist, updateUrl) {
+    var code = normLang(lang) || 'en';
+    var ui = UI[code] || UI.en;
+    root.setAttribute('data-lang', code);
+    root.lang = code;
+    if (persist) { try { localStorage.setItem(LANG_KEY, code); } catch (e) {} }
+    document.title = TITLES[code] || TITLES.en;
+    var select = document.getElementById('lang-select');
+    if (select && select.value !== code) { select.value = code; }
+    each('[data-i18n]', function (el) {
+      var k = el.getAttribute('data-i18n');
+      if (ui[k]) { el.textContent = ui[k]; }
+    });
+    each('[data-i18n-aria]', function (el) {
+      var k = el.getAttribute('data-i18n-aria');
+      if (ui[k]) { el.setAttribute('aria-label', ui[k]); }
+    });
+    each('[data-i18n-title]', function (el) {
+      var k = el.getAttribute('data-i18n-title');
+      if (ui[k]) { el.setAttribute('title', ui[k]); }
+    });
+    each('a[data-nav-page]', function (a) {
+      var base = a.getAttribute('data-nav-page');
+      if (base) {
+        a.setAttribute('href', base + '?lang=' + encodeURIComponent(code) + (a.hash || ''));
+      }
+    });
+    syncBadges();
+    if (updateUrl && (location.protocol === 'http:' || location.protocol === 'https:')) {
+      try {
+        var u = new URL(location.href);
+        u.searchParams.set('lang', code);
+        if (/^(lang=|ja$|en$|zh-|ko$|es$|pt|fr$|de$|id$|in$|th$|vi$)/i.test(u.hash.slice(1))) { u.hash = ''; }
+        window.history.replaceState(null, '', u.pathname + u.search + u.hash);
+      } catch (e) {}
+    }
+    var footerCopy = document.querySelector('[data-footer-copy]');
+    if (footerCopy) {
+      footerCopy.textContent = (code === 'ja')
+        ? '\u00A9 ひなたMAX@hinatamaxxx \u00B7 PlainDrive'
+        : '\u00A9 hinatamaxxx \u00B7 PlainDrive';
+    }
+    if (baseCanonical) {
+      var targetCanonical = /[?&]lang=/.test(location.search) ? (baseCanonical + '?lang=' + encodeURIComponent(code)) : baseCanonical;
+      var canonicalEl = document.querySelector('link[rel="canonical"]');
+      if (canonicalEl) { canonicalEl.setAttribute('href', targetCanonical); }
+      var ogUrlEl = document.querySelector('meta[property="og:url"]');
+      if (ogUrlEl) { ogUrlEl.setAttribute('content', targetCanonical); }
+    }
+  }
 
   each('[data-set-theme]', function (btn) {
     btn.addEventListener('click', function () { applyTheme(btn.getAttribute('data-set-theme'), true); });
   });
+  var langSelect = document.getElementById('lang-select');
+  if (langSelect) {
+    langSelect.addEventListener('change', function () { applyLang(langSelect.value, true, true); });
+  }
   applyTheme(storedMode(), false);
+  applyLang(root.getAttribute('data-lang') || 'ja', false, false);
   if (mqTheme && typeof mqTheme.addEventListener === 'function') {
     mqTheme.addEventListener('change', function () { if (storedMode() === 'auto') { applyTheme('auto', false); } });
   }
   window.addEventListener('storage', function (ev) {
     if (ev.key === THEME_KEY) {
       applyTheme((ev.newValue === 'light' || ev.newValue === 'dark') ? ev.newValue : 'auto', false);
+    } else if (ev.key === LANG_KEY) {
+      var next = normLang(ev.newValue);
+      if (next) { applyLang(next, false, false); }
     }
   });
 
   var dialog = document.getElementById('store-pending-dialog');
   if (dialog) {
-    each('[data-open-store-dialog]', function (btn) {
-      btn.addEventListener('click', function () {
+    each('[data-store-cta]', function (cta) {
+      cta.addEventListener('click', function (ev) {
+        if (root.getAttribute('data-store-status') === 'live') { return; }
         if (typeof dialog.showModal === 'function') {
-          dialog.showModal();
+          ev.preventDefault();
+          if (!dialog.open) { dialog.showModal(); }
         }
       });
     });
