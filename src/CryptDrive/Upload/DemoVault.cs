@@ -118,11 +118,15 @@ internal static class DemoVault
 
     public static Task EnsureInitializedAndUnlockedAsync(CancellationToken cancellationToken = default)
     {
-        NativeUnlock.Connect(Profile);
+        EnsureInitializedAndUnlocked();
         return Task.CompletedTask;
     }
 
-    public static void EnsureInitializedAndUnlocked() => NativeUnlock.Connect(Profile);
+    public static void EnsureInitializedAndUnlocked()
+    {
+        var profile = Profile;
+        if (!NativeUnlock.IsConnected(profile)) NativeUnlock.Connect(profile);
+    }
 
     public static Task<bool> RefreshManifestAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(false);

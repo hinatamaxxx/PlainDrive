@@ -17,20 +17,20 @@ public sealed partial class CryptDriveWindow
     {
         PageTitle(Loc.T("全般"));
         // (compact vertical rhythm on "全般" so all sections fit one 612 px window without scrolling)
-        static TextBlock GeneralSection(string title)
+        static TextBlock GeneralSection(string title, bool first = false)
         {
             var block = SectionTitle(title);
-            block.Margin = new Thickness(0, 2, 0, 1);
+            block.Margin = first ? new Thickness(0, 0, 0, 4) : new Thickness(0, 4, 0, 4);
             return block;
         }
         static Border CompactRow(Border card)
         {
             card.Padding = new Thickness(16, 4, 16, 4);
             card.MinHeight = 40;
-            card.Margin = new Thickness(0, 0, 0, 3);
+            card.Margin = new Thickness(0, 0, 0, 4);
             return card;
         }
-        _content.Children.Add(GeneralSection(Loc.T("表示と言語")));
+        _content.Children.Add(GeneralSection(Loc.T("表示と言語"), first: true));
         _content.Children.Add(AppearanceCard(settings));
         _content.Children.Add(GeneralSection(Loc.T("起動")));
         var startup = StartupStatus();
@@ -42,8 +42,7 @@ public sealed partial class CryptDriveWindow
                 : Loc.T("通知領域に常駐します。Windows の「設定」>「アプリ」>「スタートアップ」でも切り替えられます。"),
             ToggleSwitch(startup.IsEnabled, async on =>
             {
-                if (_settingStartup) return;
-                _settingStartup = true;
+                if (!_settingStartup.Wait(0)) return;
                 try
                 {
                     Windows.StartupRegistration.Status now;
@@ -70,7 +69,7 @@ public sealed partial class CryptDriveWindow
                     }
                     if (IsVisible && _page == Page.General && !IsTyping()) Refresh();
                 }
-                finally { _settingStartup = false; }
+                finally { _settingStartup.Release(); }
             }))));
         var showGoogleDocs = ToggleSwitch(settings.ShowGoogleDocsShortcuts, on =>
         {
@@ -126,8 +125,8 @@ public sealed partial class CryptDriveWindow
 
     /// <summary>Starting at sign-in as last read (the Store's package: from its startup task, asked off the window's thread); null before.</summary>
     private Windows.StartupRegistration.Status? _startupStatus;
-    private bool _readingStartup;
-    private bool _settingStartup;
+    private readonly SemaphoreSlim _readingStartup = new(1, 1);
+    private readonly SemaphoreSlim _settingStartup = new(1, 1);
 
     /// <summary>
     /// Starting at sign-in, for "全般": read at once where that is quick (the Startup folder's shortcut); the Store's
@@ -138,11 +137,8 @@ public sealed partial class CryptDriveWindow
     {
         if (!Windows.MsixPackage.IsStorePackage) return Windows.StartupRegistration.Read();
         // (asked once each time "全般" is opened, ShowPage, and after the switch is used; not at every drawing)
-        if (_startupStatus is null && !_readingStartup)
-        {
-            _readingStartup = true;
+        if (_startupStatus is null && _readingStartup.Wait(0))
             _ = ReadStartupAsync();
-        }
         return _startupStatus ?? default;
 
         async Task ReadStartupAsync()
@@ -154,7 +150,7 @@ public sealed partial class CryptDriveWindow
                 Console.Error.WriteLine($"Could not read starting at sign-in: {Windows.AppLog.Describe(error)}");
                 return;
             }
-            finally { _readingStartup = false; }
+            finally { _readingStartup.Release(); }
             var changed = _startupStatus != read;
             _startupStatus = read;
             if (changed && IsVisible && _page == Page.General && !IsTyping()) Refresh();
@@ -193,7 +189,7 @@ public sealed partial class CryptDriveWindow
             Loc.T("PlainDrive の画面、PlainDrive エクスプローラー、通知領域パネルのテーマ（ライト／ダーク／自動）です。"));
         Add("\uE774", QuickSetting(Loc.T("表示する言語"), null, language),
             Loc.T("PlainDrive の画面、PlainDrive エクスプローラー、通知領域の表示に使う言語です。"));
-        var card = Card(rows, 3);
+        var card = Card(rows, 4);
         card.Padding = new Thickness(16, 4, 16, 4);
         return card;
     }
@@ -414,8 +410,8 @@ public sealed partial class CryptDriveWindow
         grid.Children.Add(new TextBlock { Text = "\uE7C4", FontFamily = IconFont, FontSize = 18, Margin = new Thickness(0, 4, 16, 0), VerticalAlignment = VerticalAlignment.Top });
         Grid.SetColumn(rows, 1);
         grid.Children.Add(rows);
-        var card = Card(grid, 3);
-        card.Padding = new Thickness(16, 5, 16, 5);
+        var card = Card(grid, 4);
+        card.Padding = new Thickness(16, 4, 16, 4);
         return card;
     }
 
@@ -457,7 +453,7 @@ public sealed partial class CryptDriveWindow
         var picker = new FittedComboBox();
         System.Windows.Automation.AutomationProperties.SetAutomationId(picker, "LanguagePicker");
         foreach (var (code, name) in Loc.Languages)
-            picker.Items.Add(new ComboBoxItem { Content = code.Length == 0 ? Loc.T("自動") : name, Tag = code });
+            picker.Items.Add(new ComboBoxItem { Content = code.Length == 0 ? Loc.T("自動（Windows の設定）") : name, Tag = code });
         var selected = picker.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == settings.Language);
         picker.SelectedItem = selected ?? picker.Items[0];
         picker.SelectionChanged += (_, _) =>

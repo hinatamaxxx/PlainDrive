@@ -39,22 +39,18 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
     public event Action<string>? Changed;
     public event Action? SearchRefreshed;
 
-    internal void RaiseEventsForTesting(string folder)
-    {
-        Changed?.Invoke(folder);
-        SearchRefreshed?.Invoke();
-    }
-
     internal int Listeners => (Changed?.GetInvocationList().Length ?? 0) + (SearchRefreshed?.GetInvocationList().Length ?? 0);
 
-    public async Task<bool> ReplaceAsync(string source, string target, string expectedVersion, DirectoryKey? into, CancellationToken cancellationToken = default)
+    public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, DirectoryKey? into, CancellationToken cancellationToken = default) =>
+        ReplaceAsync(source, target, expectedVersion, into, expectedSourceObjectId: null, cancellationToken);
+
+    internal async Task<bool> ReplaceAsync(string source, string target, string expectedVersion, DirectoryKey? into, string? expectedSourceObjectId, CancellationToken cancellationToken = default)
     {
         var normalizedSource = DriveNameCodec.NormalizePath(source);
         var normalizedTarget = DriveNameCodec.NormalizePath(target);
         var destParent = DriveNameCodec.ParentPath(normalizedTarget);
-        if (into is { } expected && await DirectoryKeyAsync(destParent, cancellationToken).ConfigureAwait(false) != expected)
-            throw new DirectoryReplacedException(destParent);
-        var ok = await _backend.ReplaceAsync(normalizedSource, normalizedTarget, expectedVersion, cancellationToken).ConfigureAwait(false);
+        var expectedDestParentId = await ResolveExpectedDestinationParentIdAsync(destParent, into, cancellationToken).ConfigureAwait(false);
+        var ok = await _backend.ReplaceAsync(normalizedSource, normalizedTarget, expectedVersion, expectedSourceObjectId, expectedDestParentId, cancellationToken).ConfigureAwait(false);
         if (ok)
         {
             var srcParent = DriveNameCodec.ParentPath(normalizedSource);
@@ -155,28 +151,41 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
     public async Task<bool> DeleteEmptyDirectoryAsync(string path, DirectoryKey? expectedKey, CancellationToken cancellationToken = default)
     {
         var normalized = DriveNameCodec.NormalizePath(path);
-        if (expectedKey is { } expected && await DirectoryKeyAsync(normalized, cancellationToken).ConfigureAwait(false) != expected)
+        if (expectedKey is { } expected && (!string.Equals(expected.FsId, FsId, StringComparison.Ordinal) || expected.DirectoryId == DirectoryKey.Top))
             return false;
-        if (!await _backend.DeleteEmptyDirectoryAsync(normalized, cancellationToken).ConfigureAwait(false))
+        var expectedObjectId = expectedKey is { DirectoryId.Length: > 0 } key && key.DirectoryId != DirectoryKey.Top
+            ? key.DirectoryId
+            : null;
+        if (!await _backend.DeleteEmptyDirectoryAsync(normalized, expectedObjectId, cancellationToken).ConfigureAwait(false))
             return false;
         await TellAsync(DriveNameCodec.ParentPath(normalized)).ConfigureAwait(false);
         return true;
     }
 
     public Task MoveAsync(string from, string to, CancellationToken cancellationToken = default) =>
-        MoveAsync(from, to, into: null, cancellationToken);
+        MoveAsync(from, to, into: null, expectedSourceObjectId: null, cancellationToken);
 
-    public async Task MoveAsync(string from, string to, DirectoryKey? into, CancellationToken cancellationToken)
+    public Task MoveAsync(string from, string to, DirectoryKey? into, CancellationToken cancellationToken) =>
+        MoveAsync(from, to, into, expectedSourceObjectId: null, cancellationToken);
+
+    internal async Task MoveAsync(string from, string to, DirectoryKey? into, string? expectedSourceObjectId, CancellationToken cancellationToken)
     {
         var normalizedFrom = DriveNameCodec.NormalizePath(from);
         var normalizedTo = DriveNameCodec.NormalizePath(to);
         if (string.Equals(normalizedFrom, normalizedTo, StringComparison.Ordinal)) return;
         var destParent = DriveNameCodec.ParentPath(normalizedTo);
-        if (into is { } expected && await DirectoryKeyAsync(destParent, cancellationToken).ConfigureAwait(false) != expected)
-            throw new DirectoryReplacedException(destParent);
+        var expectedDestParentId = await ResolveExpectedDestinationParentIdAsync(destParent, into, cancellationToken).ConfigureAwait(false);
 
-        if (!await _backend.MoveAsync(normalizedFrom, normalizedTo, cancellationToken).ConfigureAwait(false))
+        if (!await _backend.MoveAsync(normalizedFrom, normalizedTo, expectedSourceObjectId, expectedDestParentId, cancellationToken).ConfigureAwait(false))
+        {
+            if (!string.IsNullOrEmpty(expectedSourceObjectId)
+                && await _backend.ResolveEntryAsync(normalizedFrom, cancellationToken, refresh: true).ConfigureAwait(false) is { } live
+                && !string.Equals(live.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+            {
+                throw new StorageConflictException(normalizedFrom, "source object mismatch");
+            }
             throw new FileNotFoundException(Loc.T("ドライブにありません。"), normalizedFrom);
+        }
 
         var srcParent = DriveNameCodec.ParentPath(normalizedFrom);
         await TellAsync(srcParent).ConfigureAwait(false);
@@ -185,18 +194,28 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
     }
 
     public Task CopyAsync(string from, string to, CancellationToken cancellationToken = default) =>
-        CopyAsync(from, to, into: null, cancellationToken);
+        CopyAsync(from, to, into: null, expectedSourceObjectId: null, cancellationToken);
 
-    public async Task CopyAsync(string from, string to, DirectoryKey? into, CancellationToken cancellationToken)
+    public Task CopyAsync(string from, string to, DirectoryKey? into, CancellationToken cancellationToken) =>
+        CopyAsync(from, to, into, expectedSourceObjectId: null, cancellationToken);
+
+    internal async Task CopyAsync(string from, string to, DirectoryKey? into, string? expectedSourceObjectId, CancellationToken cancellationToken)
     {
         var normalizedFrom = DriveNameCodec.NormalizePath(from);
         var normalizedTo = DriveNameCodec.NormalizePath(to);
         var destParent = DriveNameCodec.ParentPath(normalizedTo);
-        if (into is { } expected && await DirectoryKeyAsync(destParent, cancellationToken).ConfigureAwait(false) != expected)
-            throw new DirectoryReplacedException(destParent);
+        var expectedDestParentId = await ResolveExpectedDestinationParentIdAsync(destParent, into, cancellationToken).ConfigureAwait(false);
 
-        if (!await _backend.CopyAsync(normalizedFrom, normalizedTo, cancellationToken).ConfigureAwait(false))
+        if (!await _backend.CopyAsync(normalizedFrom, normalizedTo, expectedSourceObjectId, expectedDestParentId, cancellationToken).ConfigureAwait(false))
+        {
+            if (!string.IsNullOrEmpty(expectedSourceObjectId)
+                && await _backend.ResolveEntryAsync(normalizedFrom, cancellationToken, refresh: true).ConfigureAwait(false) is { } live
+                && !string.Equals(live.ObjectId, expectedSourceObjectId, StringComparison.Ordinal))
+            {
+                throw new StorageConflictException(normalizedFrom, "source object mismatch");
+            }
             throw new FileNotFoundException(Loc.T("ドライブにありません。"), normalizedFrom);
+        }
 
         await TellAsync(destParent).ConfigureAwait(false);
     }
@@ -232,15 +251,7 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
         ArgumentNullException.ThrowIfNull(source);
         var normalized = DriveNameCodec.NormalizePath(path);
         var parent = DriveNameCodec.ParentPath(normalized);
-        string? expectedParentFolderId = null;
-        if (into is { } expected)
-        {
-            if (await DirectoryKeyAsync(parent, cancellationToken).ConfigureAwait(false) != expected)
-                throw new DirectoryReplacedException(parent);
-            expectedParentFolderId = expected.DirectoryId == DirectoryKey.Top
-                ? await _backend.ResolveRootIdAsync(cancellationToken).ConfigureAwait(false)
-                : expected.DirectoryId;
-        }
+        var expectedParentFolderId = await ResolveExpectedDestinationParentIdAsync(parent, into, cancellationToken).ConfigureAwait(false);
 
         await using var input = await source.OpenReadAsync(cancellationToken).ConfigureAwait(false);
         await using var counting = new ProgressStream(input, progress);
@@ -259,6 +270,16 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
         return ToFsItem(committed);
     }
 
+    private async Task<string?> ResolveExpectedDestinationParentIdAsync(string parentPath, DirectoryKey? into, CancellationToken cancellationToken)
+    {
+        if (into is not { } expected) return null;
+        if (await DirectoryKeyAsync(parentPath, cancellationToken).ConfigureAwait(false) != expected)
+            throw new DirectoryReplacedException(parentPath);
+        return expected.DirectoryId == DirectoryKey.Top
+            ? await _backend.ResolveRootIdAsync(cancellationToken).ConfigureAwait(false)
+            : expected.DirectoryId;
+    }
+
     public async Task<IReadOnlyList<VaultFsItem>> SearchAsync(string rootFolder, string query, CancellationToken cancellationToken = default) =>
         (await _backend.SearchEntriesAsync(rootFolder, query, cancellationToken).ConfigureAwait(false)).Select(ToFsItem).ToList();
 
@@ -268,6 +289,8 @@ public sealed class PassthroughVaultFileSystem : IVaultFileSystem
         if (normalized.Length == 0) _backend.InvalidateAllListings();
         else _backend.InvalidateDirectory(normalized);
     }
+
+    public void InvalidateAllListings() => _backend.InvalidateAllListings();
 
     public Task WarmTreeAsync(CancellationToken cancellationToken = default) =>
         _backend.WarmTreeAsync(cancellationToken);

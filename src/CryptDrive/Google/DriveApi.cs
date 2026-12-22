@@ -538,6 +538,8 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                     total += read;
                     received?.Invoke(read);
                 }
+                if (expectedSize is { } exp && offset + total > exp)
+                    throw new DriveItemChangedException(id, exp, offset + total);
                 // (the one byte past the end the reader knows: there is none, unless the file grew)
                 if (probe && total == destination.Length && await ReadStreamIdleAsync(stream, new byte[1], idle, token).ConfigureAwait(false) > 0)
                     throw new DriveItemChangedException(id, expectedSize!.Value, expectedSize.Value + 1);
@@ -878,10 +880,11 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     internal async Task<DriveItem?> PutChunkAsync(Uri session, ReadOnlyMemory<byte> chunk, long offset, long total, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null)
     {
         var end = offset + chunk.Length;
+        var isFinal = total >= 0 && end == total;
         var retry = false;
         for (var attempt = 0; ; )
         {
-            if (retry && total >= 0 && end == total && beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
+            if (retry && isFinal && beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
             retry = true;
             HttpResponseMessage response;
             try
@@ -897,9 +900,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             {
                 await Backoff(attempt++, token).ConfigureAwait(false);
                 var (done, received) = await ResumeAsync(session, total, token).ConfigureAwait(false);
-                if (done is not null || received >= end) return done;
+                if (done is not null) return done;
+                if (!isFinal && received >= end) return null;
                 if (received < offset) throw new IOException(Loc.T("Google ドライブ側で受信した位置が一致しません。"));
-                (chunk, offset) = (chunk[(int)(received - offset)..], received);
+                (chunk, offset) = received >= end ? (ReadOnlyMemory<byte>.Empty, end) : (chunk[(int)(received - offset)..], received);
                 continue;
             }
             catch (OperationCanceledException error) when (Cancellation.IsTimeout(error, token)) { throw Cancellation.AsFailure(error); }
@@ -910,14 +914,15 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                 if ((int)response.StatusCode == 308)
                 {
                     var received = Received(response);
-                    if (received >= end) return null;
+                    if (!isFinal && received >= end) return null;
                     // Only part of the chunk was kept: the rest goes again (not counted as a failure).
                     if (received < offset) throw new IOException(Loc.T("Google ドライブ側で受信した位置が一致しません。"));
-                    if (received == offset)
+                    if (received >= end || received == offset)
                     {
-                        // Nothing of it was kept: sent again after a wait, and only so often (never round and round at once).
+                        // Final chunk not yet finalized, or nothing of the chunk was kept: retry after a wait.
                         if (attempt >= 6) throw new IOException(Loc.T("Google ドライブがアップロードを受け付けませんでした。"));
                         await Backoff(attempt++, token).ConfigureAwait(false);
+                        if (received >= end && chunk.Length > 0) (chunk, offset) = (ReadOnlyMemory<byte>.Empty, end);
                         continue;
                     }
                     (chunk, offset) = (chunk[(int)(received - offset)..], received);
@@ -929,9 +934,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                 {
                     await Backoff(attempt++, token).ConfigureAwait(false);
                     var (done, received) = await ResumeAsync(session, total, token).ConfigureAwait(false);
-                    if (done is not null || received >= end) return done;
+                    if (done is not null) return done;
+                    if (!isFinal && received >= end) return null;
                     if (received < offset) throw new IOException(Loc.T("Google ドライブ側で受信した位置が一致しません。"));
-                    (chunk, offset) = (chunk[(int)(received - offset)..], received);
+                    (chunk, offset) = received >= end ? (ReadOnlyMemory<byte>.Empty, end) : (chunk[(int)(received - offset)..], received);
                     continue;
                 }
                 if (response.IsSuccessStatusCode) return ParseUploadedItem(body);
@@ -940,9 +946,10 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                 {
                     await Backoff(attempt++, token).ConfigureAwait(false);
                     var (done, received) = await ResumeAsync(session, total, token).ConfigureAwait(false);
-                    if (done is not null || received >= end) return done;
+                    if (done is not null) return done;
+                    if (!isFinal && received >= end) return null;
                     if (received < offset) throw new IOException(Loc.T("Google ドライブ側で受信した位置が一致しません。"));
-                    (chunk, offset) = (chunk[(int)(received - offset)..], received);
+                    (chunk, offset) = received >= end ? (ReadOnlyMemory<byte>.Empty, end) : (chunk[(int)(received - offset)..], received);
                     continue;
                 }
                 throw Failure(Loc.T("Google ドライブへのアップロードに失敗しました"), response.StatusCode, body);
@@ -998,7 +1005,11 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
 
     /// <summary>The bytes Google has of an upload, from the Range header of its answer ("bytes=0-1234"; none: 0).</summary>
     private static long Received(HttpResponseMessage response) =>
-        response.Headers.TryGetValues("Range", out var ranges) && ranges.FirstOrDefault() is { } range && long.TryParse(range[(range.IndexOf('-') + 1)..], out var last)
+        response.Headers.TryGetValues("Range", out var ranges)
+        && ranges.FirstOrDefault() is { } range
+        && range.IndexOf('-') is >= 0 and var dash
+        && long.TryParse(range[(dash + 1)..], out var last)
+        && last >= 0 && last < long.MaxValue
             ? last + 1 : 0;
 
     /// <summary>Where the change feed starts now (see <see cref="ChangesAsync"/>).</summary>
@@ -1109,7 +1120,11 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
     public override bool CanSeek => false;
     public override bool CanWrite => true;
     public override long Length => total;
-    public override long Position { get => _sent + _filled; set => throw new NotSupportedException(); }
+    public override long Position
+    {
+        get { lock (_sync) return _sent + _filled; }
+        set => throw new NotSupportedException();
+    }
 
     public override void Write(byte[] buffer, int offset, int count) => Task.Run(() => WriteAsync(buffer.AsMemory(offset, count)).AsTask()).GetAwaiter().GetResult();
 
@@ -1122,15 +1137,28 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
         token.ThrowIfCancellationRequested();
         while (buffer.Length > 0)
         {
-            if (total >= 0 && _sent + _filled + buffer.Length > total) throw new IOException(Loc.T("アップロードするデータ量が予定サイズを超えました。"));
-            // When total length is unknown, flush a full chunk only when more bytes arrive so CompleteAsync always carries the final range.
-            if (total < 0 && _filled == _chunk.Length) await StartNonFinalChunkAsync(cancellationToken).ConfigureAwait(false);
-            var take = Math.Min(buffer.Length, _chunk.Length - _filled);
-            buffer[..take].CopyTo(_chunk.AsMemory(_filled));
-            _filled += take;
-            buffer = buffer[take..];
-            // The last chunk is sent by CompleteAsync, so the final request always carries the end of the file.
-            if (total >= 0 && _filled == _chunk.Length && _sent + _filled < total) await StartNonFinalChunkAsync(cancellationToken).ConfigureAwait(false);
+            var flushNow = false;
+            lock (_sync)
+            {
+                ObjectDisposedException.ThrowIf(_disposed != 0, this);
+                if (total >= 0 && _sent + _filled + buffer.Length > total) throw new IOException(Loc.T("アップロードするデータ量が予定サイズを超えました。"));
+                // When total length is unknown, flush a full chunk only when more bytes arrive so CompleteAsync always carries the final range.
+                if (total < 0 && _filled == _chunk.Length)
+                {
+                    flushNow = true;
+                }
+                else
+                {
+                    var take = Math.Min(buffer.Length, _chunk.Length - _filled);
+                    buffer[..take].CopyTo(_chunk.AsMemory(_filled));
+                    _filled += take;
+                    buffer = buffer[take..];
+                    // The last chunk is sent by CompleteAsync, so the final request always carries the end of the file.
+                    if (total >= 0 && _filled == _chunk.Length && _sent + _filled < total)
+                        flushNow = true;
+                }
+            }
+            if (flushNow) await StartNonFinalChunkAsync(cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -1154,17 +1182,16 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
             }
         }
 
-        var toSend = _chunk;
-        var sendLen = _filled;
-        var sendOffset = _sent;
-        _chunk = _inFlightChunk ?? new byte[toSend.Length];
-        _inFlightChunk = toSend;
-        _sent += sendLen;
-        _filled = 0;
-
         lock (_sync)
         {
             ObjectDisposedException.ThrowIf(_disposed != 0, this);
+            var toSend = _chunk;
+            var sendLen = _filled;
+            var sendOffset = _sent;
+            _chunk = _inFlightChunk ?? new byte[toSend.Length];
+            _inFlightChunk = toSend;
+            _sent += sendLen;
+            _filled = 0;
             _inFlightTask = api.PutChunkAsync(session, toSend.AsMemory(0, sendLen), sendOffset, total, _uploadCts.Token, beforeRetry);
         }
     }
@@ -1187,16 +1214,24 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
             }
         }
 
-        var finalTotal = total >= 0 ? total : _sent + _filled;
-        if (total >= 0 && _sent + _filled != total) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", _sent + _filled, total));
-        if (_filled > 0 || _result is null)
+        long finalTotal;
+        int pendingBytes;
+        lock (_sync)
+        {
+            finalTotal = total >= 0 ? total : _sent + _filled;
+            if (total >= 0 && _sent + _filled != total) throw new IOException(Loc.F("アップロードするデータ量が予定サイズと一致しません（{0:N0} / {1:N0} バイト）。", _sent + _filled, total));
+            pendingBytes = _filled;
+        }
+        if (pendingBytes > 0 || _result is null)
         {
             if (beforeFinalChunk is not null) await beforeFinalChunk().ConfigureAwait(false);
             Task<DriveItem?> finalTask;
+            int finalLen;
             lock (_sync)
             {
                 ObjectDisposedException.ThrowIf(_disposed != 0, this);
-                finalTask = api.PutChunkAsync(session, _chunk.AsMemory(0, _filled), _sent, finalTotal, _uploadCts.Token, beforeRetry);
+                finalLen = _filled;
+                finalTask = api.PutChunkAsync(session, _chunk.AsMemory(0, finalLen), _sent, finalTotal, _uploadCts.Token, beforeRetry);
                 _inFlightTask = finalTask;
             }
             try
@@ -1211,8 +1246,11 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
                         _inFlightTask = null;
                 }
             }
-            _sent += _filled;
-            _filled = 0;
+            lock (_sync)
+            {
+                _sent += finalLen;
+                _filled = 0;
+            }
         }
         return _result ?? throw new IOException(Loc.T("Google ドライブからアップロード完了の応答がありませんでした。"));
     }
@@ -1238,8 +1276,11 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
                 try { await _uploadCts.CancelAsync().ConfigureAwait(false); } catch (ObjectDisposedException) { }
                 try { await pending.ConfigureAwait(false); } catch (Exception) { }
             }
-            System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
-            if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+            lock (_sync)
+            {
+                System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
+                if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+            }
             _uploadCts.Dispose();
         }
         await base.DisposeAsync().ConfigureAwait(false);
@@ -1268,8 +1309,11 @@ internal sealed class ChunkedUploadStream(DriveApi api, Uri session, long total,
                     try { _uploadCts.Cancel(); } catch (ObjectDisposedException) { }
                     try { pending.GetAwaiter().GetResult(); } catch (Exception) { }
                 }
-                System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
-                if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+                lock (_sync)
+                {
+                    System.Security.Cryptography.CryptographicOperations.ZeroMemory(_chunk);
+                    if (_inFlightChunk is not null) System.Security.Cryptography.CryptographicOperations.ZeroMemory(_inFlightChunk);
+                }
                 _uploadCts.Dispose();
             }
         }

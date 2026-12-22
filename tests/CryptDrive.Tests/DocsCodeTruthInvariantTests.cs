@@ -571,6 +571,26 @@ public sealed class DocsCodeTruthInvariantTests
         }
     }
 
+    // ---------------------------------------------------------------- 7. WORKFLOW.md Hygiene & Public Export Exclusion
+
+    [Fact]
+    public void Workflow_map_exists_stays_compact_and_is_excluded_from_public_export()
+    {
+        var specsDir = Path.Combine(RepoRoot, "specs");
+        if (!Directory.Exists(specsDir)) return; // Public snapshot tree omits WORKFLOW.md and specs/
+
+        var workflowPath = Path.Combine(RepoRoot, "WORKFLOW.md");
+        Assert.True(File.Exists(workflowPath), "Dev repository root must contain WORKFLOW.md.");
+        var lines = File.ReadAllLines(workflowPath);
+        Assert.True(lines.Length <= 85, $"WORKFLOW.md must stay <= 85 lines (actual: {lines.Length}).");
+
+        var syncScriptPath = Path.Combine(specsDir, "tools", "Sync-PublicRepository.ps1");
+        Assert.True(File.Exists(syncScriptPath), "specs/tools/Sync-PublicRepository.ps1 must exist in dev repository.");
+        var syncScript = File.ReadAllText(syncScriptPath);
+        Assert.Contains("WORKFLOW\\.md", syncScript, StringComparison.Ordinal);
+        Assert.Contains("WORKFLOW.md", syncScript, StringComparison.Ordinal);
+    }
+
     private static string NormalizeHtmlText(string raw)
     {
         var stripped = Regex.Replace(raw, @"<[^>]+>", " ");

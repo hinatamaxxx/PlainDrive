@@ -5,6 +5,8 @@ using System.Windows.Media;
 
 namespace CryptDrive.Upload;
 
+internal enum DialogHarm { None, Destructive }
+
 /// <summary>
 /// Small Windows 11 style dialogs used by CryptDrive's windows. The button that acts says what it does, as a verb
 /// ("ロックする", "登録を解除する", "削除する"), and the other one answers it shortly: "しない" (or "やめる" where nothing
@@ -135,7 +137,7 @@ internal static partial class Dialogs
             panel.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
             content = panel;
         }
-        var button = new Button { Content = content, MinWidth = 110, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(14, 6, 14, 6) };
+        var button = new Button { Content = content, MinWidth = 112, MinHeight = 32, Margin = new Thickness(8, 0, 0, 0), Padding = new Thickness(16, 5, 16, 6) };
         if (glyph is not null) System.Windows.Automation.AutomationProperties.SetName(button, text);
         if (accent && (resourceHost?.TryFindResource("AccentButtonStyle") ?? Application.Current?.TryFindResource("AccentButtonStyle")) is Style style)
             button.Style = style;
@@ -156,8 +158,68 @@ internal static partial class Dialogs
             row.Children.Add(aside);
         }
         row.Children.Add(panel);
-        var footer = new Border { Child = row, Padding = new Thickness(24, 16, 24, 20) };
+        var footer = new Border { Child = row, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 16, 24, 16) };
         footer.SetResourceReference(Border.BackgroundProperty, "LayerFillColorAltBrush");
+        footer.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
+        return footer;
+    }
+
+    /// <summary>
+    /// Role-based dialog footer enforcing the UI design constitution:
+    /// <paramref name="back"/> (non-blue cancel / back / close-without-action) is ALWAYS at FAR LEFT (<see cref="Dock.Left"/>,
+    /// <c>IsCancel = true</c>); <paramref name="middle"/> (auxiliary links or secondary non-blue actions) sit strictly between
+    /// <paramref name="back"/> and <paramref name="accept"/>; <paramref name="accept"/> (blue approval / forward / OK) is ALWAYS
+    /// at FAR RIGHT. When <paramref name="harm"/> is <see cref="DialogHarm.Destructive"/>, <paramref name="back"/> takes
+    /// <c>IsDefault = true</c> and initial focus while <paramref name="accept"/> has <c>IsDefault = false</c>.
+    /// </summary>
+    internal static Border RoleFooter(Window? dialog, Button? back, Button? accept, DialogHarm harm = DialogHarm.None, params UIElement[] middle)
+    {
+        if (back is not null)
+        {
+            back.Margin = new Thickness(0);
+            back.IsCancel = true;
+        }
+        if (harm == DialogHarm.Destructive && back is not null)
+        {
+            back.IsDefault = true;
+            if (accept is not null) accept.IsDefault = false;
+            if (dialog is not null) dialog.Loaded += (_, _) => back.Focus();
+        }
+        else if (accept is not null)
+        {
+            if (back is not null) back.IsDefault = false;
+            accept.IsDefault = true;
+        }
+
+        var rightPanel = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
+        foreach (var item in middle)
+        {
+            if (item is null) continue;
+            if (item is FrameworkElement fe)
+            {
+                if (fe.Margin == default) fe.Margin = new Thickness(12, 0, 4, 0);
+                else if (fe.Margin.Left < 8) fe.Margin = new Thickness(12, fe.Margin.Top, fe.Margin.Right, fe.Margin.Bottom);
+                fe.VerticalAlignment = VerticalAlignment.Center;
+            }
+            rightPanel.Children.Add(item);
+        }
+        if (accept is not null)
+        {
+            if (accept.Margin.Left < 8 && (back is not null || rightPanel.Children.Count > 0))
+                accept.Margin = new Thickness(8, 0, 0, 0);
+            rightPanel.Children.Add(accept);
+        }
+
+        var row = new DockPanel { LastChildFill = true };
+        if (back is not null)
+        {
+            DockPanel.SetDock(back, Dock.Left);
+            row.Children.Add(back);
+        }
+        row.Children.Add(rightPanel);
+        var footer = new Border { Child = row, BorderThickness = new Thickness(0, 1, 0, 0), Padding = new Thickness(24, 16, 24, 16) };
+        footer.SetResourceReference(Border.BackgroundProperty, "LayerFillColorAltBrush");
+        footer.SetResourceReference(Border.BorderBrushProperty, "CardStrokeColorDefaultBrush");
         return footer;
     }
 
@@ -188,7 +250,7 @@ internal static partial class Dialogs
 
     internal static StackPanel Content(Window window, UIElement footer)
     {
-        var body = new StackPanel { Margin = new Thickness(24, 8, 24, 8) };
+        var body = new StackPanel { Margin = new Thickness(24, 8, 24, 20) };
         var root = new DockPanel();
         DockPanel.SetDock(footer, Dock.Bottom);
         root.Children.Add(footer);
@@ -211,7 +273,7 @@ internal static partial class Dialogs
         var root = new Grid();
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(ModernChrome.CaptionHeight) });
         root.RowDefinitions.Add(new RowDefinition());
-        var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(14, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
+        var strip = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false };
         var explorer = IsExplorerWindow(window.Owner);
         if (explorer && CryptDriveWindow.ExplorerIconImage is { } explorerIcon && !ReferenceEquals(window.Icon, explorerIcon))
         {
@@ -261,9 +323,7 @@ internal static partial class Dialogs
         var window = Create(owner, title, 440);
         var ok = Action(action ?? Loc.T("決定する"), accent: true, resourceHost: window);
         var cancel = Action(cancelText ?? Back, resourceHost: window);
-        cancel.Margin = new Thickness(0);
-        cancel.IsCancel = true;
-        var body = Content(window, Footer(aside: cancel, ok));
+        var body = Content(window, RoleFooter(window, back: cancel, accept: ok));
         body.Children.Add(Heading(title));
         body.Children.Add(new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 6) });
         var box = new TextBox { Text = initial, Margin = new Thickness(0, 0, 0, 8) };
@@ -385,10 +445,25 @@ internal static partial class Dialogs
         var ok = Action(action, accent: true, glyph: actionGlyph, resourceHost: window);
         System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "ConfirmOkButton");
         var cancel = Action(cancelText ?? Back, resourceHost: window);
-        cancel.IsCancel = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(cancel, "ConfirmCancelButton");
-        if (cancelAtLeft) cancel.Margin = new Thickness(0);
-        var body = Content(window, cancelAtLeft ? Footer(aside: cancel, ok) : Footer(cancel, ok));
+        var harm = cancelFirst ? DialogHarm.Destructive : DialogHarm.None;
+        Border footer;
+        if (cancelAtLeft)
+        {
+            footer = RoleFooter(window, back: cancel, accept: ok, harm: harm);
+        }
+        else
+        {
+            cancel.IsCancel = true;
+            if (cancelFirst)
+            {
+                cancel.IsDefault = true;
+                window.Loaded += (_, _) => cancel.Focus();
+            }
+            else ok.IsDefault = true;
+            footer = Footer(cancel, ok);
+        }
+        var body = Content(window, footer);
         body.Children.Add(Heading(title));
         if (visual is FrameworkElement picture)
         {
@@ -397,12 +472,6 @@ internal static partial class Dialogs
         }
         body.Children.Add(Body(message));
         var result = false;
-        if (cancelFirst)
-        {
-            cancel.IsDefault = true;
-            window.Loaded += (_, _) => cancel.Focus();
-        }
-        else ok.IsDefault = true;
         ok.Click += (_, _) => { result = true; window.Close(); };
         cancel.Click += (_, _) => window.Close();
         Show(window);
@@ -419,10 +488,8 @@ internal static partial class Dialogs
         var ok = Action(action, accent: true, resourceHost: window);
         System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "ConfirmOkButton");
         var cancel = Action(cancelText ?? Back, resourceHost: window);
-        cancel.Margin = new Thickness(0);
-        cancel.IsCancel = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(cancel, "ConfirmCancelButton");
-        var body = Content(window, Footer(aside: cancel, ok));
+        var body = Content(window, RoleFooter(window, back: cancel, accept: ok, harm: cancelFirst ? DialogHarm.Destructive : DialogHarm.None));
         body.Children.Add(Heading(title));
         var text = Body(message);
         text.Margin = new Thickness(0, 0, 0, 12);
@@ -436,12 +503,6 @@ internal static partial class Dialogs
         System.Windows.Automation.AutomationProperties.SetAutomationId(skip, "DontShowAgainCheckBox");
         body.Children.Add(skip);
         var confirmed = false;
-        if (cancelFirst)
-        {
-            cancel.IsDefault = true;
-            window.Loaded += (_, _) => cancel.Focus();
-        }
-        else ok.IsDefault = true;
         ok.Click += (_, _) => { confirmed = true; window.Close(); };
         cancel.Click += (_, _) => window.Close();
         Show(window);
@@ -459,10 +520,8 @@ internal static partial class Dialogs
         var ok = Action(action, accent: true, resourceHost: window);
         System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "ConfirmOkButton");
         var cancel = Action(cancelText ?? Back, resourceHost: window);
-        cancel.Margin = new Thickness(0);
-        cancel.IsCancel = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(cancel, "ConfirmCancelButton");
-        var body = Content(window, Footer(aside: cancel, ok));
+        var body = Content(window, RoleFooter(window, back: cancel, accept: ok, harm: cancelFirst ? DialogHarm.Destructive : DialogHarm.None));
         body.Children.Add(Heading(title));
         var text = Body(message);
         text.Margin = new Thickness(0, 0, 0, 12);
@@ -478,12 +537,6 @@ internal static partial class Dialogs
         check.Checked += (_, _) => said.Text = note(true);
         check.Unchecked += (_, _) => said.Text = note(false);
         bool? result = null;
-        if (cancelFirst)
-        {
-            cancel.IsDefault = true;
-            window.Loaded += (_, _) => cancel.Focus();
-        }
-        else ok.IsDefault = true;
         ok.Click += (_, _) => { result = check.IsChecked == true; window.Close(); };
         cancel.Click += (_, _) => window.Close();
         Show(window);
@@ -584,7 +637,7 @@ internal static partial class Dialogs
                 }
             };
         }
-        var footer = cancelClose is not null ? Footer((UIElement)cancelClose, close) : Footer(close);
+        var footer = RoleFooter(window, back: cancelClose, accept: close);
         footer.Padding = new Thickness(24, 12, 24, 14);
         var root = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(footer, Dock.Bottom);
@@ -607,10 +660,9 @@ internal static partial class Dialogs
         var window = Create(owner, title, 460);
         var ok = Action(buttonText ?? Loc.T("閉じる"), accent: true);
         System.Windows.Automation.AutomationProperties.SetAutomationId(ok, "MessageDialogOkButton");
-        var body = Content(window, Footer(ok));
+        var body = Content(window, RoleFooter(window, back: null, accept: ok));
         body.Children.Add(Heading(title));
         body.Children.Add(Body(message));
-        ok.IsDefault = true;
         ok.Click += (_, _) => window.Close();
         Show(window);
     }

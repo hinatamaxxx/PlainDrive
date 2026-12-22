@@ -18,11 +18,22 @@ public static class Loc
     /// <summary>The language the code is written in (and the keys of the dictionaries).</summary>
     public const string Source = "ja";
 
-    /// <summary>The setting's values, each with its name in its own language ("" is "自動", named by the caller). Gated to Japanese-first for initial release.</summary>
+    /// <summary>The setting's values, each with its name in its own language ("" is "自動（Windows の設定）", named by the caller).</summary>
     public static IReadOnlyList<(string Code, string Name)> Languages { get; } =
     [
         ("", "Auto"),
         ("ja", "日本語"),
+        ("en", "English"),
+        ("zh-Hans", "简体中文"),
+        ("zh-Hant", "繁體中文"),
+        ("ko", "한국어"),
+        ("es", "Español"),
+        ("pt-BR", "Português (Brasil)"),
+        ("fr", "Français"),
+        ("de", "Deutsch"),
+        ("id", "Bahasa Indonesia"),
+        ("th", "ไทย"),
+        ("vi", "Tiếng Việt"),
     ];
 
     private static readonly object Gate = new();
@@ -41,7 +52,7 @@ public static class Loc
     /// <summary><paramref name="ja"/> in the language shown (as written when it is Japanese or not translated yet).</summary>
     public static string T(string ja)
     {
-        var table = _table;
+        var table = Volatile.Read(ref _table);
         return table is not null && table.TryGetValue(ja, out var text) && text.Length > 0 ? text : ja;
     }
 
@@ -80,7 +91,7 @@ public static class Loc
         {
             Setting = setting;
             EffectiveLanguage = language;
-            _table = table;
+            Volatile.Write(ref _table, table);
         }
         Changed?.Invoke();
     }
@@ -96,10 +107,29 @@ public static class Loc
     }
 
     /// <summary>
-    /// The language for a culture of Windows. Gated to Japanese (<c>"ja"</c>) for the Japanese-first release so
-    /// non-Japanese Windows never displays half-translated legacy strings; dictionary loading remains intact for future expansion.
+    /// The language for a culture of Windows: Japanese, Chinese (traditional for Taiwan, Hong Kong and Macao), Korean,
+    /// Spanish, Portuguese (Brazil), French, German, Indonesian, Thai, Vietnamese, and English for any other.
     /// </summary>
-    public static string Detect(CultureInfo culture) => Source;
+    public static string Detect(CultureInfo culture)
+    {
+        var name = culture.Name;
+        bool Is(string language) => name.Equals(language, StringComparison.OrdinalIgnoreCase) || name.StartsWith(language + "-", StringComparison.OrdinalIgnoreCase);
+        if (Is("ja")) return "ja";
+        if (Is("zh"))
+        {
+            if (Is("zh-Hant") || Is("zh-TW") || Is("zh-HK") || Is("zh-MO") || Is("zh-CHT")) return "zh-Hant";
+            return "zh-Hans";
+        }
+        if (Is("ko")) return "ko";
+        if (Is("es")) return "es";
+        if (Is("pt")) return "pt-BR";
+        if (Is("fr")) return "fr";
+        if (Is("de")) return "de";
+        if (Is("id") || Is("in")) return "id";
+        if (Is("th")) return "th";
+        if (Is("vi")) return "vi";
+        return "en";
+    }
 
     /// <summary>The dictionary of <paramref name="language"/> (empty when it is not there); read once.</summary>
     public static IReadOnlyDictionary<string, string> Table(string language)

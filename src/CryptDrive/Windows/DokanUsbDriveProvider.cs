@@ -216,6 +216,8 @@ public sealed class DokanUsbDriveProvider : IDisposable
     /// <summary>For unit tests: override active <see cref="VaultDokanOperations"/> per vault ID without mounting a live Dokan drive.</summary>
     internal static readonly AsyncLocal<IReadOnlyDictionary<string, VaultDokanOperations>?> OperationsForTesting = new();
 
+    private static IReadOnlyDictionary<string, VaultDokanOperations>? ActiveTestOperations => OperationsForTesting.Value;
+
     /// <summary>The currently mounted drive letter for <paramref name="vaultId"/>, or <c>null</c> when not mounted.</summary>
     public static char? MountedLetterFor(string vaultId)
     {
@@ -233,7 +235,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
     /// </summary>
     public static FileInUseInfo? FindFileInUse(string vaultId, string? vaultRelativePath = null)
     {
-        if (OperationsForTesting.Value is { } testOps && testOps.TryGetValue(vaultId, out var ops))
+        if (ActiveTestOperations is { } testOps && testOps.TryGetValue(vaultId, out var ops))
             return ops.FindFileInUse(MountedLetterFor(vaultId), vaultRelativePath);
         if (ActiveProviders.TryGetValue(vaultId, out var provider))
             return provider._operations.FindFileInUse(provider._mountedLetter ?? MountedLetterFor(vaultId), vaultRelativePath);
@@ -315,6 +317,50 @@ public sealed class DokanUsbDriveProvider : IDisposable
     /// <summary>Whether any mounted virtual USB drive has active writes or queued pending RAM saves.</summary>
     public static bool AnyTransferring => ActiveProviders.Values.Any(static provider => provider.IsTransferring);
 
+    /// <summary>Number of queued pending RAM saves for <paramref name="vaultId"/> (0 when not mounted).</summary>
+    public static int PendingSaveCountFor(string vaultId)
+    {
+        if (ActiveTestOperations is { } testOps && testOps.TryGetValue(vaultId, out var ops))
+            return ops.PendingSaveCount;
+        return ActiveProviders.TryGetValue(vaultId, out var provider) ? provider._operations.PendingSaveCount : 0;
+    }
+
+    /// <summary>Total queued pending RAM saves across all currently mounted virtual USB drives.</summary>
+    public static int TotalPendingSaveCount
+    {
+        get
+        {
+            if (ActiveTestOperations is { } testOps)
+                return testOps.Values.Sum(static ops => ops.PendingSaveCount);
+            return ActiveProviders.Values.Sum(static provider => provider._operations.PendingSaveCount);
+        }
+    }
+
+    /// <summary>Attempts an immediate flush of queued pending RAM saves for <paramref name="vaultId"/> (or all mounted virtual USB drives when null).</summary>
+    public static async Task FlushPendingSavesForAsync(string? vaultId = null, CancellationToken cancellationToken = default)
+    {
+        if (ActiveTestOperations is { } testOps)
+        {
+            if (vaultId is not null)
+            {
+                if (testOps.TryGetValue(vaultId, out var ops))
+                    await ops.FlushPendingSavesAsync(cancellationToken, respectBackoff: false).ConfigureAwait(false);
+                return;
+            }
+            foreach (var ops in testOps.Values.ToArray())
+                await ops.FlushPendingSavesAsync(cancellationToken, respectBackoff: false).ConfigureAwait(false);
+            return;
+        }
+        if (vaultId is not null)
+        {
+            if (ActiveProviders.TryGetValue(vaultId, out var provider))
+                await provider._operations.FlushPendingSavesAsync(cancellationToken, respectBackoff: false).ConfigureAwait(false);
+            return;
+        }
+        foreach (var provider in ActiveProviders.Values.ToArray())
+            await provider._operations.FlushPendingSavesAsync(cancellationToken, respectBackoff: false).ConfigureAwait(false);
+    }
+
     private static string EffectiveDrivesRegistryPath => DriveIconRegistryBaseForTesting.Value ?? ExplorerDrivesRegistryPath;
 
     private static void NotifyShellDriveEvent(uint eventId, uint flags, string? item1)
@@ -346,7 +392,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
 
     internal static bool RegisterDriveIcon(char letter)
     {
-        if (SkipDriveIconRegistryForTesting.Value) return false;
+        if (SkipDriveIconRegistryForTesting.Value || TrayApplication.IsSandboxMode) return false;
         var upper = char.ToUpperInvariant(letter);
         if (upper is < 'D' or > 'Z') return false;
         try
@@ -406,7 +452,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
 
     internal static bool UnregisterDriveIcon(char letter)
     {
-        if (SkipDriveIconRegistryForTesting.Value) return false;
+        if (SkipDriveIconRegistryForTesting.Value || TrayApplication.IsSandboxMode) return false;
         var upper = char.ToUpperInvariant(letter);
         if (upper is < 'D' or > 'Z') return false;
         try
@@ -430,7 +476,7 @@ public sealed class DokanUsbDriveProvider : IDisposable
 
     internal static void CleanupStaleDriveIcons(uint logicalDrivesMask)
     {
-        if (SkipDriveIconRegistryForTesting.Value) return;
+        if (SkipDriveIconRegistryForTesting.Value || TrayApplication.IsSandboxMode) return;
         try
         {
             using var drivesKey = Registry.CurrentUser.OpenSubKey(EffectiveDrivesRegistryPath, writable: true);
@@ -1065,10 +1111,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         public string NewPath { get; } = newPath;
     }
 
-    private enum SaveStage { Queued, Sending, RetiredWhileSending, Wiped }
+    internal enum SaveStage { Queued, Sending, RetiredWhileSending, Wiped }
+    internal enum SaveTargetRoute { PrimaryOrConflict, ConflictCopyOnly }
+    internal enum FailureAlertState { Unnotified, Notified }
 
-    /// <summary>A save rescued in RAM. Its stage changes under <see cref="_pendingSavesLock"/> only, and its plaintext is wiped exactly as it becomes <see cref="SaveStage.Wiped"/>.</summary>
-    private sealed class PendingSave(long id, string vaultPath, byte[] plaintext, byte[] sha256, VaultEntry? expectedEntry, DateTime? modifiedUtc, bool conflictCopyOnly = false, bool failureNotified = false, Exception? lastError = null)
+    /// <summary>A save rescued in RAM. Its stage changes under <see cref="_pendingSavesLock"/> only; the one caller that transitions it to <see cref="SaveStage.Wiped"/> gets its buffer to zero outside the lock.</summary>
+    internal sealed class PendingSave(long id, string vaultPath, byte[] plaintext, byte[] sha256, VaultEntry? expectedEntry, DateTime? modifiedUtc, bool conflictCopyOnly = false, bool failureNotified = false, Exception? lastError = null, string? expectedParentObjectId = null)
     {
         public long Id { get; } = id;
         public string VaultPath { get; } = vaultPath;
@@ -1076,33 +1124,33 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         public byte[] Sha256 { get; } = sha256;
         public VaultEntry? ExpectedEntry { get; } = expectedEntry;
         public DateTime? ModifiedUtc { get; } = modifiedUtc;
-        public bool ConflictCopyOnly { get; set; } = conflictCopyOnly;
+        public string? ExpectedParentObjectId { get; } = expectedParentObjectId;
+        public SaveTargetRoute Route { get; set; } = conflictCopyOnly ? SaveTargetRoute.ConflictCopyOnly : SaveTargetRoute.PrimaryOrConflict;
+        public bool IsConflictCopyOnly => Route == SaveTargetRoute.ConflictCopyOnly;
         public SaveStage Stage { get; private set; }
         public bool IsRetired => Stage >= SaveStage.RetiredWhileSending;
-        public bool FailureNotified { get; set; } = failureNotified;
+        public FailureAlertState AlertState { get; set; } = failureNotified ? FailureAlertState.Notified : FailureAlertState.Unnotified;
+        public bool IsFailureNotified => AlertState == FailureAlertState.Notified;
         public Exception? LastError { get; set; } = lastError;
         public DateTime LastAttemptUtc { get; set; } = DateTime.UtcNow;
         public string? AssignedConflictPath { get; set; }
 
-        public void BeginSending() => Stage = SaveStage.Sending;
+        public void BeginSending() { if (Stage == SaveStage.Queued) Stage = SaveStage.Sending; }
 
-        /// <summary>Saved, replaced or given up: wiped now, or by <see cref="EndSending"/> while its bytes are still being read.</summary>
-        public void Retire()
+        /// <summary>Saved, replaced or given up: returns the buffer to zero outside <see cref="_pendingSavesLock"/>, or leaves wiping to <see cref="EndSending"/> while its bytes are still being read.</summary>
+        public byte[]? Retire()
         {
-            if (Stage == SaveStage.Sending) Stage = SaveStage.RetiredWhileSending;
-            else if (!IsRetired) Wipe();
-        }
-
-        public void EndSending()
-        {
-            if (Stage == SaveStage.RetiredWhileSending) Wipe();
-            else if (Stage == SaveStage.Sending) Stage = SaveStage.Queued;
-        }
-
-        private void Wipe()
-        {
-            CryptographicOperations.ZeroMemory(Plaintext);
+            if (Stage == SaveStage.Sending) { Stage = SaveStage.RetiredWhileSending; return null; }
+            if (IsRetired) return null;
             Stage = SaveStage.Wiped;
+            return Plaintext;
+        }
+
+        public byte[]? EndSending()
+        {
+            if (Stage == SaveStage.RetiredWhileSending) { Stage = SaveStage.Wiped; return Plaintext; }
+            if (Stage == SaveStage.Sending) Stage = SaveStage.Queued;
+            return null;
         }
     }
 
@@ -1510,11 +1558,46 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             return _dirCache.TryGetValue(dirPath, out var cached) && Environment.TickCount64 < cached.ExpiresAtTicks;
     }
 
-    private bool ParentHasCaseCollision(string parentDir)
+    private bool TryResolveCachedDirKeyLocked(string dir, out string actualKey, out bool ambiguousCaseMatch)
+    {
+        ambiguousCaseMatch = false;
+        if (_dirCache.ContainsKey(dir))
+        {
+            actualKey = dir;
+            return true;
+        }
+        string? singleMatch = null;
+        foreach (var key in _dirCache.Keys)
+        {
+            if (key.Equals(dir, StringComparison.OrdinalIgnoreCase))
+            {
+                if (singleMatch is not null)
+                {
+                    ambiguousCaseMatch = true;
+                    actualKey = dir;
+                    return false;
+                }
+                singleMatch = key;
+            }
+        }
+        if (singleMatch is not null)
+        {
+            actualKey = singleMatch;
+            return true;
+        }
+        actualKey = dir;
+        return false;
+    }
+
+    private bool DirectoryHasCaseCollision(string parentDir)
     {
         var dir = DriveNameCodec.NormalizePath(parentDir is "." ? "" : parentDir);
         lock (_dirCacheSync)
-            return _dirCache.TryGetValue(dir, out var cached) && cached.HasCaseCollision;
+        {
+            if (TryResolveCachedDirKeyLocked(dir, out var key, out var ambiguous))
+                return _dirCache.TryGetValue(key, out var cached) && cached.HasCaseCollision;
+            return ambiguous;
+        }
     }
 
     private bool DirectoryHasCollisionOrDisambiguation(string dirPath, string movedPath)
@@ -1769,10 +1852,31 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
     }
 
-    private FileHandle RegisterHandle(string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, VaultEntry? expectedEntry = null, WriteSession? writeSession = null, bool hasDataOrDeleteAccess = false)
+    private string? LookupCachedDirectoryObjectId(string dirPath)
+    {
+        if (dirPath.Length == 0) return null;
+        var (grandParent, dirName) = SplitParent(dirPath);
+        lock (_dirCacheSync)
+        {
+            if (_dirCache.TryGetValue(grandParent, out var cached))
+            {
+                if (cached.ByExactName.TryGetValue(dirName, out var exact) && exact.IsDirectory && !string.IsNullOrEmpty(exact.ObjectId))
+                    return exact.ObjectId;
+                if (cached.CollidingNames?.Contains(dirName) != true
+                    && cached.ByName.TryGetValue(dirName, out var ci) && ci.IsDirectory && !string.IsNullOrEmpty(ci.ObjectId))
+                    return ci.ObjectId;
+            }
+        }
+        var normalized = DriveNameCodec.NormalizePath(dirPath);
+        if (_vault.Index.Entries.TryGetValue(normalized, out var indexed) && indexed.IsDirectory && !string.IsNullOrEmpty(indexed.ObjectId))
+            return indexed.ObjectId;
+        return null;
+    }
+
+    private FileHandle RegisterHandle(string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, VaultEntry? expectedEntry = null, WriteSession? writeSession = null, bool hasDataOrDeleteAccess = false, string? expectedParentObjectId = null)
     {
         var id = Interlocked.Increment(ref _nextHandleId);
-        var handle = new FileHandle(id, _vault, vaultPath, isDirectory, fileSize, modifiedUtc, existedInVault, _stop, expectedEntry, writeSession, hasDataOrDeleteAccess);
+        var handle = new FileHandle(id, _vault, vaultPath, isDirectory, fileSize, modifiedUtc, existedInVault, _stop, expectedEntry, writeSession, hasDataOrDeleteAccess, expectedParentObjectId);
         _openHandles[id] = handle;
         return handle;
     }
@@ -1876,6 +1980,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         var requestsReadWriteOrDelete = hasDataOrDeleteAccess
             || mode is FileMode.Create or FileMode.CreateNew or FileMode.Truncate;
         var resolvedPath = entry?.Path ?? canonicalVaultPath;
+        var expectedParentObjectId = canonicalParent.Length > 0 ? LookupCachedDirectoryObjectId(canonicalParent) : null;
         var existed = entry is not null;
         var expectedEntry = existed ? entry : null;
 
@@ -1932,7 +2037,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             WriteSession? session = null;
             if (write)
             {
-                session = TryCreateWriteSession(resolvedPath, existedInVault: true, existingSize: entry!.PlaintextSize, dirty: false, expectedEntry: expectedEntry);
+                session = TryCreateWriteSession(resolvedPath, existedInVault: true, existingSize: entry!.PlaintextSize, dirty: false, expectedEntry: expectedEntry, expectedParentObjectId: expectedParentObjectId);
                 if (session is null) return DokanResult.SharingViolation;
             }
             if (!requestsReadWriteOrDelete) return Register();
@@ -1945,7 +2050,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
             NtStatus Register()
             {
-                info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: session, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+                info.Context = RegisterHandle(resolvedPath, isDirectory: false, entry!.PlaintextSize, entry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: expectedEntry, writeSession: session, hasDataOrDeleteAccess: hasDataOrDeleteAccess, expectedParentObjectId: expectedParentObjectId);
                 return opened;
             }
         }
@@ -1953,9 +2058,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         // Content made anew (a new file, or an existing one emptied): to be sent even when nothing is written.
         NtStatus StartNewContent(NtStatus opened)
         {
-            var session = TryCreateWriteSession(resolvedPath, existedInVault: existed, existingSize: 0, dirty: true, expectedEntry: expectedEntry);
+            var session = TryCreateWriteSession(resolvedPath, existedInVault: existed, existingSize: 0, dirty: true, expectedEntry: expectedEntry, expectedParentObjectId: expectedParentObjectId);
             if (session is null) return DokanResult.SharingViolation;
-            info.Context = RegisterHandle(resolvedPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: existed, expectedEntry: expectedEntry, writeSession: session, hasDataOrDeleteAccess: hasDataOrDeleteAccess);
+            info.Context = RegisterHandle(resolvedPath, isDirectory: false, 0, DateTime.UtcNow, existedInVault: existed, expectedEntry: expectedEntry, writeSession: session, hasDataOrDeleteAccess: hasDataOrDeleteAccess, expectedParentObjectId: expectedParentObjectId);
             return opened;
         }
     }
@@ -1978,13 +2083,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         return DokanResult.Success;
     }
 
-    private WriteSession? TryCreateWriteSession(string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry)
+    private WriteSession? TryCreateWriteSession(string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry, string? expectedParentObjectId = null)
     {
         lock (_activeWritesLock)
         {
             if (IsBlockedByMoveInFlightLocked(vaultPath) || (dirty && HasConflictingActiveWriteLocked(vaultPath, expectedEntry)))
                 return null;
-            var session = new WriteSession(_vault, vaultPath, existedInVault, existingSize, dirty, expectedEntry, _streamingControl, _stop);
+            var session = new WriteSession(_vault, vaultPath, existedInVault, existingSize, dirty, expectedEntry, _streamingControl, _stop, expectedParentObjectId);
             if (dirty)
                 _activeWrites[vaultPath] = session;
             return session;
@@ -2001,7 +2106,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             if (HasConflictingActiveWriteLocked(vaultPath, handle.ExpectedEntry ?? session.ExpectedEntry, ignoreSession: session))
                 return false;
             if (!session.CurrentVaultPath.Equals(vaultPath, StringComparison.Ordinal))
-                session.UpdatePath(vaultPath);
+                session.UpdatePath(vaultPath, handle.ExpectedParentObjectId);
             _activeWrites[vaultPath] = session;
             return true;
         }
@@ -2229,11 +2334,18 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     return;
                 }
                 var committedSha256 = session.ConsumeLastCommittedSha256();
-                if (trackSha256)
-                    ReconcilePendingSavesAfterCommit(committedPath, committedSha256);
                 var normalizedPath = DriveNameCodec.NormalizePath(committedPath);
                 var committedEntry = session.ConsumeLastCommittedEntry();
-                if (committedEntry is null && _vault.Index.Entries.TryGetValue(normalizedPath, out var exactIndexed) && !exactIndexed.IsDirectory)
+                if (trackSha256)
+                    ReconcilePendingSavesAfterCommit(
+                        committedPath,
+                        committedSha256,
+                        committedEntry ?? session.ExpectedEntry ?? handle.ExpectedEntry,
+                        session.ExpectedParentObjectId ?? handle.ExpectedParentObjectId);
+                if (committedEntry is null
+                    && _vault.Index.Entries.TryGetValue(normalizedPath, out var exactIndexed)
+                    && !exactIndexed.IsDirectory
+                    && string.Equals(exactIndexed.Path, normalizedPath, StringComparison.Ordinal))
                     committedEntry = exactIndexed;
                 if (committedEntry is null)
                     committedEntry = await _vault.CurrentFileAsync(committedPath, ct).ConfigureAwait(false);
@@ -2243,7 +2355,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     if (leafName.Length > 0)
                     {
                         var children = await _vault.ListChildrenNowAsync(parent, ct).ConfigureAwait(false);
-                        committedEntry = children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.OrdinalIgnoreCase));
+                        committedEntry = children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.Ordinal))
+                            ?? children.FirstOrDefault(e => !e.IsDirectory && string.Equals(SplitParent(e.Path).Name, leafName, StringComparison.OrdinalIgnoreCase));
                     }
                 }
                 if (committedEntry is not null)
@@ -2506,22 +2619,75 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
     }
 
+    private bool SamePendingTargetLocked(PendingSave existing, string vaultPath, VaultEntry? targetEntry, bool parentHasCaseCollision)
+    {
+        if (!existing.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var existingObjId = existing.ExpectedEntry?.ObjectId;
+        var targetObjId = targetEntry?.ObjectId;
+        if (!string.IsNullOrEmpty(existingObjId) && !string.IsNullOrEmpty(targetObjId))
+            return string.Equals(existingObjId, targetObjId, StringComparison.Ordinal);
+
+        if (existing.VaultPath.Equals(vaultPath, StringComparison.Ordinal))
+            return true;
+
+        // Distinct casing (e.g. "Report.txt" vs "report.txt" or "Work/doc.txt" vs "work/doc.txt") without matching ObjectIds:
+        // never conflate when parent has case collision, parent casing differs, either side is new/unbound,
+        // ObjectId presence differs, or another pending save already holds a different-case sibling.
+        if (parentHasCaseCollision
+            || !string.Equals(SplitParent(existing.VaultPath).Parent, SplitParent(vaultPath).Parent, StringComparison.Ordinal)
+            || existing.ExpectedEntry is null
+            || targetEntry is null
+            || !string.Equals(existingObjId, targetObjId, StringComparison.Ordinal))
+            return false;
+
+        foreach (var other in _pendingSaves)
+        {
+            if (!ReferenceEquals(other, existing)
+                && other.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase)
+                && !other.VaultPath.Equals(existing.VaultPath, StringComparison.Ordinal))
+                return false;
+        }
+
+        return true;
+    }
+
     /// <summary>
     /// R3-43: when a subsequent save to <paramref name="vaultPath"/> succeeds, discard any pending retry with identical
     /// SHA-256 (zeroing its RAM buffer), and mark any pending retry with different content as conflict-copy-only so the
     /// earlier edit is never lost and never overwrites the newer save.
     /// </summary>
-    private void ReconcilePendingSavesAfterCommit(string vaultPath, byte[]? committedSha256)
+    private void ReconcilePendingSavesAfterCommit(string vaultPath, byte[]? committedSha256, VaultEntry? committedEntry = null, string? committedParentObjectId = null)
     {
+        var parentHasCaseCollision = DirectoryHasCaseCollision(SplitParent(vaultPath).Parent);
+        List<byte[]>? toWipe = null;
         lock (_pendingSavesLock)
         {
-            foreach (var pending in _pendingSaves.Where(p => p.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase)).ToArray())
+            foreach (var pending in _pendingSaves.ToArray())
             {
-                if (committedSha256 is not null && pending.Sha256.AsSpan().SequenceEqual(committedSha256))
-                    RetirePendingSaveLocked(pending);
+                var sameParent = string.Equals(pending.ExpectedParentObjectId, committedParentObjectId, StringComparison.Ordinal);
+                if (!SamePendingTargetLocked(pending, vaultPath, sameParent ? committedEntry : null, parentHasCaseCollision))
+                    continue;
+
+                if (committedSha256 is not null && sameParent && pending.Sha256.AsSpan().SequenceEqual(committedSha256))
+                {
+                    if (RetirePendingSaveLocked(pending) is { } buf) (toWipe ??= []).Add(buf);
+                }
                 else
-                    pending.ConflictCopyOnly = true;
+                {
+                    pending.Route = SaveTargetRoute.ConflictCopyOnly;
+                    if (!sameParent && pending.ExpectedParentObjectId is { Length: > 0 } && pending.LastError is not DirectoryReplacedException)
+                    {
+                        pending.LastError = new DirectoryReplacedException(SplitParent(pending.VaultPath).Parent);
+                        pending.AssignedConflictPath = null;
+                    }
+                }
             }
+        }
+        if (toWipe is not null)
+        {
+            foreach (var buf in toWipe) CryptographicOperations.ZeroMemory(buf);
         }
     }
 
@@ -2591,13 +2757,16 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         bool conflictCopyOnly,
         Exception? lastError,
         bool failureNotified,
-        out bool shouldNotify)
+        out bool shouldNotify,
+        string? expectedParentObjectId = null)
     {
         shouldNotify = false;
         if (Volatile.Read(ref _disposed) != 0)
             return false;
 
+        var parentHasCaseCollision = DirectoryHasCaseCollision(SplitParent(vaultPath).Parent);
         var zeroIncoming = false;
+        List<byte[]>? toWipe = null;
         lock (_pendingSavesLock)
         {
             if (Volatile.Read(ref _disposed) != 0)
@@ -2607,22 +2776,23 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             List<PendingSave>? retiredSameContent = null;
             foreach (var existing in _pendingSaves)
             {
-                if (!existing.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase)
+                if (!string.Equals(existing.ExpectedParentObjectId, expectedParentObjectId, StringComparison.Ordinal)
+                    || !SamePendingTargetLocked(existing, vaultPath, expectedEntry, parentHasCaseCollision)
                     || !existing.Sha256.AsSpan().SequenceEqual(sha256))
                     continue;
 
-                if (!existing.ConflictCopyOnly || conflictCopyOnly)
+                if (!existing.IsConflictCopyOnly || conflictCopyOnly)
                 {
-                    if (conflictCopyOnly) existing.ConflictCopyOnly = true;
+                    if (conflictCopyOnly) existing.Route = SaveTargetRoute.ConflictCopyOnly;
                     if (lastError is not null)
                     {
                         if (existing.LastError is not DirectoryReplacedException || lastError is DirectoryReplacedException)
                             existing.LastError = lastError;
                         existing.LastAttemptUtc = DateTime.UtcNow;
                     }
-                    if (failureNotified && !existing.FailureNotified)
+                    if (failureNotified && !existing.IsFailureNotified)
                     {
-                        existing.FailureNotified = true;
+                        existing.AlertState = FailureAlertState.Notified;
                         shouldNotify = true;
                     }
                     zeroIncoming = true;
@@ -2641,20 +2811,37 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (retiredSameContent is not null)
                 {
                     foreach (var retired in retiredSameContent)
-                        RetirePendingSaveLocked(retired);
+                    {
+                        if (RetirePendingSaveLocked(retired) is { } buf) (toWipe ??= []).Add(buf);
+                    }
                 }
 
                 foreach (var existing in _pendingSaves)
                 {
-                    if (existing.VaultPath.Equals(vaultPath, StringComparison.OrdinalIgnoreCase))
-                        existing.ConflictCopyOnly = true;
+                    var sameParent = string.Equals(existing.ExpectedParentObjectId, expectedParentObjectId, StringComparison.Ordinal);
+                    if (SamePendingTargetLocked(existing, vaultPath, sameParent ? expectedEntry : null, parentHasCaseCollision))
+                    {
+                        existing.Route = SaveTargetRoute.ConflictCopyOnly;
+                        if (!sameParent
+                            && existing.ExpectedParentObjectId is { Length: > 0 }
+                            && existing.LastError is not DirectoryReplacedException)
+                        {
+                            existing.LastError = new DirectoryReplacedException(SplitParent(existing.VaultPath).Parent);
+                            existing.AssignedConflictPath = null;
+                        }
+                    }
                 }
 
                 var id = Interlocked.Increment(ref _nextPendingSaveId);
-                _pendingSaves.Add(new PendingSave(id, vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly, failureNotified, lastError));
+                _pendingSaves.Add(new PendingSave(id, vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly, failureNotified, lastError, expectedParentObjectId));
                 _pendingSaveBytes += plaintext.Length;
                 shouldNotify = failureNotified;
             }
+        }
+
+        if (toWipe is not null)
+        {
+            foreach (var buf in toWipe) CryptographicOperations.ZeroMemory(buf);
         }
 
         if (zeroIncoming)
@@ -2673,7 +2860,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
 
         // Only rescue when complete plaintext is strictly in WriteSession._ram (_pipe is null, !IsFaulted, IsDirty, not pre-sized incomplete).
-        var detached = ws.TryDetachRamForRescue(out var plaintext, out var sha256, out var expectedEntry, out var modifiedUtc);
+        var detached = ws.TryDetachRamForRescue(out var plaintext, out var sha256, out var expectedEntry, out var modifiedUtc, out var expectedParentObjectId);
         ws.Abort();
 
         if (!detached || plaintext is null || sha256 is null)
@@ -2685,7 +2872,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         if (error is StorageConflictException or StorageFileChangedException or StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException)
         {
             var parentGone = error is StorageItemGoneException or DirectoryNotFoundException or DirectoryReplacedException;
-            if (!TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: parentGone, lastError: error, failureNotified: false, out _))
+            if (!TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: parentGone, lastError: error, failureNotified: false, out _, expectedParentObjectId))
             {
                 CryptographicOperations.ZeroMemory(plaintext);
                 RecordSaveFailureAndNotify(vaultPath, error);
@@ -2709,15 +2896,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         if (IsTransientSaveError(error, _stop))
         {
-            if (TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: false, lastError: error, failureNotified: false, out _))
+            if (TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: false, lastError: error, failureNotified: true, out var shouldNotify, expectedParentObjectId))
             {
                 Console.Error.WriteLine($"Virtual USB drive cleanup deferred save to RAM retry queue ({AppLog.Redacted(vaultPath)}): {AppLog.Describe(error)}");
+                if (shouldNotify)
+                    RecordSaveFailureAndNotify(vaultPath, error);
                 return;
             }
         }
         else if (IsRetainableNonTransientSaveError(error))
         {
-            if (TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: false, lastError: error, failureNotified: true, out var shouldNotify))
+            if (TryEnqueuePendingSave(vaultPath, plaintext, sha256, expectedEntry, modifiedUtc, conflictCopyOnly: false, lastError: error, failureNotified: true, out var shouldNotify, expectedParentObjectId))
             {
                 if (shouldNotify)
                     RecordSaveFailureAndNotify(vaultPath, error);
@@ -2760,10 +2949,35 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 {
                     try
                     {
-                        if (assignedParent.Length > 0 && !await RemoteDirectoryExistsAsync(assignedParent, ct).ConfigureAwait(false))
-                            assignedParentGone = true;
+                        if (assignedParent.Length > 0)
+                        {
+                            var expectedAssignedParentId = string.Equals(assignedParent, parent, StringComparison.OrdinalIgnoreCase)
+                                ? pending.ExpectedParentObjectId
+                                : null;
+                            var (dirExists, dirReplaced) = await CheckRemoteDirectoryAsync(assignedParent, expectedAssignedParentId, ct).ConfigureAwait(false);
+                            if (dirReplaced)
+                            {
+                                lock (_pendingSavesLock)
+                                {
+                                    pending.LastError = new DirectoryReplacedException(assignedParent);
+                                    pending.AssignedConflictPath = null;
+                                }
+                                forceRootForReplacedParent = true;
+                                assignedParentGone = true;
+                            }
+                            else if (!dirExists)
+                            {
+                                assignedParentGone = true;
+                            }
+                            else
+                            {
+                                existingAtAssigned = await _vault.CurrentFileAsync(assignedPath, ct).ConfigureAwait(false);
+                            }
+                        }
                         else
+                        {
                             existingAtAssigned = await _vault.CurrentFileAsync(assignedPath, ct).ConfigureAwait(false);
+                        }
                     }
                     catch (Exception missingErr) when (missingErr is DirectoryNotFoundException or StorageItemGoneException)
                     {
@@ -2844,7 +3058,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             VaultEntry? saved;
             try
             {
-                saved = await _vault.PutVersionEntryAsync(conflictPath, ms, expected: null, pending.ModifiedUtc, ct).ConfigureAwait(false);
+                var conflictParent = SplitParent(conflictPath).Parent;
+                var expectedConflictParentId = conflictParent.Length > 0
+                    && string.Equals(conflictParent, parent, StringComparison.OrdinalIgnoreCase)
+                    ? pending.ExpectedParentObjectId
+                    : null;
+                saved = await _vault.PutVersionEntryAsync(conflictPath, ms, expected: null, pending.ModifiedUtc, ct, expectedConflictParentId).ConfigureAwait(false);
             }
             catch (StorageConflictException)
             {
@@ -2878,12 +3097,24 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         return false;
     }
 
-    private async Task<bool> RemoteDirectoryExistsAsync(string dirPath, CancellationToken ct)
+    private async Task<bool> RemoteDirectoryExistsAsync(string dirPath, CancellationToken ct) =>
+        (await CheckRemoteDirectoryAsync(dirPath, expectedObjectId: null, ct).ConfigureAwait(false)).Exists;
+
+    private async Task<(bool Exists, bool Replaced)> CheckRemoteDirectoryAsync(string dirPath, string? expectedObjectId, CancellationToken ct)
     {
-        if (dirPath.Length == 0) return true;
+        if (dirPath.Length == 0) return (true, false);
         var (grandParent, dirName) = SplitParent(dirPath);
         var grandChildren = await _vault.ListChildrenNowAsync(grandParent, ct).ConfigureAwait(false);
-        return grandChildren.Any(e => e.IsDirectory && string.Equals(LeafName(e.Path), dirName, StringComparison.OrdinalIgnoreCase));
+        var match = grandChildren.FirstOrDefault(e => e.IsDirectory && string.Equals(LeafName(e.Path), dirName, StringComparison.Ordinal))
+            ?? grandChildren.FirstOrDefault(e => e.IsDirectory && string.Equals(LeafName(e.Path), dirName, StringComparison.OrdinalIgnoreCase));
+        if (match is null) return (false, false);
+        if (!string.IsNullOrEmpty(expectedObjectId)
+            && !string.IsNullOrEmpty(match.ObjectId)
+            && !string.Equals(match.ObjectId, expectedObjectId, StringComparison.Ordinal))
+        {
+            return (true, true);
+        }
+        return (true, false);
     }
 
     private static bool IsSameExpectedVersion(VaultEntry remote, VaultEntry expected)
@@ -2925,15 +3156,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
     private void RetirePendingSave(PendingSave target)
     {
-        lock (_pendingSavesLock) RetirePendingSaveLocked(target);
+        byte[]? toWipe;
+        lock (_pendingSavesLock) toWipe = RetirePendingSaveLocked(target);
+        if (toWipe is not null) CryptographicOperations.ZeroMemory(toWipe);
     }
 
-    private void RetirePendingSaveLocked(PendingSave target)
+    private byte[]? RetirePendingSaveLocked(PendingSave target)
     {
-        if (target.IsRetired) return;
+        if (target.IsRetired) return null;
         _pendingSaves.Remove(target);
         _pendingSaveBytes = Math.Max(0L, _pendingSaveBytes - target.Plaintext.Length);
-        target.Retire();
+        return target.Retire();
     }
 
     /// <summary>Whether the save is still to be made; <paramref name="conflictOnly"/> is only ever turned on.</summary>
@@ -2941,7 +3174,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
     {
         lock (_pendingSavesLock)
         {
-            conflictOnly |= pending.ConflictCopyOnly;
+            conflictOnly |= pending.IsConflictCopyOnly;
             return !pending.IsRetired;
         }
     }
@@ -3004,7 +3237,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         continue;
                     pending.BeginSending();
                     pending.LastAttemptUtc = DateTime.UtcNow;
-                    conflictOnly = pending.ConflictCopyOnly;
+                    conflictOnly = pending.IsConflictCopyOnly;
                 }
 
                 Interlocked.Increment(ref _pendingFlushing);
@@ -3012,19 +3245,56 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 {
                     if (!conflictOnly)
                     {
-                        VaultEntry? remote = null;
-                        try
+                        var pendingParent = SplitParent(pending.VaultPath).Parent;
+                        if (pendingParent.Length > 0 && !string.IsNullOrEmpty(pending.ExpectedParentObjectId))
                         {
-                            remote = await _vault.CurrentFileAsync(pending.VaultPath, ct).ConfigureAwait(false);
+                            try
+                            {
+                                var (parentExists, parentReplaced) = await CheckRemoteDirectoryAsync(pendingParent, pending.ExpectedParentObjectId, ct).ConfigureAwait(false);
+                                if (parentReplaced)
+                                {
+                                    var replacedErr = new DirectoryReplacedException(pendingParent);
+                                    lock (_pendingSavesLock)
+                                    {
+                                        pending.Route = SaveTargetRoute.ConflictCopyOnly;
+                                        pending.LastError = replacedErr;
+                                        pending.AssignedConflictPath = null;
+                                    }
+                                    conflictOnly = true;
+                                }
+                                else if (!parentExists)
+                                {
+                                    conflictOnly = true;
+                                }
+                            }
+                            catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException)
+                            {
+                                conflictOnly = true;
+                            }
                         }
-                        catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException)
+
+                        VaultEntry? remote = null;
+                        if (!conflictOnly)
                         {
-                            conflictOnly = true;
+                            try
+                            {
+                                remote = await _vault.CurrentFileAsync(pending.VaultPath, ct).ConfigureAwait(false);
+                            }
+                            catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException)
+                            {
+                                conflictOnly = true;
+                            }
                         }
 
                         if (!StillPending(pending, ref conflictOnly)) continue;
 
-                        if (!conflictOnly && remote is not null && remote.PlaintextSize == pending.Plaintext.Length)
+                        var remoteIsDifferentCaseSibling = remote is not null
+                            && !string.Equals(remote.Path, pending.VaultPath, StringComparison.Ordinal)
+                            && (string.IsNullOrEmpty(pending.ExpectedEntry?.ObjectId)
+                                || string.IsNullOrEmpty(remote.ObjectId)
+                                || !string.Equals(pending.ExpectedEntry.ObjectId, remote.ObjectId, StringComparison.Ordinal));
+
+                        if (!conflictOnly && !remoteIsDifferentCaseSibling && remote is not null && remote.PlaintextSize == pending.Plaintext.Length)
                         {
                             // R3-117: Verify whether our edit already landed on the server (e.g. response lost in flight).
                             var matches = false;
@@ -3044,23 +3314,19 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         if (!conflictOnly)
                         {
                             var canOverwriteOriginal = pending.ExpectedEntry is null
-                                ? remote is null
-                                : remote is not null && IsSameExpectedVersion(remote, pending.ExpectedEntry);
+                                ? (remote is null || remoteIsDifferentCaseSibling)
+                                : remote is not null && !remoteIsDifferentCaseSibling && IsSameExpectedVersion(remote, pending.ExpectedEntry);
 
-                            if (canOverwriteOriginal && pending.ExpectedEntry is null)
+                            if (canOverwriteOriginal && pending.ExpectedEntry is null && pendingParent.Length > 0)
                             {
-                                var pendingParent = SplitParent(pending.VaultPath).Parent;
-                                if (pendingParent.Length > 0)
+                                try
                                 {
-                                    try
-                                    {
-                                        if (!await RemoteDirectoryExistsAsync(pendingParent, ct).ConfigureAwait(false))
-                                            canOverwriteOriginal = false;
-                                    }
-                                    catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException)
-                                    {
+                                    if (!await RemoteDirectoryExistsAsync(pendingParent, ct).ConfigureAwait(false))
                                         canOverwriteOriginal = false;
-                                    }
+                                }
+                                catch (Exception missingErr) when (missingErr is StorageItemGoneException or DirectoryNotFoundException or FileNotFoundException)
+                                {
+                                    canOverwriteOriginal = false;
                                 }
                             }
 
@@ -3073,7 +3339,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                     try
                                     {
                                         using var ms = new MemoryStream(pending.Plaintext, writable: false);
-                                        var saved = await _vault.PutVersionEntryAsync(pending.VaultPath, ms, pending.ExpectedEntry, pending.ModifiedUtc, ct).ConfigureAwait(false);
+                                        var saved = await _vault.PutVersionEntryAsync(pending.VaultPath, ms, pending.ExpectedEntry, pending.ModifiedUtc, ct, pending.ExpectedParentObjectId).ConfigureAwait(false);
                                         PublishRescued(saved?.Path ?? pending.VaultPath, saved);
                                         RetirePendingSave(pending);
                                         continue;
@@ -3084,7 +3350,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                         {
                                             lock (_pendingSavesLock)
                                             {
-                                                pending.ConflictCopyOnly = true;
+                                                pending.Route = SaveTargetRoute.ConflictCopyOnly;
                                                 pending.LastError = conflictErr;
                                                 pending.AssignedConflictPath = null;
                                             }
@@ -3128,22 +3394,27 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 {
                     // Quota/permission failure: retained in RAM up to 64 MiB so the user can recover; anything else is given up. Notified only once.
                     bool shouldNotify;
+                    byte[]? toWipe = null;
                     lock (_pendingSavesLock)
                     {
-                        pending.LastError = error;
+                        if (pending.LastError is not DirectoryReplacedException)
+                            pending.LastError = error;
                         pending.LastAttemptUtc = DateTime.UtcNow;
-                        shouldNotify = !pending.FailureNotified;
-                        pending.FailureNotified = true;
+                        shouldNotify = !pending.IsFailureNotified;
+                        pending.AlertState = FailureAlertState.Notified;
                         if (!IsRetainableNonTransientSaveError(error) || Cancellation.IsRequested(error, _stop))
-                            RetirePendingSaveLocked(pending);
+                            toWipe = RetirePendingSaveLocked(pending);
                     }
+                    if (toWipe is not null) CryptographicOperations.ZeroMemory(toWipe);
                     if (shouldNotify)
                         RecordSaveFailureAndNotify(pending.VaultPath, error);
                 }
                 finally
                 {
                     Interlocked.Decrement(ref _pendingFlushing);
-                    lock (_pendingSavesLock) pending.EndSending();
+                    byte[]? toWipeFinally;
+                    lock (_pendingSavesLock) toWipeFinally = pending.EndSending();
+                    if (toWipeFinally is not null) CryptographicOperations.ZeroMemory(toWipeFinally);
                 }
             }
         }
@@ -3390,6 +3661,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             }
             if (entry is null) return DokanResult.FileNotFound;
             if (entry.IsDirectory) return DokanResult.AccessDenied;
+            if ((entry.Revision is { Length: > 4 } rev && rev.StartsWith("doc:", StringComparison.Ordinal))
+                || (_vault is PassthroughDriveBackend passthrough && Sync(ct => passthrough.IsGoogleDocShortcutAsync(entry.Path, ct))))
+                return DokanResult.AccessDenied;
             return DokanResult.Success;
         }
         catch (Exception error)
@@ -3577,19 +3851,27 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             return DokanResult.NotImplemented;
 
                         var activeHandle = (FileHandle)info.Context!;
+                        var sameParentForReplace = string.Equals(SplitParent(oldPath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal);
+                        var newParentObjectId = sameParentForReplace
+                            ? (ownedUncommitted.ExpectedParentObjectId ?? activeHandle.ExpectedParentObjectId)
+                            : LookupCachedDirectoryObjectId(SplitParent(newPath).Parent);
                         VaultEntry? prevSessionExpected;
                         VaultEntry? prevHandleExpected;
+                        string? prevSessionParentId;
+                        string? prevHandleParentId;
                         lock (_activeWritesLock)
                         {
                             if (HasConflictingActiveWriteLocked(newPath, destForNew, ownedUncommitted))
                                 return DokanResult.SharingViolation;
                             prevSessionExpected = ownedUncommitted.ExpectedEntry;
                             prevHandleExpected = activeHandle.ExpectedEntry;
+                            prevSessionParentId = ownedUncommitted.ExpectedParentObjectId;
+                            prevHandleParentId = activeHandle.ExpectedParentObjectId;
                             // Keep oldPath reserved alongside newPath while CommitSessionAsync runs so no concurrent CreateNew(oldPath) can steal it mid-commit.
-                            ownedUncommitted.UpdatePath(newPath);
+                            ownedUncommitted.UpdatePath(newPath, newParentObjectId);
                             ownedUncommitted.UpdateExpectedEntry(destForNew);
                             _activeWrites[newPath] = ownedUncommitted;
-                            activeHandle.UpdatePath(newPath);
+                            activeHandle.UpdatePath(newPath, newParentObjectId);
                             activeHandle.UpdateExpectedEntry(destForNew);
                         }
 
@@ -3608,9 +3890,9 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                                 lock (_activeWritesLock)
                                 {
                                     _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(newPath, ownedUncommitted));
-                                    ownedUncommitted.UpdatePath(oldPath);
+                                    ownedUncommitted.UpdatePath(oldPath, prevSessionParentId);
                                     ownedUncommitted.UpdateExpectedEntry(prevSessionExpected);
-                                    activeHandle.UpdatePath(oldPath);
+                                    activeHandle.UpdatePath(oldPath, prevHandleParentId);
                                     activeHandle.UpdateExpectedEntry(prevHandleExpected);
                                     if (ownedUncommitted.IsFaulted)
                                         _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
@@ -3648,6 +3930,10 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         return DokanResult.Success;
                     }
 
+                    var sameParentForMove = string.Equals(SplitParent(oldPath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal);
+                    var movedNewParentObjectId = sameParentForMove
+                        ? (ownedUncommitted.ExpectedParentObjectId ?? (info.Context as FileHandle)?.ExpectedParentObjectId)
+                        : LookupCachedDirectoryObjectId(SplitParent(newPath).Parent);
                     lock (_activeWritesLock)
                     {
                         if (!caseOnly && HasConflictingActiveWriteLocked(newPath, null, ownedUncommitted))
@@ -3658,10 +3944,10 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             if (info.Context is FileHandle fhTarget) fhTarget.UpdateExpectedEntry(null);
                         }
                         _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ownedUncommitted));
-                        ownedUncommitted.UpdatePath(newPath);
+                        ownedUncommitted.UpdatePath(newPath, movedNewParentObjectId);
                         _activeWrites[newPath] = ownedUncommitted;
                         if (info.Context is FileHandle activeHandle)
-                            activeHandle.UpdatePath(newPath);
+                            activeHandle.UpdatePath(newPath, movedNewParentObjectId);
                     }
                     return DokanResult.Success;
                 }
@@ -3786,17 +4072,22 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     }
                 }
 
+                var sameParentCommittedMove = string.Equals(SplitParent(oldPath).Parent, SplitParent(newPath).Parent, StringComparison.Ordinal);
+                var movedTargetParentObjectId = LookupCachedDirectoryObjectId(SplitParent(newPath).Parent);
                 lock (_activeWritesLock)
                 {
                     if (info.Context is FileHandle movedHandle)
                     {
+                        var targetParentIdForHandle = sameParentCommittedMove
+                            ? (movedHandle.ExpectedParentObjectId ?? movedTargetParentObjectId)
+                            : movedTargetParentObjectId;
                         if (movedHandle.WriteSession is { } ws &&
                             _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(oldPath, ws)))
                         {
-                            ws.UpdatePath(newPath);
+                            ws.UpdatePath(newPath, targetParentIdForHandle);
                             _activeWrites[newPath] = ws;
                         }
-                        movedHandle.UpdatePath(newPath);
+                        movedHandle.UpdatePath(newPath, targetParentIdForHandle);
                     }
 
                     if (!source.IsDirectory)
@@ -3806,12 +4097,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             if (ReferenceEquals(open, info.Context)) continue;
                             var openOldPath = open.VaultPath;
                             if (!SamePeerFile(openOldPath, open.ExpectedEntry, source.Path, source)) continue;
+                            var peerParentId = sameParentCommittedMove
+                                ? (open.ExpectedParentObjectId ?? movedTargetParentObjectId)
+                                : movedTargetParentObjectId;
                             if (open.WriteSession is { } ws && _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(openOldPath, ws)))
                             {
-                                ws.UpdatePath(newPath);
+                                ws.UpdatePath(newPath, peerParentId);
                                 _activeWrites[newPath] = ws;
                             }
-                            open.UpdatePath(newPath);
+                            open.UpdatePath(newPath, peerParentId);
                             if (replacedExisting
                                 && movedEntry is not null
                                 && !string.Equals(movedEntry.ObjectId, source.ObjectId, StringComparison.Ordinal)
@@ -3845,7 +4139,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     {
                         var oldDir = source.Path;
                         var oldPrefix = oldDir + "/";
-                        var dirComparison = ParentHasCaseCollision(SplitParent(oldDir).Parent)
+                        var dirComparison = DirectoryHasCaseCollision(SplitParent(oldDir).Parent)
                             ? StringComparison.Ordinal
                             : StringComparison.OrdinalIgnoreCase;
                         foreach (var open in _openHandles.Values)
@@ -3858,12 +4152,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                             else if (openOldPath.StartsWith(oldPrefix, dirComparison))
                                 openNewPath = newPath + openOldPath[oldDir.Length..];
                             if (openNewPath is null) continue;
+                            var openParentId = openOldPath.Equals(oldDir, dirComparison)
+                                ? movedTargetParentObjectId
+                                : open.ExpectedParentObjectId;
                             if (open.WriteSession is { } ws && _activeWrites.TryRemove(new KeyValuePair<string, WriteSession>(openOldPath, ws)))
                             {
-                                ws.UpdatePath(openNewPath);
+                                ws.UpdatePath(openNewPath, openParentId);
                                 _activeWrites[openNewPath] = ws;
                             }
-                            open.UpdatePath(openNewPath);
+                            open.UpdatePath(openNewPath, openParentId);
                         }
                     }
                 }
@@ -4184,6 +4481,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         {
             PendingSave[] leftover;
             List<(string VaultPath, Exception Error)>? toNotify = null;
+            List<byte[]>? toWipe = null;
             lock (_pendingSavesLock)
             {
                 leftover = _pendingSaves.ToArray();
@@ -4191,13 +4489,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 _pendingSaveBytes = 0;
                 foreach (var item in leftover)
                 {
-                    item.Retire();
-                    if (!item.FailureNotified)
+                    if (item.Retire() is { } buf) (toWipe ??= []).Add(buf);
+                    if (!item.IsFailureNotified)
                     {
-                        item.FailureNotified = true;
+                        item.AlertState = FailureAlertState.Notified;
                         (toNotify ??= []).Add((item.VaultPath, item.LastError ?? new IOException(Loc.T("Google ドライブへのアップロードに失敗しました"))));
                     }
                 }
+            }
+            if (toWipe is not null)
+            {
+                foreach (var buf in toWipe) CryptographicOperations.ZeroMemory(buf);
             }
             if (toNotify is not null)
             {
@@ -4268,6 +4570,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         private readonly object _sessionLock = new();
         private RefCountedReadHandle? _readHandle;
         private string _vaultPath;
+        private string? _expectedParentObjectId;
         private bool _existedInVault;
         private VaultEntry? _expectedEntry;
         private long _fileSize;
@@ -4277,12 +4580,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         private int _cleanedUp;
         private int _disposed;
 
-        public FileHandle(long id, IVaultBackend vault, string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, CancellationToken providerStop, VaultEntry? expectedEntry, WriteSession? writeSession, bool hasDataOrDeleteAccess = false)
+        public FileHandle(long id, IVaultBackend vault, string vaultPath, bool isDirectory, long fileSize, DateTime modifiedUtc, bool existedInVault, CancellationToken providerStop, VaultEntry? expectedEntry, WriteSession? writeSession, bool hasDataOrDeleteAccess = false, string? expectedParentObjectId = null)
         {
             _ = providerStop;
             Id = id;
             _vault = vault;
             _vaultPath = vaultPath;
+            _expectedParentObjectId = expectedParentObjectId;
             IsDirectory = isDirectory;
             _existedInVault = existedInVault;
             _expectedEntry = expectedEntry;
@@ -4294,6 +4598,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         public long Id { get; }
         public string VaultPath { get { lock (_handleLock) return _vaultPath; } }
+        public string? ExpectedParentObjectId { get { lock (_handleLock) return _expectedParentObjectId; } }
         public bool IsDirectory { get; }
         public bool HasDataOrDeleteAccess { get; }
         public bool HasActiveReadHandle { get { lock (_handleLock) return _readHandle is not null; } }
@@ -4305,10 +4610,14 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         public WriteSession? WriteSession { get; private set; }
         public bool IsCleanedUp => Volatile.Read(ref _cleanedUp) != 0;
 
-        public void UpdatePath(string newPath)
+        public void UpdatePath(string newPath, string? expectedParentObjectId = null)
         {
-            lock (_handleLock) _vaultPath = newPath;
-            WriteSession?.UpdatePath(newPath);
+            lock (_handleLock)
+            {
+                _vaultPath = newPath;
+                _expectedParentObjectId = expectedParentObjectId;
+            }
+            WriteSession?.UpdatePath(newPath, expectedParentObjectId);
         }
 
         public void UpdateExpectedEntry(VaultEntry? entry)
@@ -4395,14 +4704,16 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 long size;
                 VaultEntry? expected;
                 DateTime? pendingUtc;
+                string? expectedParentObjectId;
                 lock (_handleLock)
                 {
                     existed = _existedInVault;
                     size = _fileSize;
                     expected = _expectedEntry;
                     pendingUtc = _pendingTimestampSyncUtc;
+                    expectedParentObjectId = _expectedParentObjectId;
                 }
-                var session = new WriteSession(_vault, VaultPath, existed, size, dirty: false, expected, streaming, stop);
+                var session = new WriteSession(_vault, VaultPath, existed, size, dirty: false, expected, streaming, stop, expectedParentObjectId);
                 if (pendingUtc is { } ts) session.SetLastWriteUtc(ts);
                 WriteSession = session;
                 return session;
@@ -4564,18 +4875,17 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         private long _existingSize;
         private string _vaultPath;
+        private string? _expectedParentObjectId;
         private VaultEntry? _expectedEntry;
         private VaultEntry? _lastCommittedEntry;
         private byte[]? _lastCommittedSha256;
         private MemoryStream? _ram;
         private long _ramLength;
-        private long _ramWrittenEnd;
         private Pipe? _pipe;
         private CancellationTokenSource? _uploadCts;
         private Task? _uploadTask;
         private long _streamedBytes;
         private long _highestWrittenEnd;
-        private int _reorderBufferedBytes;
         private long? _declaredEndOfFile;
         private long? _preallocatedHint;
         private DateTime _lastWriteUtc;
@@ -4627,10 +4937,11 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         private long HighWater => Math.Max(Streamed, Volatile.Read(ref _highestWrittenEnd));
         private PipeWriter StreamWriter { get { lock (_stateLock) return _pipe!.Writer; } }
 
-        public WriteSession(IVaultBackend vault, string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry, StreamingControl streaming, CancellationToken providerStop)
+        public WriteSession(IVaultBackend vault, string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry, StreamingControl streaming, CancellationToken providerStop, string? expectedParentObjectId = null)
         {
             _vault = vault;
             _vaultPath = vaultPath;
+            _expectedParentObjectId = expectedParentObjectId;
             _existingSize = existingSize;
             _expectedEntry = expectedEntry;
             _streaming = streaming;
@@ -4643,16 +4954,19 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
         public bool ExistedInVault => Is(State.ExistedInVault);
         public VaultEntry? ExpectedEntry { get { lock (_stateLock) return _expectedEntry; } }
+        public string? ExpectedParentObjectId { get { lock (_stateLock) return _expectedParentObjectId; } }
         public bool HasRetainedRam { get { lock (_stateLock) return _pipe is null && _ram is not null && Is(State.Preloaded); } }
         public bool HasCommittedOnHandle => Is(State.CommittedOnHandle);
         public bool HasPreSizedReservation { get { lock (_stateLock) return _declaredEndOfFile is not null || _preallocatedHint is not null; } }
         /// <summary>Whether the path need not stay claimed for this session (faulted, or clean with nothing sent on this handle).</summary>
         public bool HoldsNothing(bool countReservation) =>
             IsFaulted || (!IsDirty && !IsStreaming && !HasCommittedOnHandle && !(countReservation && HasPreSizedReservation));
+        private long RamWrittenEnd => _ramWrittenRanges is [(0, var end), ..] ? end : 0;
+
         public bool HasIncompletePreSizedRam()
         {
             lock (_stateLock)
-                return _pipe is null && _declaredEndOfFile is { } d && (_ram is null || _ram.Length < d || _ramWrittenEnd < d);
+                return _pipe is null && _declaredEndOfFile is { } d && (_ram is null || _ram.Length < d || RamWrittenEnd < d);
         }
         public bool HasIncompleteLargePreSizedRam()
         {
@@ -4683,12 +4997,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         /// where <c>declaredEof &gt; ram.Length</c>). Immediately zeroes and disposes <see cref="_ram"/> upon detachment.
         /// Caller must hold the session gate.
         /// </summary>
-        public bool TryDetachRamForRescue(out byte[]? plaintext, out byte[]? sha256, out VaultEntry? expectedEntry, out DateTime? modifiedUtc)
+        public bool TryDetachRamForRescue(out byte[]? plaintext, out byte[]? sha256, out VaultEntry? expectedEntry, out DateTime? modifiedUtc, out string? expectedParentObjectId)
         {
             plaintext = null;
             sha256 = null;
             expectedEntry = null;
             modifiedUtc = null;
+            expectedParentObjectId = null;
             MemoryStream? ramToDispose;
             lock (_stateLock)
             {
@@ -4718,6 +5033,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 sha256 = SHA256.HashData(data);
                 expectedEntry = _expectedEntry;
                 modifiedUtc = ExplicitLastWriteUtc;
+                expectedParentObjectId = _expectedParentObjectId;
                 ramToDispose = _ram;
                 _ram = null;
                 Volatile.Write(ref _ramLength, 0);
@@ -4743,7 +5059,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             if (i > removeStart)
                 _ramWrittenRanges.RemoveRange(removeStart, i - removeStart);
             _ramWrittenRanges.Insert(removeStart, (mergedStart, mergedEnd));
-            _ramWrittenEnd = _ramWrittenRanges.Count > 0 && _ramWrittenRanges[0].Start == 0 ? _ramWrittenRanges[0].End : 0;
         }
         private void ClipRamWrittenRangesLocked(long length)
         {
@@ -4755,14 +5070,12 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 else if (e > length)
                     _ramWrittenRanges[i] = (s, length);
             }
-            _ramWrittenEnd = _ramWrittenRanges.Count > 0 && _ramWrittenRanges[0].Start == 0 ? _ramWrittenRanges[0].End : 0;
         }
         private void ResetRamWrittenRangesLocked(long contiguousEnd)
         {
             _ramWrittenRanges.Clear();
             if (contiguousEnd > 0)
                 _ramWrittenRanges.Add((0, contiguousEnd));
-            _ramWrittenEnd = contiguousEnd;
         }
         private async Task<VaultEntry?> RecoverExistingEntryAsync(string vaultPath, CancellationToken ct)
         {
@@ -4826,9 +5139,13 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             }
         }
 
-        public void UpdatePath(string newVaultPath)
+        public void UpdatePath(string newVaultPath, string? expectedParentObjectId = null)
         {
-            lock (_stateLock) _vaultPath = newVaultPath;
+            lock (_stateLock)
+            {
+                _vaultPath = newVaultPath;
+                _expectedParentObjectId = expectedParentObjectId;
+            }
         }
 
         public void UpdateExpectedEntry(VaultEntry? expectedEntry)
@@ -4921,7 +5238,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             {
                 Change(add: State.Preloaded);
                 ClipRamWrittenRangesLocked(length);
-                _declaredEndOfFile = length > 0 && _ramWrittenEnd < length ? length : null;
+                _declaredEndOfFile = length > 0 && RamWrittenEnd < length ? length : null;
                 _preallocatedHint = null;
             }
         }
@@ -5040,7 +5357,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 // Record large pre-sized EOF (> 16 MiB CopyFileEx / Explorer copy) without pre-allocating RAM.
                 lock (_stateLock)
                 {
-                    if (_ram is { Length: > 0 } || _ramWrittenEnd > 0)
+                    if (_ram is { Length: > 0 } || RamWrittenEnd > 0)
                         return DokanResult.NotImplemented;
                     _declaredEndOfFile = length;
                 }
@@ -5090,7 +5407,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         {
                             if (data.Length > 0)
                                 RecordRamWrittenRangeLocked(targetOffset, endOffset);
-                            ramWrittenEnd = _ramWrittenEnd;
+                            ramWrittenEnd = RamWrittenEnd;
                         }
                         MarkEdited();
                         var readyRam = !isPagingIo
@@ -5138,7 +5455,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                     {
                         if (_reorderBuffer.Count >= MaxReorderChunks
                             || chunkEnd - Streamed > MaxReorderBytes
-                            || _reorderBufferedBytes + data.Length > MaxReorderBytes
                             || OverlapsReorderBufferLocked(streamOffset, chunkEnd))
                         {
                             Poison();
@@ -5147,7 +5463,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
                         var copy = data.ToArray();
                         _reorderBuffer[streamOffset] = copy;
-                        _reorderBufferedBytes += copy.Length;
                     }
                     if (chunkEnd > Volatile.Read(ref _highestWrittenEnd))
                         Volatile.Write(ref _highestWrittenEnd, chunkEnd);
@@ -5180,7 +5495,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         if (!_reorderBuffer.TryGetValue(Streamed, out nextChunk))
                             break;
                         _reorderBuffer.Remove(Streamed);
-                        _reorderBufferedBytes -= nextChunk.Length;
                     }
                     try
                     {
@@ -5229,7 +5543,6 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 foreach (var chunk in _reorderBuffer.Values)
                     CryptographicOperations.ZeroMemory(chunk);
                 _reorderBuffer.Clear();
-                _reorderBufferedBytes = 0;
             }
         }
 
@@ -5269,21 +5582,22 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         }
 
         /// <summary>Where and over which version the edit is committed; an existing file whose version is not known is looked up first.</summary>
-        private async Task<(string Path, VaultEntry? Expected, DateTime? ModifiedUtc)> CommitTargetAsync(CancellationToken ct)
+        private async Task<(string Path, VaultEntry? Expected, DateTime? ModifiedUtc, string? ExpectedParentObjectId)> CommitTargetAsync(CancellationToken ct)
         {
             string path;
             bool existed;
             VaultEntry? expected;
             DateTime? modifiedUtc;
+            string? expectedParentObjectId;
             lock (_stateLock)
-                (path, existed, expected, modifiedUtc) = (_vaultPath, ExistedInVault, _expectedEntry, ExplicitLastWriteUtc);
+                (path, existed, expected, modifiedUtc, expectedParentObjectId) = (_vaultPath, ExistedInVault, _expectedEntry, ExplicitLastWriteUtc, _expectedParentObjectId);
             if (existed && expected is null)
             {
                 expected = await RecoverExistingEntryAsync(path, ct).ConfigureAwait(false)
                     ?? throw new StorageFileChangedException(path);
                 lock (_stateLock) _expectedEntry = expected;
             }
-            return (path, expected, modifiedUtc);
+            return (path, expected, modifiedUtc, expectedParentObjectId);
         }
 
         /// <summary>Reads an existing file's bytes into RAM once. An edit already begun that cannot be completed so faults the session.</summary>
@@ -5395,7 +5709,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 if (Is(State.Aborted))
                     throw new OperationCanceledException("Write aborted.");
 
-                var (vaultPath, expectedEntry, modifiedUtc) = await CommitTargetAsync(ct).ConfigureAwait(false);
+                var (vaultPath, expectedEntry, modifiedUtc, expectedParentObjectId) = await CommitTargetAsync(ct).ConfigureAwait(false);
 
                 var pipePool = DokanUsbDriveProvider.PipeBackingPoolForTesting.Value is { } backing
                     ? new ZeroingMemoryPool(backing)
@@ -5427,7 +5741,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         Exception? readerError = null;
                         try
                         {
-                            var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, readerStream, expectedEntry, modifiedUtc, uploadToken).ConfigureAwait(false);
+                            var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, readerStream, expectedEntry, modifiedUtc, uploadToken, expectedParentObjectId).ConfigureAwait(false);
                             lock (_stateLock) _lastCommittedEntry = committedEntry;
                         }
                         catch (Exception ex)
@@ -5550,7 +5864,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         throw new IOException("Incomplete pre-sized write stream.");
                     }
 
-                    var (vaultPath, expectedEntry, modifiedUtc) = await CommitTargetAsync(ct).ConfigureAwait(false);
+                    var (vaultPath, expectedEntry, modifiedUtc, expectedParentObjectId) = await CommitTargetAsync(ct).ConfigureAwait(false);
                     byte[]? sha256 = null;
                     if (computeSha256)
                     {
@@ -5563,7 +5877,7 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         }
                     }
                     ram.Position = 0;
-                    var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, ram, expectedEntry, modifiedUtc, ct).ConfigureAwait(false);
+                    var committedEntry = await _vault.PutVersionEntryAsync(vaultPath, ram, expectedEntry, modifiedUtc, ct, expectedParentObjectId).ConfigureAwait(false);
                     lock (_stateLock)
                     {
                         _lastCommittedEntry = committedEntry;

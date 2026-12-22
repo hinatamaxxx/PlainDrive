@@ -1,6 +1,9 @@
 using CryptDrive.Vault;
 using CryptDrive.Windows;
 
+// Enforce Per-Monitor V2 DPI awareness as early as possible (fallback alongside app.manifest so 200%-300% 4K displays stay crisp).
+_ = Program.SetProcessDpiAwarenessContext((nint)(-4));
+
 // Cloud placeholders are seen as they are by this process, connected to their sync root or not (H-1, 2026-12-05): with
 // Windows' default, a vault's kept files looked like plain files once its provider had disconnected and no other vault
 // was connected, and the lock's note of them came out empty (PlaceholderCompatibility).
@@ -42,7 +45,7 @@ try
     if (args.Length == 0 || args[0] is "gui" or "tray" or "add-vault" or "settings" or "explore")
     {
         AppLog.Start();
-        DokanUsbDriveProvider.CleanupStaleDriveIcons();
+        if (!TrayApplication.IsSandboxMode) DokanUsbDriveProvider.CleanupStaleDriveIcons();
         // "cryptdrive:" links (the Google sign-in's page) come back to this CryptDrive.exe: registered for this Windows
         // user when it is not yet, or points elsewhere (not in the Store's package, whose manifest declares it).
         UriProtocol.Register();
@@ -270,11 +273,15 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                             if (!explorer) throw;
                         }
                     }
+                    bool HoldUsbPendingOnReauth() =>
+                        usbProvider is not null
+                        && TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session);
                     // (a sign-in Google no longer accepts disconnects the folder too: it waits, as at start, for one, fable #13)
-                    // (its own account signed out, needing a sign-in again, or another session since: disconnected, Sol P0-2)
+                    // (its own account signed out, needing a sign-in again, or another session since: disconnected, Sol P0-2;
+                    //  except Owner A1: on NeedsReauth, keep DokanUsbDriveProvider alive while RAM pending saves wait for re-sign-in)
                     var nextPresenceCheck = Environment.TickCount64 + 30_000L;
-                    while (current && !stop.IsCancellationRequested && CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) &&
-                           SameAccount(vault, session) && Admitted() &&
+                    while (current && !stop.IsCancellationRequested &&
+                           Program.ShouldKeepBridgeMounted(vault, session, Admitted(), usbProvider is not null) &&
                            (VaultStorage.IsGoogleDrive(vault.EncryptedFolder) || Directory.Exists(vault.EncryptedFolder)) &&
                            (!explorer || Directory.Exists(syncRoot)))
                     {
@@ -288,7 +295,22 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                         catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
                         if (vault.UsbDriveMount) _ = DokanUsbDriveProvider.IsDriverInstalled;
 
-                        if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || !SameAccount(vault, session) || !Admitted())
+                        if (usbProvider is not null && session is not null && !Admitted() && SameAccount(vault, session))
+                        {
+                            try
+                            {
+                                admission = session.CaptureAdmission();
+                                await DokanUsbDriveProvider.FlushPendingSavesForAsync(vault.Id, stop);
+                            }
+                            catch (CryptDrive.Google.GoogleSignInRequiredException) { }
+                            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+                            catch (Exception error)
+                            {
+                                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: post-reauth pending save flush failed: {AppLog.Describe(error)}");
+                            }
+                        }
+
+                        if (!Program.ShouldKeepBridgeMounted(vault, session, Admitted(), usbProvider is not null))
                             break;
                         if (usbProvider is not null && !usbProvider.IsFileSystemRunning)
                         {
@@ -297,10 +319,10 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                             break;
                         }
 
-                        if (isCloudDrive && Environment.TickCount64 >= nextPresenceCheck)
+                        if (isCloudDrive && Admitted() && !HoldUsbPendingOnReauth() && Environment.TickCount64 >= nextPresenceCheck)
                         {
                             nextPresenceCheck = Environment.TickCount64 + 30_000L;
-                            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(unlocked.Token);
+                            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(stop, admission?.Ended ?? CancellationToken.None);
                             probeCts.CancelAfter(TimeSpan.FromSeconds(10));
                             Action<string> cancelProbeIfLocked = _ =>
                             {
@@ -319,7 +341,7 @@ static async Task RunVaultBridgeAsync(CryptDrive.Upload.VaultProfile vault, bool
                             }
                             catch (OperationCanceledException) when (probeCts.IsCancellationRequested)
                             {
-                                if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || unlocked.Token.IsCancellationRequested) break;
+                                if (!CryptDrive.Upload.NativeUnlock.IsUnlocked(vault) || stop.IsCancellationRequested || (admission?.Ended.IsCancellationRequested ?? false)) break;
                             }
                             finally
                             {
@@ -472,6 +494,28 @@ static bool Reachable(string location, CryptDrive.Google.GoogleAccountSession? s
 
 internal partial class Program
 {
+    /// <summary>
+    /// Whether the active bridge mount loop should keep the vault/drive mounted: either unlocked with the same active
+    /// admitted session, or retaining a mounted virtual USB drive with unsent RAM saves while awaiting re-sign-in
+    /// (<see cref="CryptDrive.Google.GoogleAccountState.NeedsReauth"/>).
+    /// </summary>
+    internal static bool ShouldKeepBridgeMounted(
+        CryptDrive.Upload.VaultProfile vault,
+        CryptDrive.Google.GoogleAccountSession? session,
+        bool admitted,
+        bool hasUsbProvider,
+        IReadOnlyList<CryptDrive.Google.GoogleAccountSession>? sessions = null)
+    {
+        var sameAccount = !VaultStorage.IsGoogleDrive(vault.EncryptedFolder)
+            || (session is not null && ReferenceEquals(CryptDrive.Upload.VaultAccounts.BridgeSession(vault, sessions), session));
+        var unlocked = sessions is null
+            ? CryptDrive.Upload.NativeUnlock.IsUnlocked(vault)
+            : !CryptDrive.Upload.NativeUnlock.IsLockedThisSession(vault) && !CryptDrive.Upload.NativeUnlock.IsAccountHeld(vault);
+        if (unlocked && sameAccount && admitted)
+            return true;
+        return hasUsbProvider && TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, session, sessions);
+    }
+
     /// <summary>Environment variable redirecting profile data to an isolated folder in non-Store dev runs (ignored in Store packages and STORE_BUILD).</summary>
     internal const string SandboxDirVariable = CryptDrive.AppBrand.SandboxDirEnvVar;
 
@@ -572,21 +616,21 @@ internal partial class Program
                 Environment.SetEnvironmentVariable(CryptDrive.AppBrand.LicenseModeEnvVar, devLicense);
             }
 
+            if (devRelaunch)
+            {
+                StopOtherDevInstances();
+            }
+
             if (devClean)
             {
+                PruneStaleCleanTestFolders();
                 var cleanDir = Path.Combine(
                     Path.GetTempPath(),
                     "plaindrive-clean-test-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
                 Directory.CreateDirectory(cleanDir);
+                try { File.WriteAllText(Path.Combine(cleanDir, CleanTestOwnershipMarkerFile), "PlainDrive --dev-clean sandbox"); }
+                catch (Exception) { }
                 Environment.SetEnvironmentVariable(SandboxDirVariable, cleanDir);
-            }
-
-            if (devRelaunch)
-            {
-                var sandboxMode = devClean
-                    || !string.IsNullOrEmpty(CryptDrive.Upload.AppSettings.SandboxFolder)
-                    || !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(SandboxDirVariable));
-                StopOtherDevInstances(sandboxMode);
             }
         }
 #endif
@@ -633,9 +677,8 @@ internal partial class Program
         return (signalNormal, signalSandbox, targetPids);
     }
 
-    private static void StopOtherDevInstances(bool sandboxMode)
+    private static void StopOtherDevInstances()
     {
-        _ = sandboxMode;
         var normalPrefix = TrayApplication.DevOwnerMutexPrefix(sandbox: false);
         var sandboxPrefix = TrayApplication.DevOwnerMutexPrefix(sandbox: true);
         var selfId = Environment.ProcessId;
@@ -668,28 +711,41 @@ internal partial class Program
             return candidates;
         }
 
-        static void SignalQuitEvent(string quitEventName)
+        static bool SignalQuitEvent(string quitEventName)
         {
-            if (EventWaitHandle.TryOpenExisting(quitEventName, out var quitEvent))
+            try
             {
-                using (quitEvent)
+                if (EventWaitHandle.TryOpenExisting(quitEventName, out var quitEvent))
                 {
-                    try { quitEvent.Set(); }
-                    catch (Exception) { }
+                    using (quitEvent)
+                    {
+                        try { return quitEvent.Set(); }
+                        catch (Exception) { return false; }
+                    }
                 }
             }
+            catch (UnauthorizedAccessException) { }
+            return false;
         }
 
         // Never signal Quit or kill anything if zero matching same-binary dev instances (normal or sandbox) are running
         // (protects running Store apps and executables launched from any other folder).
-        var initial = EvaluateDevRelaunchTargets(
-            SnapshotCandidates(selfId, currentSessionId, normalPrefix, sandboxPrefix),
-            selfId, currentSessionId, selfPath);
+        var initialCandidates = SnapshotCandidates(selfId, currentSessionId, normalPrefix, sandboxPrefix);
+        var initial = EvaluateDevRelaunchTargets(initialCandidates, selfId, currentSessionId, selfPath);
         if (initial.TargetPids.Count == 0) return;
 
-        if (initial.SignalNormalQuit)
-            SignalQuitEvent(TrayApplication.NormalKernelPrefix + "Quit");
-        if (initial.SignalSandboxQuit)
+        // Signal only each verified target dev PID's per-PID DevQuit.<pid> event; never open or signal NormalKernelPrefix + "Quit"
+        // (shared with Store). Pre-upgrade sandbox targets without DevQuit.<pid> may fall back to SandboxKernelPrefix + "Quit".
+        var targetSet = initial.TargetPids.ToHashSet();
+        var needLegacySandboxQuit = false;
+        foreach (var candidate in initialCandidates)
+        {
+            if (!targetSet.Contains(candidate.Pid)) continue;
+            var signaled = SignalQuitEvent(TrayApplication.DevQuitEventName(candidate.Pid));
+            if (!signaled && candidate.HoldsSandboxOwner)
+                needLegacySandboxQuit = true;
+        }
+        if (needLegacySandboxQuit)
             SignalQuitEvent(TrayApplication.SandboxKernelPrefix + "Quit");
 
         var sw = System.Diagnostics.Stopwatch.StartNew();
@@ -719,6 +775,119 @@ internal partial class Program
                 p.Dispose();
             }
         }
+    }
+
+    internal static bool HasActiveSandboxProcess()
+    {
+        var sandboxOwnerPrefix = TrayApplication.DevOwnerMutexPrefix(sandbox: true);
+        int currentSessionId;
+        using (var current = System.Diagnostics.Process.GetCurrentProcess())
+            currentSessionId = current.SessionId;
+        foreach (var p in System.Diagnostics.Process.GetProcessesByName(CryptDrive.AppBrand.ProcessName))
+        {
+            try
+            {
+                if (p.HasExited || p.SessionId != currentSessionId) continue;
+                if (HoldsModeOwnerMutex(sandboxOwnerPrefix, p.Id)) return true;
+            }
+            catch (Exception) { }
+            finally
+            {
+                p.Dispose();
+            }
+        }
+        return false;
+    }
+
+    internal const string CleanTestOwnershipMarkerFile = ".plaindrive-clean-sandbox";
+    private static readonly System.Text.RegularExpressions.Regex CleanTestGeneratedDirNameRegex =
+        new(@"^plaindrive-clean-test-\d{8}-\d{6}-\d{3}$", System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    internal static void PruneStaleCleanTestFolders(string? tempRoot = null, TimeSpan? maxAge = null, Func<bool>? hasActiveSandbox = null)
+    {
+        try
+        {
+            if ((hasActiveSandbox ?? HasActiveSandboxProcess)()) return;
+            var root = tempRoot ?? Path.GetTempPath();
+            var cutoff = DateTime.UtcNow - (maxAge ?? TimeSpan.FromHours(2));
+            foreach (var dir in Directory.EnumerateDirectories(root, "plaindrive-clean-test-*"))
+            {
+                try
+                {
+                    var leaf = Path.GetFileName(dir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    if (!CleanTestGeneratedDirNameRegex.IsMatch(leaf)) continue;
+                    var longPath = CryptDrive.Windows.FileHandles.LongPath(dir);
+                    FileAttributes attr;
+                    try { attr = File.GetAttributes(longPath); }
+                    catch (Exception) { continue; }
+                    if ((attr & FileAttributes.ReparsePoint) != 0) continue;
+                    if (!File.Exists(Path.Combine(longPath, CleanTestOwnershipMarkerFile))) continue;
+                    if (Directory.GetLastWriteTimeUtc(longPath) >= cutoff) continue;
+                    TryDeleteStaleDirectory(longPath);
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+    }
+
+    private static void TryDeleteStaleDirectory(string longDir)
+    {
+        FileAttributes attr;
+        try { attr = File.GetAttributes(longDir); }
+        catch (Exception) { return; }
+
+        if ((attr & FileAttributes.ReparsePoint) != 0)
+        {
+            try
+            {
+                if ((attr & FileAttributes.ReadOnly) != 0)
+                    File.SetAttributes(longDir, attr & ~FileAttributes.ReadOnly);
+                Directory.Delete(longDir, recursive: false);
+            }
+            catch (Exception) { }
+            return;
+        }
+
+        if ((attr & (FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System)) != 0)
+        {
+            try { File.SetAttributes(longDir, FileAttributes.Directory); }
+            catch (Exception) { }
+        }
+
+        try
+        {
+            foreach (var longFile in Directory.EnumerateFiles(longDir))
+            {
+                try
+                {
+                    FileAttributes fileAttr;
+                    try { fileAttr = File.GetAttributes(longFile); }
+                    catch (Exception) { continue; }
+                    if ((fileAttr & FileAttributes.ReparsePoint) == 0
+                        && (fileAttr & (FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System)) != 0)
+                    {
+                        File.SetAttributes(longFile, FileAttributes.Normal);
+                    }
+                    File.Delete(longFile);
+                }
+                catch (Exception) { }
+            }
+        }
+        catch (Exception) { }
+
+        try
+        {
+            foreach (var sub in Directory.EnumerateDirectories(longDir))
+                TryDeleteStaleDirectory(sub);
+        }
+        catch (Exception) { }
+
+        try
+        {
+            Directory.Delete(longDir, recursive: false);
+        }
+        catch (Exception) { }
     }
 #endif
 
@@ -949,6 +1118,9 @@ internal partial class Program
                              $"mode: {(vault.UsbDriveMount ? "virtual-usb" : vault.ExplorerSync ? vault.SyncFolder : "explorer-only")}");
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    internal static extern bool SetProcessDpiAwarenessContext(nint value);
 
     private static void PrintHelp(TextWriter stdout)
     {

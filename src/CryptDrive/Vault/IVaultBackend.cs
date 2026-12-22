@@ -50,6 +50,8 @@ public interface IVaultBackend : IAsyncDisposable
         PutFileAsync(vaultPath, plaintext, cancellationToken);
     Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default) =>
         PutVersionAsync(vaultPath, plaintext, expected, cancellationToken);
+    Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken, string? expectedParentFolderId) =>
+        PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, cancellationToken);
 
     async Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken = default)
     {
@@ -59,6 +61,9 @@ public interface IVaultBackend : IAsyncDisposable
         return await CurrentFileAsync(vaultPath, cancellationToken).ConfigureAwait(false);
     }
 
+    Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken cancellationToken, string? expectedParentFolderId) =>
+        PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, cancellationToken);
+
     /// <summary>Updates the last-modified timestamp (UTC) of an existing file without re-uploading its content; returns the updated entry, or null when unsupported, throwing <see cref="StorageConflictException"/> on version conflict or <see cref="FileNotFoundException"/> when missing.</summary>
     Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken cancellationToken = default) =>
         Task.FromResult<VaultEntry?>(null);
@@ -67,6 +72,17 @@ public interface IVaultBackend : IAsyncDisposable
         Task.FromResult(false);
     Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default);
     Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Deletes a directory initiated from the Windows Cloud Files sync root. Returns <see langword="false"/> without
+    /// deleting when the subtree contains hidden cloud-only items (such as hidden Google Workspace docs or Drive
+    /// shortcuts) that Windows Explorer could not display.
+    /// </summary>
+    async Task<bool> DeleteDirectoryFromSyncRootAsync(string vaultPath, CancellationToken cancellationToken = default)
+    {
+        await DeleteAsync(vaultPath, cancellationToken).ConfigureAwait(false);
+        return true;
+    }
 
     /// <summary>
     /// Deletes <paramref name="vaultPath"/> ONLY when it is currently an empty directory (never deletes children recursively).

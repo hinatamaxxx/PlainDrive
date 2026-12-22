@@ -823,6 +823,7 @@ public sealed partial class CryptDriveWindow
         System.Windows.Automation.AutomationProperties.SetAutomationId(scroll, "VaultSettingsScroll");
         body.Children.Add(scroll);
         heading.Margin = new Thickness(0, 0, 0, 6);
+        var vaultSettingsBusy = false;
         void Fill()
         {
             var settings = AppSettings.Load();
@@ -834,7 +835,7 @@ public sealed partial class CryptDriveWindow
             // (the heading says what the window is; which vault, the sheet's own top says, large)
             heading.Text = Loc.T("ドライブの設定");
             window.Title = Loc.F("ドライブの設定 - {0}", vault.Name);
-            _vaultSettingsBusy = IsVaultBusyWithTransfers(vault.Id);
+            vaultSettingsBusy = IsVaultBusyWithTransfers(vault.Id);
             inner.Children.Clear();
             inner.Children.Add(VaultSettingsSheet(vault, settings.Vaults, IsUsable(vault),
                 pendingUsbMount, pendingUsbLetter, pendingUsbAllowOtherSessions,
@@ -864,6 +865,10 @@ public sealed partial class CryptDriveWindow
         _vaultSettingsWindow = window;
         _vaultSettingsId = vaultId;
         _refillVaultSettings = Fill;
+        _refreshVaultSettingsIfTransfersChanged = () =>
+        {
+            if (IsVaultBusyWithTransfers(shownId) != vaultSettingsBusy) Fill();
+        };
         _showVaultSettingsOf = id =>
         {
             shownId = id;
@@ -881,6 +886,7 @@ public sealed partial class CryptDriveWindow
             _vaultSettingsWindow = null;
             _vaultSettingsId = null;
             _refillVaultSettings = null;
+            _refreshVaultSettingsIfTransfersChanged = null;
             _showVaultSettingsOf = null;
         };
         return window;
@@ -889,16 +895,12 @@ public sealed partial class CryptDriveWindow
     /// <summary>The room the sheet of a vault's settings leaves on its right: <see cref="VaultSettingsScrollGap"/> while the scroll bar shows.</summary>
     internal static Thickness VaultSettingsInnerMargin(bool scrollBarShown) => new(0, 0, scrollBarShown ? VaultSettingsScrollGap : 0, 0);
 
-    /// <summary>The vault whose settings window is open, and whether its files were being transferred when it was filled.</summary>
+    /// <summary>The vault whose settings window is open, and a callback that refills it when its transfer busy state flips.</summary>
     private string? _vaultSettingsId;
-    private bool _vaultSettingsBusy;
+    private Action? _refreshVaultSettingsIfTransfersChanged;
 
     /// <summary>Once a second: the open settings window is filled again when its vault's transfers start or end (its delete buttons follow).</summary>
-    private void RefreshVaultSettingsWhenTransfersChange()
-    {
-        if (_vaultSettingsId is not { } id || _refillVaultSettings is not { } refill) return;
-        if (IsVaultBusyWithTransfers(id) != _vaultSettingsBusy) refill();
-    }
+    private void RefreshVaultSettingsWhenTransfersChange() => _refreshVaultSettingsIfTransfersChanged?.Invoke();
 
     /// <summary>For the tests: the vault's settings window that was built, closed again (as "閉じる" does).</summary>
     internal void CloseVaultSettingsForTesting()
@@ -907,6 +909,7 @@ public sealed partial class CryptDriveWindow
         _vaultSettingsWindow = null;
         _vaultSettingsId = null;
         _refillVaultSettings = null;
+        _refreshVaultSettingsIfTransfersChanged = null;
         _showVaultSettingsOf = null;
     }
 
@@ -962,7 +965,7 @@ public sealed partial class CryptDriveWindow
         rename.Margin = new Thickness(12, 0, 15, 0);
         rename.VerticalAlignment = VerticalAlignment.Center;
         rename.ToolTip = VaultFolderNameNote;
-        rename.IsEnabled = !_mutatingVault;
+        rename.IsEnabled = !IsMutatingVault;
         System.Windows.Automation.AutomationProperties.SetAutomationId(rename, "RenameVaultButton");
         Grid.SetColumn(rename, 2);
         identity.Children.Add(rename);
@@ -1007,14 +1010,14 @@ public sealed partial class CryptDriveWindow
             button.Padding = new Thickness(10, 2, 10, 2);
             button.FontSize = 12;
             button.Margin = new Thickness(0, 0, 6, 0);
-            button.IsEnabled = !_mutatingVault;
+            button.IsEnabled = !IsMutatingVault;
             moves.Children.Add(button);
         }
         var index = vaults.ToList().FindIndex(item => item.Id == vault.Id);
         if (index > 0)
             Move(Loc.T("いちばん上に移す"), () =>
             {
-                if (_mutatingVault) return;
+                if (IsMutatingVault) return;
                 Save(current => current with
                 {
                     Vaults = current.Vaults.Where(item => item.Id == vault.Id).Concat(current.Vaults.Where(item => item.Id != vault.Id)).ToList()
@@ -1158,7 +1161,7 @@ public sealed partial class CryptDriveWindow
             }
         }
         var busy = IsVaultBusyWithTransfers(vault.Id);
-        var canMutate = !busy && !_mutatingVault;
+        var canMutate = !busy && !IsMutatingVault;
         var danger = InnerCard("VaultSettingsDanger");
         var remove = Add(danger, Loc.T("一覧から削除（Google ドライブには残す）"),
             Loc.T("Google ドライブ上は残し、このPCの一覧と同期フォルダーを削除"), Loc.T("一覧から削除する…"), () => Remove(vault));
@@ -1546,37 +1549,30 @@ public sealed partial class CryptDriveWindow
     /// one of that name; the old one goes with the vault's files it held, see VaultCatalog.RemoveRenamedLeftover) and the key of automatic
     /// unlocking in Windows' Credential Manager ("CryptDrive: &lt;new name&gt;").
     /// </summary>
-    private bool _mutatingVault;
+    private readonly SemaphoreSlim _mutatingVault = new(1, 1);
+    private bool IsMutatingVault => _mutatingVault.CurrentCount == 0;
 
-    private async void Rename(VaultProfile vault)
+    private async Task RunVaultMutationAsync(Func<Task> action)
     {
-        // (the checks and the rename take a moment, during which the button could be pressed again)
-        if (_mutatingVault) return;
-        _mutatingVault = true;
+        if (!_mutatingVault.Wait(0)) return;
         _refillVaultSettings?.Invoke();
-        try { await RenameAsync(vault); }
+        try { await action(); }
         catch (Exception error) { TellUnexpected(error); }
         finally
         {
-            _mutatingVault = false;
+            _mutatingVault.Release();
             _refillVaultSettings?.Invoke();
         }
     }
 
+    private async void Rename(VaultProfile vault) => await RunVaultMutationAsync(() => RenameAsync(vault));
+
     private async Task RenameVaultFromExplorerAsync(Window owner, string vaultId)
     {
-        if (_mutatingVault) return;
+        if (IsMutatingVault) return;
         var vault = AppSettings.Load().Vaults.FirstOrDefault(item => item.Id == vaultId);
         if (vault is null) return;
-        _mutatingVault = true;
-        _refillVaultSettings?.Invoke();
-        try { await RenameAsync(vault, owner); }
-        catch (Exception error) { TellUnexpected(error); }
-        finally
-        {
-            _mutatingVault = false;
-            _refillVaultSettings?.Invoke();
-        }
+        await RunVaultMutationAsync(() => RenameAsync(vault, owner));
     }
 
     private async Task RenameAsync(VaultProfile vault, Window? owner = null)
@@ -1712,9 +1708,37 @@ public sealed partial class CryptDriveWindow
     /// (<see cref="CloudFilesProvider.HasUnsentFiles"/>: an unlocked vault sends them by itself, so that counts as a
     /// transfer; a locked one has to be unlocked first). Deleting the folder then would lose them.
     /// </summary>
-    internal async Task<(string Title, string Message)?> TransferBlockAsync(VaultProfile vault, bool checkUnsentSyncFolder = true)
+    internal static async Task<(bool Proceed, bool DiscardPendingVirtualUsbSaves)> ConfirmDiscardPendingVirtualUsbSavesAsync(
+        Window? owner, IReadOnlyList<string> vaultIds, bool forExit = false)
     {
-        if (IsVaultBusyWithTransfers(vault.Id, includeExplorerProvider: checkUnsentSyncFolder)) return (TransferBlockTitle, TransferBlockMessage);
+        var count = vaultIds.Sum(DokanUsbDriveProvider.PendingSaveCountFor);
+        if (count <= 0) return (true, false);
+        using (var flushCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+        {
+            foreach (var id in vaultIds)
+            {
+                if (DokanUsbDriveProvider.PendingSaveCountFor(id) <= 0) continue;
+                try { await DokanUsbDriveProvider.FlushPendingSavesForAsync(id, flushCts.Token); }
+                catch (OperationCanceledException) when (flushCts.IsCancellationRequested) { break; }
+                catch (Exception error) { Console.Error.WriteLine($"Pending save flush failed: {AppLog.Describe(error)}"); }
+            }
+        }
+        count = vaultIds.Sum(DokanUsbDriveProvider.PendingSaveCountFor);
+        if (count <= 0) return (true, false);
+        var message = forExit
+            ? Loc.F("仮想 USB ドライブに Google ドライブへ未送信の保存データが {0} 件残っています（回線切断または容量制限など）。\n\n今終了すると、未送信の編集内容は破棄されます（Google ドライブ上の編集前の版は残ります）。", count)
+            : Loc.F("仮想 USB ドライブに Google ドライブへ未送信の保存データが {0} 件残っています（回線切断または容量制限など）。\n\n今続行すると、未送信の編集内容は破棄されます（Google ドライブ上の編集前の版は残ります）。", count);
+        var action = forExit
+            ? Loc.T("未送信の変更を破棄して終了する")
+            : Loc.T("未送信の変更を破棄して続行する");
+        var confirmed = Dialogs.Confirm(owner, Loc.T("未送信の保存データがあります"), message, action,
+            cancelFirst: true, cancelText: Loc.T("戻って待機する"));
+        return (confirmed, confirmed);
+    }
+
+    internal async Task<(string Title, string Message)?> TransferBlockAsync(VaultProfile vault, bool checkUnsentSyncFolder = true, bool includePendingVirtualUsbSaves = true)
+    {
+        if (IsVaultBusyWithTransfers(vault.Id, includeExplorerProvider: checkUnsentSyncFolder, includePendingVirtualUsbSaves: includePendingVirtualUsbSaves)) return (TransferBlockTitle, TransferBlockMessage);
         var folder = vault.SyncFolder;
         var localOnly = VaultCatalog.LocalOnlyFolders(vault);
         if (checkUnsentSyncFolder && folder.Length > 0 && await Task.Run(() => CloudFilesProvider.HasFilesOpenForWriting(folder, localOnly)))
@@ -1733,9 +1757,9 @@ public sealed partial class CryptDriveWindow
     }
 
     /// <summary>The check of <see cref="TransferBlockAsync"/> with its dialog: false (and the dialog said why) when the vault's files are moving.</summary>
-    private async Task<bool> IdleOrToldAsync(VaultProfile vault, Window? owner = null, bool checkUnsentSyncFolder = true)
+    private async Task<bool> IdleOrToldAsync(VaultProfile vault, Window? owner = null, bool checkUnsentSyncFolder = true, bool includePendingVirtualUsbSaves = true)
     {
-        if (await TransferBlockAsync(vault, checkUnsentSyncFolder) is not { } block) return true;
+        if (await TransferBlockAsync(vault, checkUnsentSyncFolder, includePendingVirtualUsbSaves) is not { } block) return true;
         Dialogs.Message(owner ?? DialogOwner, block.Title, block.Message);
         Refresh();
         return false;
@@ -1748,26 +1772,16 @@ public sealed partial class CryptDriveWindow
     /// the list and its key this PC, and its folder on this PC is deleted once Explorer has let go of it
     /// (<see cref="DeleteLocalFolderWhenReleasedAsync"/>).
     /// </summary>
-    private async void Remove(VaultProfile vault)
-    {
-        if (_mutatingVault) return;
-        _mutatingVault = true;
-        _refillVaultSettings?.Invoke();
-        try { await RemoveAsync(vault); }
-        catch (Exception error) { TellUnexpected(error); }
-        finally
-        {
-            _mutatingVault = false;
-            _refillVaultSettings?.Invoke();
-        }
-    }
+    private async void Remove(VaultProfile vault) => await RunVaultMutationAsync(() => RemoveAsync(vault));
 
     private async Task RemoveAsync(VaultProfile vault)
     {
-        if (!await IdleOrToldAsync(vault)) return;
+        var (proceedPending, discardPending) = await ConfirmDiscardPendingVirtualUsbSavesAsync(DialogOwner, [vault.Id]);
+        if (!proceedPending) return;
+        if (!await IdleOrToldAsync(vault, includePendingVirtualUsbSaves: !discardPending)) return;
         if (!ConfirmRemove(DialogOwner, vault)) return;
         // (something may have started while the dialog was open)
-        if (!await IdleOrToldAsync(vault)) return;
+        if (!await IdleOrToldAsync(vault, includePendingVirtualUsbSaves: !discardPending)) return;
         // Locked first, while it is still in the list (opus M-9, run-5-opus N2): its transfers are called off, its
         // bridge disconnects and takes its folder out of Explorer (LockedExplorerFolder.HideWhileLocked, which notes the
         // files kept here that were in sync), and only then does the list change. Taken off the list before, a bridge
@@ -2002,13 +2016,26 @@ public sealed partial class CryptDriveWindow
 
     // ---------------------------------------------------------------- the Google account
 
-    private bool _signingIn;
-    /// <summary>
-    /// The sign-in under way had a try refused on Google's side (Google Drive's checkbox left off): it still waits for
-    /// Google's page again (the browser's "もう一度…"), and pressing a sign-in button again re-opens the waiting
-    /// <see cref="_signInUrl"/> without discarding a staged pending client JSON (A-P2-1).
-    /// </summary>
-    private bool _signInRetryable;
+    internal enum AuthFlowStage { Idle, PickingJson, VerifyingClient, SigningIn, SignInRetryable }
+
+    private AuthFlowStage _authFlow;
+    private bool IsAuthBusy => _authFlow != AuthFlowStage.Idle;
+    private bool IsSigningIn => _authFlow is AuthFlowStage.SigningIn or AuthFlowStage.SignInRetryable;
+    private bool IsVerifyingClient => _authFlow == AuthFlowStage.VerifyingClient;
+    private bool IsPickingJson => _authFlow == AuthFlowStage.PickingJson;
+
+    private bool TryEnterAuthFlow(AuthFlowStage stage)
+    {
+        if (_authFlow != AuthFlowStage.Idle) return false;
+        _authFlow = stage;
+        return true;
+    }
+
+    private void ReleaseAuthFlow(AuthFlowStage expected)
+    {
+        if (_authFlow == expected) _authFlow = AuthFlowStage.Idle;
+    }
+
     private string? _signInUrl;
 
     /// <summary>
@@ -2026,14 +2053,15 @@ public sealed partial class CryptDriveWindow
             }
             else
             {
+                var setupFirst = !IsVisible && NeedsInitialSetupFirst;
                 Show(Page.Account);
-                ShowGoogleSetupWizardDialog();
+                if (!setupFirst) ShowGoogleSetupWizardDialog();
             }
             return;
         }
         // Already signing in (or choosing the file), or signed in meanwhile: "アカウント" (where the account is) shows why,
         // instead of the button doing nothing.
-        if (_signingIn || _pickingJson || _verifyingClient || Google.GoogleAccount.IsSignedIn)
+        if (IsAuthBusy || Google.GoogleAccount.IsSignedIn)
         {
             Show(Page.Account);
             return;
@@ -2190,6 +2218,21 @@ public sealed partial class CryptDriveWindow
         }
 
         card.Children.Add(Strong(Loc.T("Google ドライブを接続"), 15));
+        if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
+        {
+            card.Children.Add(Caption(Loc.F("この PC で設定済みの CryptDrive の接続キー（プロジェクト: {0}）が見つかりました。そのまま共通で使えます。", sister.Project ?? Loc.T("設定済み"))));
+            var sisterActions = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
+            var importSister = ActionButton(Loc.T("CryptDrive の接続キー（JSON）を有効にする"), () => ActivateSisterClientAsync(), accent: true, glyph: "\uE73E");
+            importSister.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(importSister, "ImportSisterGoogleClientButton");
+            sisterActions.Children.Add(importSister);
+            var openGuide = ActionButton(Loc.T("Google ドライブ接続ガイドを開く…"), ShowGoogleSetupWizardDialog, accent: false, glyph: "\uE8E5");
+            openGuide.Margin = new Thickness(0, 0, 0, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(openGuide, "OpenGoogleSetupWizardButton");
+            sisterActions.Children.Add(openGuide);
+            card.Children.Add(sisterActions);
+            return Card(card, 16);
+        }
         card.Children.Add(Caption(Loc.T("初回のみ Google ドライブ接続用のキー（JSON ファイル）を設定します（無料）。ガイドに沿って順番に進められます。")));
         var openWizard = ActionButton(Loc.T("Google ドライブ接続ガイドを開く…"), ShowGoogleSetupWizardDialog, accent: true, glyph: "\uE8E5");
         System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OpenGoogleSetupWizardButton");
@@ -2227,22 +2270,153 @@ public sealed partial class CryptDriveWindow
         ExitApp
     }
 
+    internal enum SisterPromptOutcome
+    {
+        Later,
+        Enabled,
+        ConfigureOtherKey
+    }
+
+    internal SisterPromptOutcome PromptSisterClientStartupDialog(Google.SisterClientInfo sister)
+    {
+        var outcome = SisterPromptOutcome.Later;
+        var closed = false;
+
+        var promptDlg = Dialogs.Create(null, Loc.T("CryptDrive の接続キーが見つかりました"), 540);
+        _activeSetupWizardDialog = promptDlg;
+        try
+        {
+            promptDlg.ShowInTaskbar = true;
+            promptDlg.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(promptDlg, "SisterClientPromptDialog");
+
+            var otherKeyLink = Dialogs.Link(Loc.T("別のキーを設定…"), maxWidth: 200, margin: new Thickness(12, 0, 8, 0));
+            otherKeyLink.VerticalAlignment = VerticalAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(otherKeyLink, "SisterPromptOtherKeyLink");
+
+            var laterBtn = Dialogs.Action(Loc.T("あとで"), resourceHost: this);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(laterBtn, "SisterPromptLaterButton");
+
+            var enableBtn = Dialogs.Action(Loc.T("有効にする"), accent: true, resourceHost: this);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(enableBtn, "SisterPromptEnableButton");
+
+            otherKeyLink.Click += (_, _) =>
+            {
+                if (IsVerifyingClient || closed) return;
+                outcome = SisterPromptOutcome.ConfigureOtherKey;
+                RememberDismissedSisterClient(sister.Id);
+                promptDlg.Close();
+            };
+
+            laterBtn.Click += (_, _) =>
+            {
+                if (IsVerifyingClient || closed) return;
+                outcome = SisterPromptOutcome.Later;
+                promptDlg.Close();
+            };
+
+            enableBtn.Click += async (_, _) =>
+            {
+                if (closed || !TryEnterAuthFlow(AuthFlowStage.VerifyingClient)) return;
+                enableBtn.Content = Loc.T("確認中…");
+                enableBtn.IsEnabled = false;
+                laterBtn.IsEnabled = false;
+                otherKeyLink.IsEnabled = false;
+                try
+                {
+                    await Google.GoogleAuth.VerifyClientConnectivityAsync(sister.Id, sister.Secret);
+                    if (closed) return;
+                    Google.GoogleAuth.RegisterClient(sister.Id, sister.Secret, sister.Project);
+                    ClearDismissedSisterClient();
+                    outcome = SisterPromptOutcome.Enabled;
+                    ReleaseAuthFlow(AuthFlowStage.VerifyingClient);
+                    promptDlg.Close();
+                }
+                catch (Exception error)
+                {
+                    ReleaseAuthFlow(AuthFlowStage.VerifyingClient);
+                    if (!closed)
+                    {
+                        enableBtn.Content = Loc.T("有効にする");
+                        enableBtn.IsEnabled = true;
+                        laterBtn.IsEnabled = true;
+                        otherKeyLink.IsEnabled = true;
+                        Dialogs.Message(promptDlg, Loc.T("接続キーを確認できませんでした"), error.Message);
+                        if (!closed) enableBtn.Focus();
+                    }
+                }
+                finally
+                {
+                    ReleaseAuthFlow(AuthFlowStage.VerifyingClient);
+                }
+            };
+
+            promptDlg.Closing += (_, e) =>
+            {
+                if (IsVerifyingClient && !AllowClose && !_closingDemoExplorers)
+                    e.Cancel = true;
+            };
+            promptDlg.Closed += (_, _) =>
+            {
+                closed = true;
+                if (ReferenceEquals(_activeSetupWizardDialog, promptDlg))
+                    _activeSetupWizardDialog = null;
+            };
+
+            var body = Dialogs.Content(promptDlg, Dialogs.RoleFooter(promptDlg, back: laterBtn, accept: enableBtn, harm: DialogHarm.None, middle: otherKeyLink));
+            body.Children.Add(Dialogs.Heading(Loc.T("CryptDrive の接続キー（JSON）を有効にしますか？")));
+            body.Children.Add(Dialogs.Body(Loc.F("この PC で設定済みの CryptDrive の Google ドライブ接続キー（プロジェクト: {0}）をそのまま共通で使えます。\n\n「あとで」を選んだ場合も、デモドライブや設定画面を見たあと、「アカウント」画面からいつでも有効にできます。", sister.Project ?? Loc.T("設定済み"))));
+
+            promptDlg.Loaded += (_, _) =>
+            {
+                ComeToFront(promptDlg);
+                enableBtn.Focus();
+            };
+
+            Dialogs.Show(promptDlg);
+        }
+        finally
+        {
+            if ((Dialogs.ShowForTesting is null || !promptDlg.IsVisible) && ReferenceEquals(_activeSetupWizardDialog, promptDlg))
+                _activeSetupWizardDialog = null;
+        }
+        if (outcome == SisterPromptOutcome.Later && !AllowClose)
+        {
+            RememberDismissedSisterClient(sister.Id);
+        }
+        return outcome;
+    }
+
+    internal async Task<bool> ActivateSisterClientAsync()
+    {
+        if (IsAuthBusy) return false;
+        var sister = Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true);
+        if (sister is null)
+        {
+            Dialogs.Message(
+                DialogOwner,
+                Loc.T("CryptDrive の接続キーが見つかりませんでした"),
+                Loc.T("CryptDrive の接続キー（JSON）が見つからないか、すでに同じキーが登録されています。"));
+            if (IsVisible) Refresh();
+            return false;
+        }
+        var verified = await RunUnlicensedClientVerificationDialogAsync(() => (sister.Id, sister.Secret, sister.Project));
+        if (verified)
+        {
+            ClearDismissedSisterClient();
+            if (IsVisible) Refresh();
+        }
+        return verified;
+    }
+
     internal StandaloneSetupCloseChoice PromptStandaloneSetupCloseChoice(Window wizardDialog)
     {
         var choice = StandaloneSetupCloseChoice.ContinueSetup;
         var closeDlg = Dialogs.Create(wizardDialog, Loc.T("接続設定を中断しますか？"), 640);
         System.Windows.Automation.AutomationProperties.SetAutomationId(closeDlg, "SetupCloseChoiceDialog");
 
-        var exitBtn = Dialogs.Action(Loc.T("アプリを終了"));
-        exitBtn.Margin = new Thickness(0);
-        System.Windows.Automation.AutomationProperties.SetAutomationId(exitBtn, "SetupCloseExitButton");
-        exitBtn.Click += (_, _) =>
-        {
-            choice = StandaloneSetupCloseChoice.ExitApp;
-            closeDlg.Close();
-        };
-
-        var continueBtn = Dialogs.Action(Loc.T("設定を続ける"));
+        var continueBtn = Dialogs.Action(Loc.T("設定を続ける"), resourceHost: closeDlg);
+        continueBtn.Margin = new Thickness(0);
         continueBtn.IsCancel = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(continueBtn, "SetupCloseContinueButton");
         continueBtn.Click += (_, _) =>
@@ -2251,7 +2425,15 @@ public sealed partial class CryptDriveWindow
             closeDlg.Close();
         };
 
-        var tryDemoBtn = Dialogs.Action(Loc.T("設定せずにデモドライブを試す"), accent: true);
+        var exitBtn = Dialogs.Action(Loc.T("アプリを終了"), resourceHost: closeDlg);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(exitBtn, "SetupCloseExitButton");
+        exitBtn.Click += (_, _) =>
+        {
+            choice = StandaloneSetupCloseChoice.ExitApp;
+            closeDlg.Close();
+        };
+
+        var tryDemoBtn = Dialogs.Action(Loc.T("設定せずにデモドライブを試す"), accent: true, resourceHost: closeDlg);
         tryDemoBtn.IsDefault = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(tryDemoBtn, "SetupCloseTryDemoButton");
         tryDemoBtn.Click += (_, _) =>
@@ -2260,13 +2442,84 @@ public sealed partial class CryptDriveWindow
             closeDlg.Close();
         };
 
-        var body = Dialogs.Content(closeDlg, Dialogs.Footer(aside: exitBtn, continueBtn, tryDemoBtn));
+        var body = Dialogs.Content(closeDlg, Dialogs.RoleFooter(closeDlg, back: continueBtn, accept: tryDemoBtn, harm: DialogHarm.None, middle: exitBtn));
         body.Children.Add(Dialogs.Heading(Loc.T("接続設定を中断しますか？")));
         body.Children.Add(Dialogs.Body(Loc.T("Google ドライブの接続設定はあとからいつでも行えます。設定せずにデモドライブを試すか、アプリを終了するか選んでください。")));
 
         closeDlg.Loaded += (_, _) => tryDemoBtn.Focus();
         Dialogs.Show(closeDlg);
         return choice;
+    }
+
+    internal Window BuildConfirmPickedJsonPopup(Window? owner, string initialFile, Action<bool, string> onResult)
+    {
+        var currentFile = initialFile;
+
+        var confirmPopup = Dialogs.Create(owner, Loc.T("JSON ファイルの選択確認"), 580);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(confirmPopup, "JsonPickedConfirmPopup");
+
+        var fileNameBlock = new TextBlock
+        {
+            Text = Path.GetFileName(currentFile),
+            ToolTip = currentFile,
+            FontSize = 14,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.Wrap
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(fileNameBlock, "ConfirmedJsonFileName");
+
+        var backBtn = Dialogs.Action(Loc.T("戻る"), resourceHost: confirmPopup);
+        backBtn.Margin = new Thickness(0);
+        backBtn.IsCancel = true;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(backBtn, "CancelPickedJsonInPopupButton");
+        backBtn.Click += (_, _) =>
+        {
+            onResult(false, currentFile);
+            confirmPopup.Close();
+        };
+
+        var reselectBtn = Dialogs.Action(Loc.T("ファイルを選び直す…"), accent: false, glyph: "\uE838", resourceHost: confirmPopup);
+        reselectBtn.Click += (_, _) =>
+        {
+            if (IsPickingJson) return;
+            var repicked = PickClientJsonFile(confirmPopup);
+            if (repicked is null) return;
+            currentFile = repicked;
+            fileNameBlock.Text = Path.GetFileName(currentFile);
+            fileNameBlock.ToolTip = currentFile;
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(reselectBtn, "ReselectJsonInPopupButton");
+
+        var proceedBtn = Dialogs.Action(Loc.T("OK（接続キーの確認へ進む）"), accent: true, resourceHost: confirmPopup);
+        proceedBtn.IsDefault = true;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(proceedBtn, "ProceedToVerifyButton");
+        proceedBtn.Click += (_, _) =>
+        {
+            onResult(true, currentFile);
+            confirmPopup.Close();
+        };
+
+        var body = Dialogs.Content(confirmPopup, Dialogs.RoleFooter(confirmPopup, back: backBtn, accept: proceedBtn, harm: DialogHarm.None, middle: reselectBtn));
+        body.Children.Add(Dialogs.Heading(Loc.T("JSON ファイルを選択しました")));
+        body.Children.Add(new TextBlock
+        {
+            Text = Loc.T("選択したファイル："),
+            FontSize = 13,
+            Opacity = 0.78,
+            Margin = new Thickness(0, 0, 0, 6)
+        });
+        body.Children.Add(Card(fileNameBlock, 12));
+        body.Children.Add(new TextBlock
+        {
+            Text = Loc.T("続いて OAuth 接続キーの簡易確認を行います（Google アカウントへのログインと Drive の読み書きは購入後に利用できます）。別のファイルを選ぶ場合は「ファイルを選び直す…」を押してください。"),
+            FontSize = 13,
+            Opacity = 0.82,
+            TextWrapping = TextWrapping.Wrap,
+            Margin = new Thickness(0, 10, 0, 4)
+        });
+
+        confirmPopup.Loaded += (_, _) => proceedBtn.Focus();
+        return confirmPopup;
     }
 
     /// <summary>
@@ -2277,7 +2530,7 @@ public sealed partial class CryptDriveWindow
 
     internal void ShowGoogleSetupWizardDialog(bool standaloneFirstWindow, Action? onPurchaseRequested = null, Window? owner = null)
     {
-        if (_setupWizardOpen)
+        if (IsSetupWizardOpen)
         {
             if (_activeSetupWizardDialog is { IsVisible: true } existing)
             {
@@ -2299,8 +2552,22 @@ public sealed partial class CryptDriveWindow
                 cancelAtLeft: true))
             return;
 
-        _setupWizardOpen = true;
         var dialog = Dialogs.Create(targetOwner, Loc.T("Google ドライブの接続設定"), 780);
+        _activeSetupWizardDialog = dialog;
+        try
+        {
+            ShowGoogleSetupWizardDialogCore(dialog, standaloneFirstWindow, onPurchaseRequested);
+        }
+        finally
+        {
+            if ((Dialogs.ShowForTesting is null || !dialog.IsVisible) && ReferenceEquals(_activeSetupWizardDialog, dialog))
+                _activeSetupWizardDialog = null;
+            if (IsVisible) Refresh();
+        }
+    }
+
+    private void ShowGoogleSetupWizardDialogCore(Window dialog, bool standaloneFirstWindow, Action? onPurchaseRequested)
+    {
         dialog.SizeToContent = SizeToContent.Manual;
         dialog.ResizeMode = ResizeMode.CanResize;
         dialog.MinWidth = 660;
@@ -2317,7 +2584,7 @@ public sealed partial class CryptDriveWindow
         var closingProgrammatically = false;
         dialog.Closing += (_, e) =>
         {
-            if ((_signingIn || _pickingJson || _verifyingClient) && !AllowClose && !_closingDemoExplorers)
+            if (IsAuthBusy && !AllowClose && !_closingDemoExplorers)
             {
                 e.Cancel = true;
                 return;
@@ -2334,8 +2601,7 @@ public sealed partial class CryptDriveWindow
                             e.Cancel = true;
                             return;
                         case StandaloneSetupCloseChoice.TryDemoVault:
-                            _demoSetupDeferred = true;
-                            _setupWizardAutoShown = true;
+                            _setupPromptStage = SetupPromptStage.DeferredToDemo;
                             Dispatcher.BeginInvoke(() =>
                             {
                                 if (!IsVisible) ShowAndActivate();
@@ -2366,8 +2632,8 @@ public sealed partial class CryptDriveWindow
         dialog.Closed += (_, _) =>
         {
             closed = true;
-            _setupWizardOpen = false;
-            _activeSetupWizardDialog = null;
+            if (ReferenceEquals(_activeSetupWizardDialog, dialog))
+                _activeSetupWizardDialog = null;
         };
 
         var bodyHost = new ContentControl { Focusable = false };
@@ -2389,7 +2655,7 @@ public sealed partial class CryptDriveWindow
         {
             if (closed) return;
             dialog.Title = Loc.T("Google ドライブの接続設定");
-            if (!_verifyingClient) rebuildCurrentWizardView?.Invoke();
+            if (!IsVerifyingClient) rebuildCurrentWizardView?.Invoke();
         });
         Loc.Changed += onWizardLanguageChanged;
         dialog.Closed += (_, _) => Loc.Changed -= onWizardLanguageChanged;
@@ -2399,7 +2665,7 @@ public sealed partial class CryptDriveWindow
 
         void FlushPendingLicenseRebuild()
         {
-            if (!pendingLicenseRebuild || closed || _verifyingClient || _signingIn || _pickingJson) return;
+            if (!pendingLicenseRebuild || closed || IsAuthBusy) return;
             pendingLicenseRebuild = false;
             rebuildCurrentWizardView?.Invoke();
         }
@@ -2411,7 +2677,7 @@ public sealed partial class CryptDriveWindow
             {
                 try { openVerifyDone.Close(); } catch (InvalidOperationException) { }
             }
-            if (_verifyingClient || _signingIn || _pickingJson)
+            if (IsAuthBusy)
             {
                 pendingLicenseRebuild = true;
                 return;
@@ -2547,6 +2813,16 @@ public sealed partial class CryptDriveWindow
                 Margin = new Thickness(0, 0, 6, 0),
                 VerticalAlignment = VerticalAlignment.Center
             });
+            var langLabel = new TextBlock
+            {
+                Text = Loc.T("表示する言語"),
+                FontSize = 12.5,
+                Opacity = 0.78,
+                Margin = new Thickness(0, 0, 8, 0),
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(langLabel, "WizardLanguageLabel");
+            bar.Children.Add(langLabel);
             var picker = new FittedComboBox
             {
                 Height = 28,
@@ -2559,7 +2835,7 @@ public sealed partial class CryptDriveWindow
             System.Windows.Automation.AutomationProperties.SetAutomationId(picker, "WizardLanguagePicker");
             System.Windows.Automation.AutomationProperties.SetName(picker, Loc.T("表示する言語"));
             foreach (var (code, name) in Loc.Languages)
-                picker.Items.Add(new ComboBoxItem { Content = code.Length == 0 ? Loc.T("自動") : name, Tag = code });
+                picker.Items.Add(new ComboBoxItem { Content = code.Length == 0 ? Loc.T("自動（Windows の設定）") : name, Tag = code });
             var currentLang = AppSettings.Load().Language;
             var selected = picker.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == currentLang);
             picker.SelectedItem = selected ?? picker.Items[0];
@@ -2696,68 +2972,18 @@ public sealed partial class CryptDriveWindow
 
             var currentFile = initialFile;
             var confirmed = false;
-
-            var confirmPopup = Dialogs.Create(dialog, Loc.T("JSON ファイルの選択確認"), 500);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(confirmPopup, "JsonPickedConfirmPopup");
-
-            var fileNameBlock = new TextBlock
+            var confirmPopup = BuildConfirmPickedJsonPopup(dialog, initialFile, (ok, file) =>
             {
-                Text = Path.GetFileName(currentFile),
-                ToolTip = currentFile,
-                FontSize = 14,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap
-            };
-            System.Windows.Automation.AutomationProperties.SetAutomationId(fileNameBlock, "ConfirmedJsonFileName");
-
-            var reselectBtn = ActionButton(Loc.T("ファイルを選び直す…"), () =>
-            {
-                if (_pickingJson) return;
-                var repicked = PickClientJsonFile(confirmPopup);
-                if (repicked is null) return;
-                currentFile = repicked;
-                fileNameBlock.Text = Path.GetFileName(currentFile);
-                fileNameBlock.ToolTip = currentFile;
-            }, accent: false, glyph: "\uE8E5");
-            reselectBtn.Margin = new Thickness(0);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(reselectBtn, "ReselectJsonInPopupButton");
-
-            var proceedBtn = Dialogs.Action(Loc.T("OK（接続キーの確認へ進む）"), accent: true);
-            proceedBtn.IsDefault = true;
-            System.Windows.Automation.AutomationProperties.SetAutomationId(proceedBtn, "ProceedToVerifyButton");
-            proceedBtn.Click += (_, _) =>
-            {
-                confirmed = true;
-                confirmPopup.Close();
-            };
-
-            var body = Dialogs.Content(confirmPopup, Dialogs.Footer(aside: reselectBtn, proceedBtn));
-            body.Children.Add(Dialogs.Heading(Loc.T("JSON ファイルを選択しました")));
-            body.Children.Add(new TextBlock
-            {
-                Text = Loc.T("選択したファイル："),
-                FontSize = 13,
-                Opacity = 0.78,
-                Margin = new Thickness(0, 0, 0, 6)
+                confirmed = ok;
+                currentFile = file;
             });
-            body.Children.Add(Card(fileNameBlock, 12));
-            body.Children.Add(new TextBlock
-            {
-                Text = Loc.T("続いて OAuth 接続キーの簡易確認を行います（Google アカウントへのログインと Drive の読み書きは購入後に利用できます）。別のファイルを選ぶ場合は「ファイルを選び直す…」を押してください。"),
-                FontSize = 13,
-                Opacity = 0.82,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 10, 0, 4)
-            });
-
-            confirmPopup.Loaded += (_, _) => proceedBtn.Focus();
             Dialogs.Show(confirmPopup);
             return confirmed ? currentFile : null;
         }
 
         async Task PickAndConfirmJsonAsync(string sourceKind, Action onBack)
         {
-            if (_pickingJson || _signingIn || _verifyingClient || closed) return;
+            if (IsAuthBusy || closed) return;
             if (StoreLicense.IsLicensed)
             {
                 if (await RegisterGoogleClientFromJsonAsync() && !closed)
@@ -2808,8 +3034,7 @@ public sealed partial class CryptDriveWindow
 
         showVerifyView = (sourceKind, onBack, readAndValidateClient, selectedFileName) =>
         {
-            if (_verifyingClient || closed) return;
-            _verifyingClient = true;
+            if (closed || !TryEnterAuthFlow(AuthFlowStage.VerifyingClient)) return;
             rebuildCurrentWizardView = null;
 
             const double verifyBtnWidth = 176;
@@ -2820,7 +3045,7 @@ public sealed partial class CryptDriveWindow
             var headingText = isMuse
                 ? Loc.T("6. OAuth 接続キーの簡易確認")
                 : Loc.T("OAuth 接続キーの簡易確認");
-            var descriptionText = Loc.T("選択した JSON ファイルを検査し、Google 認証サーバーで OAuth 接続キーの有効性を簡易確認します（実ログイン・Drive 読み書きは購入後）。");
+            var descriptionText = StoreLicense.IsLicensed ? Loc.T("Google 認証サーバーで OAuth 接続キーの有効性を確認します。") : Loc.T("選択した JSON ファイルを検査し、Google 認証サーバーで OAuth 接続キーの有効性を簡易確認します（実ログイン・Drive 読み書きは購入後）。");
 
             static (Grid Row, Grid IconHost, TextBlock Label) MakeVerifyRow(string text)
             {
@@ -3058,7 +3283,7 @@ public sealed partial class CryptDriveWindow
 
             void RenderSettledVerifyView(bool verified, int failedStep, string? failureMessage)
             {
-                if (closed || _verifyingClient) return;
+                if (closed || IsVerifyingClient) return;
                 var settledCardContent = new StackPanel();
                 settledCardContent.Children.Add(new TextBlock
                 {
@@ -3147,7 +3372,7 @@ public sealed partial class CryptDriveWindow
                     "ApiSetupVerifyPanel",
                     isMuse ? Loc.T("かんたん自動設定（Muse） — 6 / 6") : Loc.T("接続キーの確認"),
                     isMuse ? Loc.T("6. OAuth 接続キーの簡易確認") : Loc.T("OAuth 接続キーの簡易確認"),
-                    Loc.T("選択した JSON ファイルを検査し、Google 認証サーバーで OAuth 接続キーの有効性を簡易確認します（実ログイン・Drive 読み書きは購入後）。"),
+                    StoreLicense.IsLicensed ? Loc.T("Google 認証サーバーで OAuth 接続キーの有効性を確認します。") : Loc.T("選択した JSON ファイルを検査し、Google 認証サーバーで OAuth 接続キーの有効性を簡易確認します（実ログイン・Drive 読み書きは購入後）。"),
                     descriptionAutomationId: null,
                     actionBandContent: null,
                     settledStage,
@@ -3191,12 +3416,18 @@ public sealed partial class CryptDriveWindow
                     var backBtn = FooterNavButton(Loc.T("戻る"), onBack, automationId: "WizardBackButton", left: true);
                     Button actionBtn = sourceKind == "direct"
                         ? FooterNavButton(Loc.T("入力を修正する"), onBack, accent: true, automationId: "VerifyRetryDirectButton")
-                        : FooterAsyncButton(
-                            Loc.T("ファイルを選び直す…"),
-                            () => PickAndConfirmJsonAsync(sourceKind, onBack),
-                            accent: true,
-                            glyph: "\uE8E5",
-                            automationId: "VerifyReselectJsonButton");
+                        : sourceKind == "sister"
+                            ? FooterNavButton(
+                                Loc.T("もう一度試す"),
+                                () => showVerifyView!(sourceKind, onBack, readAndValidateClient, selectedFileName),
+                                accent: true,
+                                automationId: "VerifyRetrySisterButton")
+                            : FooterAsyncButton(
+                                Loc.T("ファイルを選び直す…"),
+                                () => PickAndConfirmJsonAsync(sourceKind, onBack),
+                                accent: true,
+                                glyph: "\uE8E5",
+                                automationId: "VerifyReselectJsonButton");
                     actionBtn.Width = verifyBtnWidth;
                     actionBtn.IsDefault = true;
                     SetView(settledLayout, WizardFooter(backBtn, actionBtn), onPrev: onBack, onNext: null);
@@ -3258,7 +3489,10 @@ public sealed partial class CryptDriveWindow
                         await Task.WhenAll(Google.GoogleAuth.VerifyClientConnectivityAsync(client.Id, client.Secret), Task.Delay(timing.Step2Ms));
                     if (closed) return;
                     if (!Google.GoogleAuth.HasClient || Google.GoogleAccounts.Current.Sessions.Count == 0)
+                    {
                         Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
+                        ClearDismissedSisterClient();
+                    }
                     SetDone(row2.IconHost, row2.Label, Loc.T("Google 認証サーバーで OAuth 接続キーを確認しました"));
                     progressCountText.Text = "2 / 2";
 
@@ -3289,6 +3523,14 @@ public sealed partial class CryptDriveWindow
                     {
                         errActionBtn = FooterNavButton(Loc.T("入力を修正する"), onBack, accent: true, automationId: "VerifyRetryDirectButton");
                     }
+                    else if (sourceKind == "sister")
+                    {
+                        errActionBtn = FooterNavButton(
+                            Loc.T("もう一度試す"),
+                            () => showVerifyView!(sourceKind, onBack, readAndValidateClient, selectedFileName),
+                            accent: true,
+                            automationId: "VerifyRetrySisterButton");
+                    }
                     else
                     {
                         errActionBtn = FooterAsyncButton(
@@ -3309,7 +3551,7 @@ public sealed partial class CryptDriveWindow
                 }
                 finally
                 {
-                    _verifyingClient = false;
+                    ReleaseAuthFlow(AuthFlowStage.VerifyingClient);
                     if (verifyLangPicker is not null) verifyLangPicker.IsEnabled = true;
                 }
 
@@ -3364,7 +3606,7 @@ public sealed partial class CryptDriveWindow
                     {
                         var donePopup = Dialogs.Create(dialog, Loc.T("登録完了"), 460);
                         donePopup.SizeToContent = SizeToContent.Manual;
-                        FitToScreen(donePopup, 460, 245);
+                        FitToScreen(donePopup, 460, 256);
                         System.Windows.Automation.AutomationProperties.SetAutomationId(donePopup, "GoogleSetupVerifyDonePopup");
 
                         var popupPurchaseLink = Dialogs.Link(Loc.T("製品版購入へ進む…"), maxWidth: 200, margin: new Thickness(0));
@@ -3490,20 +3732,53 @@ public sealed partial class CryptDriveWindow
             var demo = standaloneFirstWindow && !StoreLicense.IsLicensed
                 ? FooterNavButton(Loc.T("設定せずにデモドライブを試す"), () =>
                 {
-                    _demoSetupDeferred = true;
+                    _setupPromptStage = SetupPromptStage.DeferredToDemo;
                     closingProgrammatically = true;
                     dialog.Close();
-                    _setupWizardAutoShown = true;
                     ShowAndActivate();
                 }, automationId: "WizardTryDemoButton")
                 : null;
+            UIElement? choiceActionBand = null;
+            if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
+            {
+                var importSisterBtn = ActionButton(
+                    Loc.F("CryptDrive の設定済み接続キーを使う（プロジェクト: {0}）", sister.Project ?? Loc.T("設定済み")),
+                    async () =>
+                    {
+                        if (IsAuthBusy || closed) return;
+                        var activeAccounts = Google.GoogleAccounts.Current.Sessions.Count(session =>
+                            session.State is not (Google.GoogleAccountState.Removed or Google.GoogleAccountState.Unread));
+                        if (StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && activeAccounts > 0)
+                        {
+                            if (await ReplaceGoogleClientCoreAsync(
+                                    () => Google.GoogleAuth.StageClient(sister.Id, sister.Secret, sister.Project),
+                                    activeAccounts,
+                                    fileToOfferDelete: null) && !closed)
+                            {
+                                ClearDismissedSisterClient();
+                                pendingLicenseRebuild = false;
+                                showDoneView!();
+                                return;
+                            }
+                            FlushPendingLicenseRebuild();
+                            return;
+                        }
+                        showVerifyView!("sister", () => showChoiceView!(), () => (sister.Id, sister.Secret, sister.Project), $"{AppBrand.SisterName} (google-client.json)");
+                    },
+                    accent: false,
+                    glyph: "\uE73E");
+                importSisterBtn.Margin = new Thickness(0);
+                importSisterBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                System.Windows.Automation.AutomationProperties.SetAutomationId(importSisterBtn, "WizardChoiceImportSisterJson");
+                choiceActionBand = importSisterBtn;
+            }
             var layout = BuildFixedGuideView(
                 "GoogleSetupWizardChoiceView",
                 Loc.T("セットアップガイド"),
                 title,
                 description,
                 descriptionAutomationId: null,
-                actionBandContent: null,
+                actionBandContent: choiceActionBand,
                 stage);
 
             var selectJsonBtn = ActionButton(
@@ -3583,7 +3858,7 @@ public sealed partial class CryptDriveWindow
 
             async Task SignInManuallyAsync()
             {
-                if (_signingIn || _verifyingClient) return;
+                if (IsSigningIn || IsVerifyingClient) return;
                 var (id, secret) = (clientId.Text.Trim(), clientSecret.Password.Trim());
                 if (id.Length == 0 || secret.Length == 0)
                 {
@@ -3764,20 +4039,7 @@ public sealed partial class CryptDriveWindow
         };
 
         showChoiceView();
-        _activeSetupWizardDialog = dialog;
-        try
-        {
-            Dialogs.Show(dialog);
-        }
-        finally
-        {
-            if (Dialogs.ShowForTesting is null || !dialog.IsVisible)
-            {
-                _setupWizardOpen = false;
-                _activeSetupWizardDialog = null;
-            }
-            if (IsVisible) Refresh();
-        }
+        Dialogs.Show(dialog);
     }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, System.Windows.Media.Imaging.BitmapImage?> ApiGuideImageCache = new(StringComparer.Ordinal);
@@ -3822,32 +4084,25 @@ public sealed partial class CryptDriveWindow
         return null;
     }
 
-    /// <summary>The JSON file picker is open (it is modal, but the tray's flyout can still be clicked while it is).</summary>
-    private bool _pickingJson;
-    /// <summary>An OAuth client connectivity probe is in flight (blocks concurrent clicks and wizard close).</summary>
-    private bool _verifyingClient;
-
     [ThreadStatic] internal static Func<Window?, string?>? PickClientJsonForTesting;
 
     private string? PickClientJsonFile(Window? owner)
     {
-        if (PickClientJsonForTesting is { } testPicker)
+        if (!TryEnterAuthFlow(AuthFlowStage.PickingJson)) return null;
+        try
         {
-            _pickingJson = true;
-            try { return testPicker(owner); }
-            finally { _pickingJson = false; }
+            if (PickClientJsonForTesting is { } testPicker)
+                return testPicker(owner);
+            var picker = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = Loc.T("Google Cloud からダウンロードした JSON ファイルを選択"),
+                Filter = Loc.T("OAuth クライアントの JSON (*.json)|*.json"),
+                InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } profile && Directory.Exists(Path.Combine(profile, "Downloads")) ? Path.Combine(profile, "Downloads") : null
+            };
+            var picked = owner is { IsVisible: true } ? picker.ShowDialog(owner) == true : picker.ShowDialog() == true;
+            return picked ? picker.FileName : null;
         }
-        var picker = new Microsoft.Win32.OpenFileDialog
-        {
-            Title = Loc.T("Google Cloud からダウンロードした JSON ファイルを選択"),
-            Filter = Loc.T("OAuth クライアントの JSON (*.json)|*.json"),
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) is { Length: > 0 } profile && Directory.Exists(Path.Combine(profile, "Downloads")) ? Path.Combine(profile, "Downloads") : null
-        };
-        _pickingJson = true;
-        bool picked;
-        try { picked = owner is { IsVisible: true } ? picker.ShowDialog(owner) == true : picker.ShowDialog() == true; }
-        finally { _pickingJson = false; }
-        return picked ? picker.FileName : null;
+        finally { ReleaseAuthFlow(AuthFlowStage.PickingJson); }
     }
 
     private async void RegisterGoogleClientFromJson()
@@ -3866,7 +4121,7 @@ public sealed partial class CryptDriveWindow
     /// </summary>
     internal async Task<bool> RegisterGoogleClientFromJsonAsync(string? preselectedFile = null)
     {
-        if (_pickingJson || _signingIn || _verifyingClient) return false;
+        if (IsAuthBusy) return false;
         var registry = Google.GoogleAccounts.Current;
         int Accounts() => registry.Sessions.Count(session => session.State is not (Google.GoogleAccountState.Removed or Google.GoogleAccountState.Unread));
         var replacing = StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && Accounts() > 0;
@@ -3880,7 +4135,7 @@ public sealed partial class CryptDriveWindow
             Dialogs.Message(DialogOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(openFile));
             return false;
         }
-        if (!StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && !_setupWizardOpen && !Dialogs.Confirm(
+        if (!StoreLicense.IsLicensed && Google.GoogleAuth.HasClient && !IsSetupWizardOpen && !Dialogs.Confirm(
                 DialogOwner,
                 Loc.T("接続キー（JSON）は登録済みです"),
                 Loc.T("すでに Google ドライブの接続キー（JSON）が登録されています。新しく登録すると、現在の接続キーは上書きされます。\n\n別の JSON キーに入れ替えますか？"),
@@ -3921,9 +4176,9 @@ public sealed partial class CryptDriveWindow
     /// </summary>
     private async Task<bool> RunUnlicensedClientVerificationDialogAsync(Func<(string Id, string Secret, string? Project)> readAndValidateClient)
     {
+        if (!TryEnterAuthFlow(AuthFlowStage.VerifyingClient)) return false;
         if (Dialogs.ShowForTesting is not null)
         {
-            _verifyingClient = true;
             try
             {
                 var client = readAndValidateClient();
@@ -3936,10 +4191,9 @@ public sealed partial class CryptDriveWindow
                 Dialogs.Message(DialogOwner, Loc.T("接続キーを確認できませんでした"), error.Message);
                 return false;
             }
-            finally { _verifyingClient = false; }
+            finally { ReleaseAuthFlow(AuthFlowStage.VerifyingClient); }
         }
 
-        _verifyingClient = true;
         try
         {
             var greenBrush = (Brush)new BrushConverter().ConvertFromString("#16A34A")!;
@@ -4056,12 +4310,17 @@ public sealed partial class CryptDriveWindow
                     SetActive(row2.Icon, row2.Label);
                     await Task.WhenAll(Google.GoogleAuth.VerifyClientConnectivityAsync(client.Id, client.Secret), Task.Delay(650));
                     if (!Google.GoogleAuth.HasClient || Google.GoogleAccounts.Current.Sessions.Count == 0)
+                    {
                         Google.GoogleAuth.RegisterClient(client.Id, client.Secret, client.Project);
+                        ClearDismissedSisterClient();
+                    }
                     SetDone(row2.Icon, row2.Label, Loc.T("Google 認証サーバーで OAuth 接続キーを確認しました"));
 
                     progress.IsIndeterminate = false;
                     progress.Value = 100;
-                    summary.Text = Loc.T("OAuth 接続キーの簡易確認が完了しました！（実ログイン・Drive 読み書きは購入後に利用できます）");
+                    summary.Text = StoreLicense.IsLicensed
+                        ? Loc.T("接続キー（JSON）を有効にしました。「Google にログイン」からログインできます。")
+                        : Loc.T("OAuth 接続キーの簡易確認が完了しました！（実ログイン・Drive 読み書きは購入後に利用できます）");
                     summary.Foreground = greenBrush;
                     summary.Visibility = Visibility.Visible;
                     succeeded = true;
@@ -4088,7 +4347,7 @@ public sealed partial class CryptDriveWindow
             Dialogs.Show(verifyDialog);
             return succeeded;
         }
-        finally { _verifyingClient = false; }
+        finally { ReleaseAuthFlow(AuthFlowStage.VerifyingClient); }
     }
 
     /// <summary>
@@ -4159,9 +4418,9 @@ public sealed partial class CryptDriveWindow
     private void OfferToDeleteClientJson(string file)
     {
         if (!Google.GoogleAccount.IsSignedIn || !Google.GoogleAuth.HasClient || !File.Exists(file)) return;
-        if (Dialogs.Choose(DialogOwner, Loc.T("ダウンロード元の JSON ファイルをどうしますか？"),
+        if (!Dialogs.Confirm(DialogOwner, Loc.T("ダウンロード元の JSON ファイルをどうしますか？"),
                 Loc.F("Google ドライブへのログインが完了し、接続キーをこの PC の PlainDrive 内に保存しました（後から「アカウント」画面で書き出すこともできます）。\n\n※ Google Cloud の仕様上、同じ JSON ファイルを後から再ダウンロードすることはできません。PC の買い替えや 2 台目の PC に備えて安全な場所に保管する場合は「残しておく」を選んでください。「ダウンロード」フォルダー（{0}）にそのまま残したくない場合のみ削除してください。", file),
-                [Loc.T("ダウンロード元の JSON を削除する")], cancelText: Loc.T("残しておく")) != 0)
+                Loc.T("ダウンロード元の JSON を削除する"), cancelFirst: true, cancelText: Loc.T("残しておく")))
             return;
         try
         {
@@ -4177,7 +4436,7 @@ public sealed partial class CryptDriveWindow
     /// <summary>Exports the currently registered Google OAuth client JSON for backup to another PC or safe storage.</summary>
     private void ExportGoogleClientJson()
     {
-        if (_pickingJson || !Google.GoogleAuth.HasClient) return;
+        if (!Google.GoogleAuth.HasClient || !TryEnterAuthFlow(AuthFlowStage.PickingJson)) return;
         var picker = new Microsoft.Win32.SaveFileDialog
         {
             Title = Loc.T("登録中の Google API 接続キー（JSON）をバックアップ"),
@@ -4186,11 +4445,10 @@ public sealed partial class CryptDriveWindow
                 ? $"{AppBrand.UriScheme}-google-client-{proj}.json"
                 : $"{AppBrand.UriScheme}-google-client.json"
         };
-        _pickingJson = true;
         bool picked;
         var owner = DialogOwner;
         try { picked = owner is { IsVisible: true } ? picker.ShowDialog(owner) == true : picker.ShowDialog() == true; }
-        finally { _pickingJson = false; }
+        finally { ReleaseAuthFlow(AuthFlowStage.PickingJson); }
         if (!picked) return;
         try
         {
@@ -4219,11 +4477,12 @@ public sealed partial class CryptDriveWindow
                 Loc.T("Google アカウントへのログインと Google ドライブのマウントは、製品版ライセンスをご購入いただくと利用できます。"));
             return false;
         }
-        if (_signingIn)
+        if (IsSigningIn)
         {
             if (_activeSignInDialog is { IsVisible: true } active) active.Activate();
             return false;
         }
+        if (IsAuthBusy) return false;
         return await SignInToGoogleCoreAsync(request, register, showCompletionDialog);
     }
 
@@ -4464,7 +4723,7 @@ public sealed partial class CryptDriveWindow
         var imgFrame = new Border
         {
             Child = slideImage,
-            Height = 288,
+            Height = 264,
             Background = Brushes.White,
             BorderBrush = new SolidColorBrush(Color.FromRgb(0xD1, 0xD5, 0xDB)),
             BorderThickness = new Thickness(1),
@@ -4567,11 +4826,10 @@ public sealed partial class CryptDriveWindow
 
     private async Task<bool> SignInToGoogleCoreAsync(Google.GoogleSignInRequest request, Action? register, bool showCompletionDialog = true)
     {
+        if (!TryEnterAuthFlow(AuthFlowStage.SigningIn)) return false;
         var signedIn = false;
         string? signedInEmail = null;
         Google.GoogleAccountSession? signedInSession = null;
-        _signingIn = true;
-        _signInRetryable = false;
         _signInUrl = null;
         using var cancel = new CancellationTokenSource();
         Page? returnTo = null;
@@ -4786,8 +5044,8 @@ public sealed partial class CryptDriveWindow
                         TryOpenBrowser(address);
                     }, reason => dialog.Dispatcher.BeginInvoke(() =>
                     {
-                        if (dialogClosed || !_signingIn) return;
-                        _signInRetryable = true;
+                        if (dialogClosed || !IsSigningIn) return;
+                        _authFlow = AuthFlowStage.SignInRetryable;
                         errorText.Text = Loc.F("ログインできませんでした：{0}", reason);
                         errorText.Visibility = Visibility.Visible;
                         SetWaitingUi(false);
@@ -4830,9 +5088,9 @@ public sealed partial class CryptDriveWindow
             startButton.Click += (_, _) =>
             {
                 startedOnce = true;
-                if (_signInRetryable && _signInUrl is { Length: > 0 } waitingUrl)
+                if (_authFlow == AuthFlowStage.SignInRetryable && _signInUrl is { Length: > 0 } waitingUrl)
                 {
-                    _signInRetryable = false;
+                    _authFlow = AuthFlowStage.SigningIn;
                     errorText.Visibility = Visibility.Collapsed;
                     SetWaitingUi(true);
                     TrayApplication.SetSandboxOAuthActive(true);
@@ -4869,8 +5127,7 @@ public sealed partial class CryptDriveWindow
             if (!signedIn) TrayApplication.ReleaseSandboxOAuthActive();
             else TrayApplication.ScheduleSandboxOAuthExpiry();
             _activeSignInDialog = null;
-            _signingIn = false;
-            _signInRetryable = false;
+            if (IsSigningIn) _authFlow = AuthFlowStage.Idle;
             // (a staged JSON key whose sign-in did not work goes: the key registered and every account stay as they were, E-5)
             if (request.UsePendingClient && !signedIn) Google.GoogleAuth.DiscardPendingClient();
         }
@@ -4936,7 +5193,7 @@ public sealed partial class CryptDriveWindow
                 }
                 finally { ShowActivated = prev; }
             }
-            if (!_setupWizardOpen && showCompletionDialog && reopenPopup is null)
+            if (!IsSetupWizardOpen && showCompletionDialog && reopenPopup is null)
                 Dialogs.Message(DialogOwner, Loc.T("ログイン完了"), Loc.F("{0} で Google ドライブに接続しました。", signedInEmail), buttonText: Loc.T("OK"));
             if (reopenPopup == Page.AddVault) OpenAddVaultDialog();
             else if (reopenPopup == Page.CreateVault) OpenCreateVaultDialog();
@@ -5041,7 +5298,7 @@ public sealed partial class CryptDriveWindow
 
     private async Task PromptSignInBeforeVaultDialogAsync()
     {
-        if (_signingIn || _setupWizardOpen) return;
+        if (IsSigningIn || IsSetupWizardOpen) return;
         if (Dialogs.ShowForTesting is null && !IsVisible) return;
 
         var hasClient = Google.GoogleAuth.HasClient;
@@ -5102,14 +5359,13 @@ public sealed partial class CryptDriveWindow
         var window = Dialogs.Create(DialogOwner ?? this, Loc.T("ドライブを追加"), AddVaultDialogWidth);
         window.MaxHeight = Math.Max(320, ModernChrome.WorkAreaOf(window).Height - 2 * ScreenMargin);
         var cancelBtn = Dialogs.Action(Loc.T("キャンセル"), accent: false, resourceHost: window);
-        cancelBtn.IsCancel = true;
+        System.Windows.Automation.AutomationProperties.SetAutomationId(cancelBtn, "AddDriveCancelButton");
         cancelBtn.Click += (_, _) => window.Close();
 
         var confirmBtn = Dialogs.Action(Loc.T("追加してマウント"), accent: true, resourceHost: window);
-        confirmBtn.IsDefault = true;
         System.Windows.Automation.AutomationProperties.SetAutomationId(confirmBtn, "AddDriveConfirmButton");
 
-        var footer = Dialogs.Footer(cancelBtn, confirmBtn);
+        var footer = Dialogs.RoleFooter(window, back: cancelBtn, accept: confirmBtn);
         footer.Padding = new Thickness(24, 6, 24, 8);
         var root = new DockPanel { LastChildFill = true };
         DockPanel.SetDock(footer, Dock.Bottom);

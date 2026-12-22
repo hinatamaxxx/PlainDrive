@@ -48,9 +48,14 @@ public static class AppIcon
         ? ExtractIconFile(ResourcePrefix + DevExplorerIconFileName, DevExplorerIconFileName)
         : ExtractIconFile(ResourcePrefix + ExplorerIconFileName, ExplorerIconFileName);
 
+    internal static string SandboxIconCacheFolder => Path.Combine(Path.GetTempPath(), AppBrand.Name + "-icons");
+
     private static string ExtractIconFile(string resourceName, string fileName)
     {
-        var folder = IconFolderForTesting ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.AppDataFolderName);
+        var folder = IconFolderForTesting
+            ?? (TrayApplication.IsSandboxMode
+                ? SandboxIconCacheFolder
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.AppDataFolderName));
         var path = Path.Combine(folder, fileName);
         using var stream = typeof(AppIcon).Assembly.GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException($"Embedded icon resource '{resourceName}' is missing.");

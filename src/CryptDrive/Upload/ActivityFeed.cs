@@ -115,9 +115,10 @@ public sealed class ActivityLog
 
     private void AddRange(IReadOnlyList<ActivityRecord> records, Func<ActivityRecord, bool>? replaces = null)
     {
-        if (records.Count == 0 || Accepts is { } accepts && !accepts(records[0].VaultId)) return;
+        if (records.Count == 0) return;
         lock (_gate)
         {
+            if (Accepts is { } accepts && !accepts(records[0].VaultId)) return;
             if (replaces is not null) _records.RemoveAll(record => replaces(record));
             _records.InsertRange(0, records);
             if (_records.Count > Capacity) _records.RemoveRange(Capacity, _records.Count - Capacity);
@@ -166,13 +167,17 @@ public sealed class ActivityLog
         var now = Now;
         lock (_gate)
         {
-            if (_records.Any(existing => existing.Kind == ActivityKind.Deleted && existing.VaultId == vaultId && !existing.IsSummary
+            if (Accepts is { } accepts && !accepts(vaultId)) return;
+            if (_records.Any(existing => existing.Kind == ActivityKind.Deleted && existing.VaultId == vaultId && existing.IsDirectory && !existing.IsSummary
                                          && path.StartsWith(existing.Path + "/", StringComparison.Ordinal) && now - existing.Timestamp < DedupWindow))
                 return;
+            if (isDirectory)
+                _records.RemoveAll(existing => existing.Kind == ActivityKind.Deleted && existing.VaultId == vaultId
+                                               && existing.Path.StartsWith(path + "/", StringComparison.Ordinal) && now - existing.Timestamp < DedupWindow);
+            _records.Insert(0, new ActivityRecord(vaultId, ActivityKind.Deleted, NameOf(path, false), path, isDirectory, ParentOf(path), now));
+            if (_records.Count > Capacity) _records.RemoveRange(Capacity, _records.Count - Capacity);
         }
-        AddRange([new ActivityRecord(vaultId, ActivityKind.Deleted, NameOf(path, false), path, isDirectory, ParentOf(path), now)],
-            existing => existing.Kind == ActivityKind.Deleted && existing.VaultId == vaultId
-                        && existing.Path.StartsWith(path + "/", StringComparison.Ordinal) && now - existing.Timestamp < DedupWindow);
+        Changed?.Invoke();
     }
 
     /// <summary>Takes away the failure lines of a path (it went through after all).</summary>

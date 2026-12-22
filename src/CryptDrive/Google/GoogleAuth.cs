@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -82,6 +83,8 @@ public sealed class GoogleAuth
     /// <summary>For the tests: other files, for the test that sets them only (this PC's sign-in is never touched).</summary>
     internal static readonly AsyncLocal<string?> ClientFileForTesting = new();
     internal static readonly AsyncLocal<string?> TokenFileForTesting = new();
+    /// <summary>For the tests: explicit candidate paths for sister app client detection.</summary>
+    internal static readonly AsyncLocal<IReadOnlyList<string>?> SisterClientCandidatesForTesting = new();
 
     /// <summary>For the tests: the folder of the client and the single-slot sign-in for every test (never this PC's own).</summary>
     internal static string? AllTestsFolder { get; set; }
@@ -107,6 +110,109 @@ public sealed class GoogleAuth
             try { return HasClient ? ReadClientJson(File.ReadAllText(ClientFile)).Id : null; }
             catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
         }
+    }
+
+    private const int MaxSisterClientFileBytes = 64 * 1024;
+
+    /// <summary>
+    /// Candidate paths where the sister app's <c>google-client.json</c> may exist (MSIX LocalCache\Roaming and
+    /// unpackaged %APPDATA%). Under test isolation (unless <see cref="SisterClientCandidatesForTesting"/> is set),
+    /// returns an empty list so tests never touch the developer PC's real profile directories.
+    /// </summary>
+    internal static IReadOnlyList<string> SisterClientCandidatePaths()
+    {
+        if (SisterClientCandidatesForTesting.Value is { } testPaths)
+            return testPaths;
+
+        // Test isolation guard: never scan real %APPDATA% / %LOCALAPPDATA%\Packages during automated tests.
+        if (ClientFileForTesting.Value is not null || AllTestsFolder is not null || Upload.AppSettings.PathForTesting.Value is not null)
+            return [];
+
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new List<string>(4);
+        void AddCandidate(string? path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return;
+            try
+            {
+                var full = Path.GetFullPath(path);
+                if (seen.Add(full)) paths.Add(full);
+            }
+            catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException or SecurityException)
+            {
+            }
+        }
+
+        var userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+
+        if (!string.IsNullOrWhiteSpace(userProfile))
+            AddCandidate(Path.Combine(userProfile, "AppData", "Local", "Packages", AppBrand.SisterStoreFamilyName, "LocalCache", "Roaming", AppBrand.SisterAppDataFolderName, "google-client.json"));
+        if (!string.IsNullOrWhiteSpace(localAppData))
+            AddCandidate(Path.Combine(localAppData, "Packages", AppBrand.SisterStoreFamilyName, "LocalCache", "Roaming", AppBrand.SisterAppDataFolderName, "google-client.json"));
+        if (!string.IsNullOrWhiteSpace(appData))
+            AddCandidate(Path.Combine(appData, AppBrand.SisterAppDataFolderName, "google-client.json"));
+        if (!string.IsNullOrWhiteSpace(userProfile))
+            AddCandidate(Path.Combine(userProfile, "AppData", "Roaming", AppBrand.SisterAppDataFolderName, "google-client.json"));
+
+        return paths;
+    }
+
+    /// <summary>
+    /// Safely probes sister app <c>google-client.json</c> locations (read-only, rejecting symlinks/junctions and
+    /// oversized files) and returns the most recently modified valid desktop OAuth client, or <c>null</c>.
+    /// </summary>
+    public static SisterClientInfo? TryFindSisterClient(bool excludeRegisteredClient = true)
+    {
+        string? ownClientPath = null;
+        try { ownClientPath = Path.GetFullPath(ClientFile); }
+        catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException or SecurityException) { }
+
+        (SisterClientInfo Info, DateTime LastWriteUtc)? best = null;
+        foreach (var candidate in SisterClientCandidatePaths())
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) continue;
+            try
+            {
+                var fullPath = Path.GetFullPath(candidate);
+                if (ownClientPath is not null && string.Equals(fullPath, ownClientPath, StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                var info = new FileInfo(fullPath);
+                if (!info.Exists) continue;
+                if ((info.Attributes & (FileAttributes.ReparsePoint | FileAttributes.Directory)) != 0) continue;
+                if (info.Directory is not { } dir || !dir.Exists || (dir.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (info.Length <= 0 || info.Length > MaxSisterClientFileBytes) continue;
+
+                using var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                if (stream.Length <= 0 || stream.Length > MaxSisterClientFileBytes) continue;
+                var buffer = new byte[MaxSisterClientFileBytes + 1];
+                var totalRead = 0;
+                while (totalRead < buffer.Length)
+                {
+                    var read = stream.Read(buffer, totalRead, buffer.Length - totalRead);
+                    if (read == 0) break;
+                    totalRead += read;
+                }
+                if (totalRead <= 0 || totalRead > MaxSisterClientFileBytes) continue;
+
+                using var memory = new MemoryStream(buffer, 0, totalRead, writable: false);
+                using var reader = new StreamReader(memory, Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+                var (id, secret, project) = ReadClientJson(reader.ReadToEnd());
+                var lastWriteUtc = info.LastWriteTimeUtc;
+                if (best is null || lastWriteUtc > best.Value.LastWriteUtc)
+                    best = (new SisterClientInfo(AppBrand.SisterName, fullPath, id, secret, project), lastWriteUtc);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or SecurityException or ArgumentException or NotSupportedException)
+            {
+            }
+        }
+
+        if (best is null) return null;
+        if (excludeRegisteredClient && RegisteredClientId is { } ownId && string.Equals(ownId, best.Value.Info.Id, StringComparison.Ordinal))
+            return null;
+        return best.Value.Info;
     }
 
     /// <summary>Whether this instance holds a sign-in (single-slot use only).</summary>
@@ -813,6 +919,9 @@ public sealed class GoogleAuth
         .GroupBy(part => Uri.UnescapeDataString(part[0]))
         .ToDictionary(group => group.Key, group => group.First() is { Length: > 1 } part ? Uri.UnescapeDataString(part[1].Replace('+', ' ')) : "");
 }
+
+/// <summary>Detected desktop OAuth client from the sister app (<see cref="AppBrand.SisterName"/>).</summary>
+public sealed record SisterClientInfo(string AppName, string SourcePath, string Id, string Secret, string? Project);
 
 /// <summary>What a browser sign-in got from Google, every part checked, before anything is kept (案A).</summary>
 /// <param name="RefreshToken">Null when Google left it out (or sent a blank one): the account's own may go on (same subject and client).</param>

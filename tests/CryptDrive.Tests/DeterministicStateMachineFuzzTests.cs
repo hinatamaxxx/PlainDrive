@@ -1354,13 +1354,13 @@ public sealed partial class DeterministicStateMachineFuzzTests(ITestOutputHelper
             Assert.True(provider.IsTransferring);
             Assert.False(provider.IsActivelyMovingData); // Idle pending save does NOT block PC sleep or disconnect!
             Assert.Null(ops.FindFileInUse('Z', null));   // Closed pending save does NOT appear as open file in use!
-            Assert.Empty(notifications);                 // Transient offline save does not spam notification before unmount.
+            Assert.Single(notifications);                // HIGH-3: Transient offline save notifies immediately when queued in RAM.
 
             var bufs = ops.SnapshotPendingSaveBuffersForTesting();
             Assert.Single(bufs);
             Assert.False(IsAllZero(bufs[0]));
 
-            // StopAsync attempts final flush (still offline), then DrainAndDisposeAsync MUST notify and zero RAM.
+            // StopAsync attempts final flush (still offline), then DrainAndDisposeAsync zeroes RAM without duplicate notification spam.
             await provider.StopAsync();
 
             Assert.Equal(0, ops.PendingSaveCount);

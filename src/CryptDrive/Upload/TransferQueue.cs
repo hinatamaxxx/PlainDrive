@@ -907,7 +907,7 @@ public sealed class TransferQueue
                 var target = Combine(destination, names[index]);
                 // (whether anything of this item stayed behind: then nothing of it is moved to the Recycle Bin)
                 var skipped = skippedTop[index];
-                var sent = new List<LocalCleanup.Verified>();
+                var sent = new List<(LocalCleanup.Verified Receipt, long PreLength, DateTime PreLastWriteUtc)>();
                 var written = 0;
                 foreach (var (file, to, _) in files.Where(item => item.Top == index))
                 {
@@ -999,6 +999,16 @@ public sealed class TransferQueue
                             Progress(shown);
                         }
                         // Only compute full-file SHA-256 receipts when deleting cut sources (Contract E); normal copy/drop skips redundant hashing.
+                        (long Length, DateTime LastWriteUtc)? preUploadSnapshot = null;
+                        if (canRemoveSources && file.LocalPath is { Length: > 0 } preLocalPath)
+                        {
+                            try
+                            {
+                                var fi = new FileInfo(preLocalPath);
+                                if (fi.Exists) preUploadSnapshot = (fi.Length, fi.LastWriteTimeUtc);
+                            }
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                        }
                         var pausable = new PausableSource(file, job, token);
                         HashingSource? hashed = canRemoveSources ? new HashingSource(pausable) : null;
                         Explorer.ITransferSource uploadSource = hashed is not null ? hashed : pausable;
@@ -1023,8 +1033,9 @@ public sealed class TransferQueue
                             // the object and version the vault confirmed for them. Never from the path afterwards: a file put in
                             // its place since, however alike, is another file. Nothing confirmed, or no such handle: no receipt)
                             if (landed is { ObjectId: not null, Version: not null } &&
+                                preUploadSnapshot is { } preSnap &&
                                 hashed is not null && hashed.Opened is { } opened && hashed.Sent is { } sentContent)
-                                sent.Add(LocalCleanup.Verified.FromSend(opened, sentContent.Sha256, sentContent.Count));
+                                sent.Add((LocalCleanup.Verified.FromSend(opened, sentContent.Sha256, sentContent.Count), preSnap.Length, preSnap.LastWriteUtc));
                             copied = SaturatingAdd(before, length);
                             sentBytes = SaturatingAdd(beforeSent, length);
                             break;
@@ -1081,11 +1092,22 @@ public sealed class TransferQueue
                 if (!(skipped && !source.IsDirectory) && !(skippedTop[index] && written == 0)) job.Made(target, source.IsDirectory);
                 if (deleteSources && source.LocalPath is { } path)
                 {
-                    // (a file sent without a receipt never goes: it is counted with those the cleanup kept)
+                    // (a file sent without a receipt or whose local Length/LastWriteTimeUtc changed never goes: counted with kept)
                     if (canRemoveSources && !skipped && !HoldsLeftOut(path, localOnly))
                     {
                         await job.WaitIfPausedAsync(token);
-                        kept += written - sent.Count + RecycleSent(sent, folderIds[index]);
+                        var verifiedStillMatching = new List<LocalCleanup.Verified>(sent.Count);
+                        foreach (var (receipt, preLen, preWriteUtc) in sent)
+                        {
+                            try
+                            {
+                                var liveInfo = new FileInfo(receipt.Path);
+                                if (liveInfo.Exists && liveInfo.Length == preLen && liveInfo.LastWriteTimeUtc == preWriteUtc)
+                                    verifiedStillMatching.Add(receipt);
+                            }
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                        }
+                        kept += written - verifiedStillMatching.Count + RecycleSent(verifiedStillMatching, folderIds[index]);
                     }
                     else
                         kept += written > 0 ? written : (!canRemoveSources && source.IsDirectory ? 1 : 0);
@@ -1419,11 +1441,18 @@ public sealed class TransferQueue
             async Task Collect(Explorer.VaultFsItem item, string local, int depth)
             {
                 token.ThrowIfCancellationRequested();
+                if (!item.IsDirectory) { taken.Add(local); files.Add((item, local)); return; }
+                if (depth >= CryptDrive.Vault.DriveNameCodec.MaxDepth) { taken.Add(local); folders.Add(local); return; }
+                IReadOnlyList<Explorer.VaultFsItem> children;
+                try { children = await fileSystem.ListAsync(item.Path, token); }
+                catch (DirectoryNotFoundException error) when (depth > 0)
+                {
+                    Console.Error.WriteLine($"Skipping unresolvable folder during SaveToPc: {Windows.AppLog.Describe(error)}");
+                    return;
+                }
                 taken.Add(local);
-                if (!item.IsDirectory) { files.Add((item, local)); return; }
                 folders.Add(local);
-                if (depth >= CryptDrive.Vault.DriveNameCodec.MaxDepth) return;
-                foreach (var child in await fileSystem.ListAsync(item.Path, token))
+                foreach (var child in children)
                     // (two names of a vault folder that differ by case only are one name on this PC: the second gets " (2)")
                     if (CryptDrive.Vault.DriveNameCodec.IsSafeName(child.Name)) await Collect(child, FreeLocalName(local, child.Name, taken, child.IsDirectory), depth + 1);
             }
@@ -1519,7 +1548,17 @@ public sealed class TransferQueue
                         }
                     }
                 }
-                finally { if (made && File.Exists(partial)) File.Delete(partial); }
+                finally
+                {
+                    if (made && File.Exists(partial))
+                    {
+                        try { File.Delete(partial); }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        {
+                            Console.Error.WriteLine($"Could not delete partial download file: {Windows.AppLog.Describe(error)}");
+                        }
+                    }
+                }
                 var fileAdvance = Math.Max(Math.Max(0L, item.Size), written);
                 done = Math.Max(done, SaturatingAdd(before, fileAdvance));
                 if (done > total) total = done;

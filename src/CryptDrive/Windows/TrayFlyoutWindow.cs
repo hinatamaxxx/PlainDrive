@@ -66,17 +66,17 @@ public sealed class TrayFlyoutWindow : Window
     private readonly TrayFlyoutActions _actions;
     private readonly Grid _root = new();
     private readonly TextBlock _status = new() { FontSize = 12, Opacity = 0.75, TextTrimming = TextTrimming.CharacterEllipsis };
-    private readonly StackPanel _feed = new() { Margin = new Thickness(6, 0, 6, 8) };
+    private readonly StackPanel _feed = new() { Margin = new Thickness(8, 0, 8, 8) };
     private readonly ScrollViewer _feedScroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
     private readonly FrameworkElement _empty;
     /// <summary>The texts built once (the rest is built each time it is shown): set again when the language changes.</summary>
-    private readonly TextBlock _activityTitle = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 12, 16, 6) };
+    private readonly TextBlock _activityTitle = new() { FontSize = 13, FontWeight = FontWeights.SemiBold, Margin = new Thickness(16, 12, 16, 8) };
     private readonly TextBlock _emptyTitle = new() { FontSize = 15, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _emptyText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 6, 0, 0) };
+    private readonly TextBlock _emptyText = new() { TextWrapping = TextWrapping.Wrap, TextAlignment = TextAlignment.Center, FontSize = 12, Opacity = 0.7, Margin = new Thickness(0, 8, 0, 0) };
     private Button? _folderButton;
     private Button? _gearButton;
     private Button? _moreButton;
-    private readonly StackPanel _footer = new() { Margin = new Thickness(16, 10, 16, 12) };
+    private readonly StackPanel _footer = new() { Margin = new Thickness(16, 12, 16, 12) };
     private readonly Dictionary<string, ActivityRow> _rows = new(StringComparer.Ordinal);
     private AppSettings _settings = AppSettings.Load();
     private DateTime _hiddenAt = DateTime.MinValue;
@@ -247,7 +247,7 @@ public sealed class TrayFlyoutWindow : Window
 
     private Grid TopBar()
     {
-        var bar = new Grid { Margin = new Thickness(16, 14, 10, 12) };
+        var bar = new Grid { Margin = new Thickness(16, 12, 12, 12) };
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         bar.ColumnDefinitions.Add(new ColumnDefinition());
         bar.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });

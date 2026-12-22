@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using CryptDrive.Explorer;
 using CryptDrive.Google;
+using CryptDrive.Upload;
 using CryptDrive.Vault;
 using CryptDrive.Windows;
 using DokanNet;
@@ -14,8 +15,15 @@ using DokanFileAccess = DokanNet.FileAccess;
 
 namespace CryptDrive.Tests;
 
-public sealed partial class PlainDriveCoreTests
+public sealed partial class PlainDriveCoreTests : IDisposable
 {
+    private readonly string _root = Directory.CreateDirectory(Path.Combine(TestIsolation.Root, "pd-core-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_root, recursive: true); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
     // ---------------------------------------------------------------- Fake Drive HTTP Handler
 
     private sealed partial class FakePassthroughDrive : HttpMessageHandler
@@ -61,7 +69,9 @@ public sealed partial class PlainDriveCoreTests
         public int CopyRequests;
         public bool ForbidRevisionReads;
         public bool OmitHeadRevision;
+        public bool CorruptUploadedMd5;
         public Func<HttpRequestMessage, Task>? BeforeRequest;
+        public Func<HttpRequestMessage, HttpResponseMessage?>? CustomResponse;
         public Func<HttpRequestMessage, HttpResponseMessage, Task>? AfterRequest;
         public Func<long, byte[], HttpContent?>? CustomRangeContent;
         public Func<string, HttpStatusCode?>? CopyErrorForId;
@@ -158,7 +168,7 @@ public sealed partial class PlainDriveCoreTests
                 ["modifiedTime"] = node.Modified.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
                 ["parents"] = node.Parent is null ? null : new JsonArray(node.Parent),
                 ["trashed"] = node.Trashed,
-                ["md5Checksum"] = isBinary ? Convert.ToHexString(MD5.HashData(node.Content)).ToLowerInvariant() : null,
+                ["md5Checksum"] = isBinary ? (CorruptUploadedMd5 ? "00000000000000000000000000000000" : Convert.ToHexString(MD5.HashData(node.Content)).ToLowerInvariant()) : null,
                 ["version"] = node.Version.ToString(),
                 ["headRevisionId"] = isBinary && !OmitHeadRevision ? node.HeadRevision : null,
                 ["webViewLink"] = node.WebViewLink
@@ -194,6 +204,7 @@ public sealed partial class PlainDriveCoreTests
         private async Task<HttpResponseMessage> SendCoreAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             if (BeforeRequest is not null) await BeforeRequest(request).ConfigureAwait(false);
+            if (CustomResponse?.Invoke(request) is { } customResponse) return customResponse;
 
             var uri = request.RequestUri!;
             var path = uri.AbsolutePath;
@@ -1668,15 +1679,18 @@ public sealed partial class PlainDriveCoreTests
         var binBEntry = Assert.Single(list, e => e.ObjectId == "binB");
         Assert.NotEqual(binAEntry.Revision, binBEntry.Revision);
 
-        // Move docA and binA out on another device so docB / binB promote to the clean display names.
+        // Move docA and binA out on another device.
         docA.Parent = archive.Id;
         binA.Parent = archive.Id;
 
-        Assert.False(await backend.DeleteVersionAsync("Spec.url", docAEntry.Revision!));
+        // Owner A2: Google Docs .url shortcuts are read-only and cannot be deleted from PlainDrive.
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => backend.DeleteVersionAsync("Spec.url", docAEntry.Revision!));
         Assert.False(docB.Trashed);
         Assert.False(docA.Trashed);
 
-        Assert.False(await backend.DeleteVersionAsync("same.bin", binAEntry.Revision!));
+        // Fresh backend deterministically promotes binB to "same.bin", yet version token includes binA's item id so binB is never trashed.
+        await using var freshBackend = new PassthroughDriveBackend(drive.CreateApi(), "root", showGoogleDocsShortcuts: () => true);
+        Assert.False(await freshBackend.DeleteVersionAsync("same.bin", binAEntry.Revision!));
         Assert.False(binB.Trashed);
         Assert.False(binA.Trashed);
     }
@@ -1809,15 +1823,15 @@ public sealed partial class PlainDriveCoreTests
             into: null);
         await upload1Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Move A out and refresh root so B promotes to the clean path "Docs".
+        // Move A out and refresh root: HIGH-4 keeps B's session-pinned name "Docs (~fld_a41_)" in this mounted session.
         folderA.Parent = archive.Id;
-        var promotedRoot = await backend.ListChildrenNowAsync("");
-        var promotedB = Assert.Single(promotedRoot, e => e.ObjectId == folderB.Id);
-        Assert.Equal("Docs", promotedB.Path);
+        var refreshedRoot = await backend.ListChildrenNowAsync("");
+        var pinnedB = Assert.Single(refreshedRoot, e => e.ObjectId == folderB.Id);
+        Assert.Equal(bEntry.Path, pinnedB.Path);
 
-        // Second writer targets the promoted path "Docs/new.txt" — must serialize on the SAME (Bid, "new.txt") gate.
+        // Second writer targets B's pinned path — must serialize on the SAME (Bid, "new.txt") gate.
         var secondWrite = fs.WriteConfirmedCreateOnlyAsync(
-            "Docs/new.txt",
+            bEntry.Path + "/new.txt",
             new MemoryTransferSource("new.txt", "SECOND-B"u8.ToArray()),
             into: null);
         await Task.Delay(50);
@@ -1828,10 +1842,14 @@ public sealed partial class PlainDriveCoreTests
 
         var created = await firstWrite;
         Assert.NotNull(created);
-        Assert.Equal("Docs/new.txt", created.Path);
-        Assert.True(backend.Index.Entries.ContainsKey("Docs/new.txt"));
-        Assert.False(backend.Index.Entries.ContainsKey(bEntry.Path + "/new.txt"));
+        Assert.Equal(bEntry.Path + "/new.txt", created.Path);
+        Assert.True(backend.Index.Entries.ContainsKey(bEntry.Path + "/new.txt"));
         await Assert.ThrowsAsync<StorageConflictException>(() => secondWrite);
+
+        // Fresh backend deterministically gives sole survivor B the clean base name "Docs".
+        await using var freshBackend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        var freshRoot = await freshBackend.ListChildrenNowAsync("");
+        Assert.Equal("Docs", Assert.Single(freshRoot, e => e.ObjectId == folderB.Id).Path);
 
         var bFiles = drive.Nodes.Values.Where(n => n.Parent == folderB.Id && n.Name == "new.txt" && !n.Trashed).ToList();
         var sole = Assert.Single(bFiles);
@@ -2165,18 +2183,19 @@ public sealed partial class PlainDriveCoreTests
         var uploadTask = backend.PutVersionEntryAsync("Docs/new.txt", new MemoryStream("DEMOTED"u8.ToArray()), expected: null, modifiedUtc: null);
         await uploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Move older "Docs" from Staging into root mid-upload so origDocs demotes to "Docs (~docs_cur)".
+        // Move older "Docs" from Staging into root mid-upload: HIGH-4 keeps origDocs pinned to "Docs" in-session
+        // while newly arriving olderDocs gets disambiguated and stale Staging/Docs cache is evicted.
         olderDocs.Parent = FakePassthroughDrive.CanonicalRootId;
         releaseUpload.TrySetResult(true);
 
         var committed = await uploadTask;
         Assert.NotNull(committed);
-        Assert.Equal("Docs (~docs_cur)/new.txt", committed!.Path);
-        Assert.True(backend.Index.Entries.TryGetValue("Docs (~docs_cur)/new.txt", out var indexed));
+        Assert.Equal("Docs/new.txt", committed!.Path);
+        Assert.True(backend.Index.Entries.TryGetValue("Docs/new.txt", out var indexed));
         Assert.Equal(committed.ObjectId, indexed!.ObjectId);
-        Assert.False(backend.Index.Entries.ContainsKey("Docs/new.txt"));
-        Assert.True(backend.Index.Entries.TryGetValue("Docs", out var promotedFolder));
-        Assert.Equal(olderDocs.Id, promotedFolder!.ObjectId);
+        Assert.True(backend.Index.Entries.TryGetValue("Docs", out var pinnedOrig));
+        Assert.Equal(origDocs.Id, pinnedOrig!.ObjectId);
+        Assert.Contains(backend.Index.Entries.Values, e => e.ObjectId == olderDocs.Id && e.Path.StartsWith("Docs (~", StringComparison.Ordinal));
         Assert.False(backend.Index.Entries.ContainsKey("Staging/Docs"));
 
         // Astra R5 #2: writing "Staging/Docs/next.txt" MUST create a new "Docs" folder inside Staging,
@@ -2223,17 +2242,22 @@ public sealed partial class PlainDriveCoreTests
         var overwriteTask = backend.PutVersionEntryAsync(f2Entry.Path, new MemoryStream("UPDATED-F2"u8.ToArray()), expected: f2Entry, modifiedUtc: null);
         await uploadStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
-        // Move primary f1 out mid-upload so f2 promotes to clean "Docs/report.txt".
+        // Move primary f1 out mid-upload: HIGH-4 keeps f2 session-pinned at "Docs/report (~rep2_r43).txt" during this session.
         f1.Parent = archive.Id;
         releaseUpload.TrySetResult(true);
 
         var committed = await overwriteTask;
         Assert.NotNull(committed);
-        Assert.Equal("Docs/report.txt", committed!.Path);
+        Assert.Equal("Docs/report (~rep2_r43).txt", committed!.Path);
         Assert.Equal(f2.Id, committed.ObjectId);
-        Assert.True(backend.Index.Entries.TryGetValue("Docs/report.txt", out var promoted));
-        Assert.Equal(f2.Id, promoted!.ObjectId);
-        Assert.False(backend.Index.Entries.ContainsKey("Docs/report (~rep2_r43).txt"));
+        Assert.True(backend.Index.Entries.TryGetValue("Docs/report (~rep2_r43).txt", out var pinned));
+        Assert.Equal(f2.Id, pinned!.ObjectId);
+        Assert.False(backend.Index.Entries.ContainsKey("Docs/report.txt"));
+
+        // Fresh backend deterministically resolves sole survivor f2 to "Docs/report.txt".
+        await using var freshBackend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        var freshDocs = await freshBackend.ListChildrenNowAsync("Docs");
+        Assert.Equal("Docs/report.txt", Assert.Single(freshDocs, e => e.ObjectId == f2.Id).Path);
     }
 
     [Fact]
@@ -3159,11 +3183,16 @@ public sealed partial class PlainDriveCoreTests
         ops.Cleanup("\\final.txt", moveInfo);
         ops.CloseFile("\\final.txt", moveInfo);
 
-        // FindFiles MUST refresh and show "final.txt" and the promoted "report.txt" (never stale "report (~id222222).txt").
+        // HIGH-4: FindFiles keeps colliding sibling pinned at "report (~id222222).txt" during this mounted session
+        // (preventing Vim/Office rename-save clobbering), while a fresh backend deterministically shows "report.txt".
         var findAfter = new TestDokanFileInfo { IsDirectory = true };
         Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out var afterList, findAfter));
         var names = afterList.Select(f => f.FileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
-        Assert.Equal(["final.txt", "report.txt"], names);
+        Assert.Equal(["final.txt", "report (~id222222).txt"], names);
+
+        await using var freshBackend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+        var freshNames = (await freshBackend.ListChildrenNowAsync("")).Select(e => e.Path).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(["final.txt", "report.txt"], freshNames);
     }
 
     [Fact]
@@ -3488,6 +3517,7 @@ public sealed partial class PlainDriveCoreTests
         Assert.False(ops.HasPendingSaves);
     }
 
+
     [Fact]
     public async Task Astra_S4_4_Dokan_transient_error_after_DirectoryReplacedException_still_rescues_to_root()
     {
@@ -3552,6 +3582,301 @@ public sealed partial class PlainDriveCoreTests
             && n.Name.StartsWith("new (", StringComparison.Ordinal)
             && n.Name.EndsWith(").txt", StringComparison.Ordinal));
         Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+
+    [Fact]
+    public async Task Astra_A01_Dokan_parent_replaced_then_quota_error_preserves_root_rescue_on_retry()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_a01_quota");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "A01DokanQuotaRetry", cts.Token);
+
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+
+        // Let the first root refresh detect F1 -> F2 (DirectoryReplacedException), then fail the conflict-copy
+        // root listing with a retainable non-transient 403 storageQuotaExceeded error before AssignedConflictPath
+        // is set, so the pending item stays in RAM until quota recovers.
+        var listCalls = 0;
+        var quotaErrors = 0;
+        drive.CustomResponse = req =>
+        {
+            if (req.Method == HttpMethod.Get
+                && req.RequestUri!.AbsolutePath == "/drive/v3/files"
+                && Interlocked.Increment(ref listCalls) >= 2)
+            {
+                Interlocked.Increment(ref quotaErrors);
+                return new HttpResponseMessage(HttpStatusCode.Forbidden)
+                {
+                    Content = new StringContent(
+                        """{"error":{"message":"storageQuotaExceeded","errors":[{"reason":"storageQuotaExceeded"}]}}""",
+                        Encoding.UTF8,
+                        "application/json")
+                };
+            }
+            return null;
+        };
+
+        var payload = "PRIVATE-AFTER-QUOTA"u8.ToArray();
+        var writeInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\new.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            writeInfo));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\new.txt", payload, out var written, 0, writeInfo));
+        Assert.Equal(payload.Length, written);
+        ops.Cleanup("\\Work\\new.txt", writeInfo);
+        ops.CloseFile("\\Work\\new.txt", writeInfo);
+
+        Assert.True(quotaErrors >= 1);
+        Assert.True(ops.HasPendingSaves);
+        Assert.DoesNotContain(drive.Nodes.Values, n => !n.IsFolder && !n.Trashed);
+
+        // Quota recovers: retrying the flush must still rescue to My Drive root and never write into F1 or F2.
+        drive.CustomResponse = null;
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && !n.Trashed);
+        var rescued = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("new (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+
+    [Fact]
+    public async Task Astra_A01_Round2_Dokan_transient_offline_then_parent_replaced_and_cache_refreshed_rescues_to_root_never_F2()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_a01_r2");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "A01Round2", cts.Token);
+
+        // 1. Browse and cache "\\" and "\\Work" (F1).
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        // 2. Start a new file write under "\\Work\\new.txt" while F1 is the parent.
+        var payload = "PRIVATE"u8.ToArray();
+        var writeInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\new.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            writeInfo));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\new.txt", payload, out var written, 0, writeInfo));
+        Assert.Equal(payload.Length, written);
+
+        // 3. Fail the upload during Cleanup with a transient network error so the edit is rescued into PendingSave.
+        var uploadFailed = 0;
+        drive.BeforeRequest = req =>
+        {
+            if (req.Method == HttpMethod.Post
+                && req.RequestUri!.AbsolutePath.StartsWith("/upload/drive/v3/files", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref uploadFailed);
+                throw new HttpRequestException("simulated transient offline upload failure");
+            }
+            return Task.CompletedTask;
+        };
+
+        ops.Cleanup("\\Work\\new.txt", writeInfo);
+        ops.CloseFile("\\Work\\new.txt", writeInfo);
+
+        Assert.True(uploadFailed >= 1);
+        Assert.True(ops.HasPendingSaves);
+        Assert.DoesNotContain(drive.Nodes.Values, n => !n.IsFolder && !n.Trashed);
+
+        // 4. While offline, move F1 into Archive and create a replacement folder "Work" (F2) under root.
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+
+        // 5. Network recovers and Explorer refreshes "\\" and "\\Work", updating both caches to F2.
+        drive.BeforeRequest = null;
+        backend.InvalidateDirectoryAndDescendants("");
+        ops.InvalidateAllDirectories();
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(folderF2.Id, backend.Index.Entries["Work"].ObjectId);
+
+        // 6. Flush pending saves: must NEVER upload into F1 or F2; must rescue to My Drive root as "new (...).txt".
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && !n.Trashed);
+        var rescued = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("new (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+    [Fact]
+    public async Task Astra_A01_R2_1_Dokan_atomic_tmp_rename_in_replaced_parent_rescues_to_root_never_F2()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_a01_r21");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "A01R21", cts.Token);
+
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        // 1. App starts atomic save under F1: CreateFile("\\Work\\a.tmp") + WriteFile("PRIVATE").
+        var payload = "PRIVATE"u8.ToArray();
+        var tmpInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\a.tmp",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite | DokanFileAccess.Delete,
+            FileShare.Read | FileShare.Write | FileShare.Delete,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            tmpInfo));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\a.tmp", payload, out var written, 0, tmpInfo));
+        Assert.Equal(payload.Length, written);
+
+        // 2. Before rename+cleanup, F1 is moved away and replaced by shared folder F2, and caches refresh to F2.
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+        backend.InvalidateDirectoryAndDescendants("");
+        ops.InvalidateAllDirectories();
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        // 3. Same-parent atomic rename "\\Work\\a.tmp" -> "\\Work\\a.txt", then Cleanup.
+        Assert.Equal(DokanResult.Success, ops.MoveFile("\\Work\\a.tmp", "\\Work\\a.txt", replace: false, tmpInfo));
+        ops.Cleanup("\\Work\\a.txt", tmpInfo);
+        ops.CloseFile("\\Work\\a.txt", tmpInfo);
+
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        // Must NEVER leak "PRIVATE" into F2 (or moved F1); must rescue to My Drive root!
+        Assert.DoesNotContain(drive.Nodes.Values, n => (n.Parent == folderF1.Id || n.Parent == folderF2.Id) && !n.Trashed);
+        var rescued = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("a (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescued.Content);
+        Assert.False(ops.HasPendingSaves);
+    }
+
+    [Fact]
+    public async Task Astra_A01_R2_2_Dokan_same_content_save_to_F2_does_not_discard_F1_pending_save()
+    {
+        var drive = new FakePassthroughDrive();
+        var rootId = FakePassthroughDrive.CanonicalRootId;
+        var archive = drive.AddFolder(rootId, "Archive", id: "arch_a01_r22");
+        var folderF1 = drive.AddFolder(rootId, "Work", id: "F1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "A01R22", cts.Token);
+
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        // 1. Write under F1 fails Cleanup transiently -> enqueued in PendingSave with ExpectedParentObjectId == "F1".
+        var payload = "SAME-BYTES"u8.ToArray();
+        var info1 = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\doc.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            info1));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\doc.txt", payload, out _, 0, info1));
+        drive.BeforeRequest = req =>
+        {
+            if (req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.StartsWith("/upload/drive/v3/files", StringComparison.Ordinal))
+                throw new HttpRequestException("offline");
+            return Task.CompletedTask;
+        };
+        ops.Cleanup("\\Work\\doc.txt", info1);
+        ops.CloseFile("\\Work\\doc.txt", info1);
+        Assert.True(ops.HasPendingSaves);
+
+        // 2. F1 is replaced by F2, network recovers, caches refresh to F2, and a brand-new save of identical bytes is made deliberately into F2.
+        drive.BeforeRequest = null;
+        lock (drive.Nodes)
+        {
+            folderF1.Parent = archive.Id;
+        }
+        var folderF2 = drive.AddFolder(rootId, "Work", id: "F2");
+        backend.InvalidateDirectoryAndDescendants("");
+        ops.InvalidateAllDirectories();
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out _, new TestDokanFileInfo { IsDirectory = true }));
+        Assert.Equal(DokanResult.Success, ops.FindFiles("\\Work", out _, new TestDokanFileInfo { IsDirectory = true }));
+
+        var info2 = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(
+            "\\Work\\doc.txt",
+            DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite,
+            FileShare.None,
+            FileMode.CreateNew,
+            FileOptions.None,
+            FileAttributes.Normal,
+            info2));
+        Assert.Equal(DokanResult.Success, ops.WriteFile("\\Work\\doc.txt", payload, out _, 0, info2));
+        ops.Cleanup("\\Work\\doc.txt", info2);
+        ops.CloseFile("\\Work\\doc.txt", info2);
+
+        // F1's pending save must NOT have been silently retired by F2's commit; flushing rescues F1's edit to root!
+        Assert.True(ops.HasPendingSaves);
+        await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+
+        Assert.Single(drive.Nodes.Values, n => !n.IsFolder && !n.Trashed && n.Parent == folderF2.Id && n.Name == "doc.txt");
+        var rescuedAtRoot = Assert.Single(drive.Nodes.Values, n =>
+            !n.IsFolder
+            && !n.Trashed
+            && n.Parent == rootId
+            && n.Name.StartsWith("doc (", StringComparison.Ordinal)
+            && n.Name.EndsWith(").txt", StringComparison.Ordinal));
+        Assert.Equal(payload, rescuedAtRoot.Content);
         Assert.False(ops.HasPendingSaves);
     }
 
@@ -3714,6 +4039,317 @@ public sealed partial class PlainDriveCoreTests
         public bool WriteToEndOfFile { get; set; }
         public System.Security.Principal.WindowsIdentity GetRequestor() => System.Security.Principal.WindowsIdentity.GetCurrent();
         public bool TryResetTimeout(int milliseconds) => true;
+    }
+
+    // ---------------------------------------------------------------- Regression Suite: HIGH-1..HIGH-5, Owner A1 & Owner A2
+
+    [Fact]
+    public async Task High1_CloudFiles_OutOfRoot_Rename_Defers_Cloud_Delete_Until_Completion_And_Protects_Url_Shortcut()
+    {
+        var drive = new FakePassthroughDrive();
+        var normal = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "movie.mp4", "VIDEO-BYTES"u8.ToArray(), id: "mov1");
+        var doc = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "Budget", [], id: "doc1",
+            mimeType: "application/vnd.google-apps.document", webViewLink: "https://docs.google.com/document/d/doc1/edit");
+
+        var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "high1-root")).FullName;
+        var outsideDir = Directory.CreateDirectory(Path.Combine(_root, "high1-outside")).FullName;
+        var localNormal = Path.Combine(syncRoot, "movie.mp4");
+        var localDoc = Path.Combine(syncRoot, "Budget.url");
+        File.WriteAllText(localNormal, "placeholder");
+        File.WriteAllText(localDoc, "[InternetShortcut]\r\nURL=https://docs.google.com/document/d/doc1/edit\r\n");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", showGoogleDocsShortcuts: () => true,
+            changesFolderOverride: Path.Combine(_root, "changes-h1"));
+        var listed = await backend.ListChildrenNowAsync("");
+        var normalEntry = Assert.Single(listed, e => e.ObjectId == normal.Id);
+        var docEntry = Assert.Single(listed, e => e.ObjectId == doc.Id);
+
+        using var provider = new CloudFilesProvider(syncRoot, backend)
+        {
+            VaultId = "v-h1",
+            BaselineFile = Path.Combine(_root, "h1.sync"),
+            SyncStateFlushDelay = TimeSpan.Zero
+        };
+        provider.SyncState.SetBaseline("movie.mp4", new SyncBaseline("v-h1", normal.Id, normalEntry.Revision!, null, normal.Content.Length, null), flushNow: true);
+        provider.SyncState.SetBaseline("Budget.url", new SyncBaseline("v-h1", doc.Id, docEntry.Revision!, null, docEntry.PlaintextSize, null), flushNow: true);
+
+        // If source still exists locally (hydration/move aborted), CompleteOutOfRootRenameAsync MUST NOT delete from Drive.
+        await provider.CompleteOutOfRootRenameAsync(localNormal, Path.Combine(outsideDir, "movie.mp4"), isDirectory: false);
+        Assert.False(normal.Trashed);
+
+        // Once Windows hydrates and moves source out (source gone locally), CompleteOutOfRootRenameAsync deletes from Drive.
+        File.Move(localNormal, Path.Combine(outsideDir, "movie.mp4"));
+        await provider.CompleteOutOfRootRenameAsync(localNormal, Path.Combine(outsideDir, "movie.mp4"), isDirectory: false);
+        Assert.True(normal.Trashed);
+
+        // Owner A2: even if local .url were removed, CompleteOutOfRootRenameAsync MUST NEVER trash the Google Doc.
+        File.Delete(localDoc);
+        await provider.CompleteOutOfRootRenameAsync(localDoc, Path.Combine(outsideDir, "Budget.url"), isDirectory: false);
+        Assert.False(doc.Trashed);
+
+        // Opus F-2 + Owner A2: moving a non-empty folder containing a Google Workspace Doc out of sync root MUST NOT trash
+        // the folder or the Google Doc even when ShowGoogleDocsShortcuts is ON; a normal non-empty folder IS trashed.
+        var docFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "DocFolder", id: "dfld1");
+        var nestedDoc = drive.AddFile(docFolder.Id, "Plan", [], id: "ndoc1",
+            mimeType: "application/vnd.google-apps.document", webViewLink: "https://docs.google.com/document/d/ndoc1/edit");
+        var normalFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "NormalFolder", id: "nfld1");
+        drive.AddFile(normalFolder.Id, "a.txt", "AAA"u8.ToArray(), id: "nf1");
+
+        var localDocFolder = Path.Combine(syncRoot, "DocFolder");
+        var localNormalFolder = Path.Combine(syncRoot, "NormalFolder");
+        await provider.CompleteOutOfRootRenameAsync(localDocFolder, Path.Combine(outsideDir, "DocFolder"), isDirectory: true);
+        Assert.False(docFolder.Trashed);
+        Assert.False(nestedDoc.Trashed);
+
+        await provider.CompleteOutOfRootRenameAsync(localNormalFolder, Path.Combine(outsideDir, "NormalFolder"), isDirectory: true);
+        Assert.True(normalFolder.Trashed);
+    }
+
+    [Fact]
+    public async Task High2_CloudFiles_Delete_Prevalidates_And_Defers_To_Completion_Rejecting_NonEmpty_And_ReadOnly()
+    {
+        var drive = new FakePassthroughDrive();
+        var roFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "ro.txt", "RO"u8.ToArray(), id: "ro1");
+        var okFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "ok.txt", "OK"u8.ToArray(), id: "ok1");
+        var dir = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "NonEmpty", id: "dir1");
+        drive.AddFile(dir.Id, "child.txt", "C"u8.ToArray(), id: "ch1");
+        var remoteOnlyDir = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "RemoteNonEmpty", id: "dir2");
+        drive.AddFile(remoteOnlyDir.Id, "remote.txt", "R"u8.ToArray(), id: "ch2");
+
+        var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "high2-root")).FullName;
+        var roLocal = Path.Combine(syncRoot, "ro.txt");
+        var okLocal = Path.Combine(syncRoot, "ok.txt");
+        var dirLocal = Directory.CreateDirectory(Path.Combine(syncRoot, "NonEmpty")).FullName;
+        File.WriteAllText(Path.Combine(dirLocal, "child.txt"), "C");
+        var remoteOnlyDirLocal = Directory.CreateDirectory(Path.Combine(syncRoot, "RemoteNonEmpty")).FullName;
+        File.WriteAllText(roLocal, "RO");
+        File.SetAttributes(roLocal, FileAttributes.ReadOnly);
+        File.WriteAllText(okLocal, "OK");
+
+        try
+        {
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", changesFolderOverride: Path.Combine(_root, "changes-h2"));
+            var listed = await backend.ListChildrenNowAsync("");
+            var roEntry = Assert.Single(listed, e => e.ObjectId == roFile.Id);
+            var okEntry = Assert.Single(listed, e => e.ObjectId == okFile.Id);
+
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                VaultId = "v-h2",
+                BaselineFile = Path.Combine(_root, "h2.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+            provider.SyncState.SetBaseline("ro.txt", new SyncBaseline("v-h2", roFile.Id, roEntry.Revision!, null, 2, null), flushNow: true);
+            provider.SyncState.SetBaseline("ok.txt", new SyncBaseline("v-h2", okFile.Id, okEntry.Revision!, null, 2, null), flushNow: true);
+
+            // ReadOnly file rejected with STATUS_CANNOT_DELETE (0xC0000121).
+            Assert.Equal(0xC0000121u, (uint)await provider.DeleteDecisionAsync(roLocal, undelete: false, isDirectoryFromCallback: false));
+            Assert.False(roFile.Trashed);
+
+            // Locally non-empty directory rejected with STATUS_DIRECTORY_NOT_EMPTY (0xC0000101).
+            Assert.Equal(0xC0000101u, (uint)await provider.DeleteDecisionAsync(dirLocal, undelete: false, isDirectoryFromCallback: true));
+            Assert.False(dir.Trashed);
+
+            // Locally empty directory with unseen remote child: NOTIFY_DELETE allows rd /s to proceed,
+            // while CompleteDeleteAsync -> DeleteEmptyDirectoryAsync refuses to trash the non-empty remote folder!
+            Assert.Equal(0u, (uint)await provider.DeleteDecisionAsync(remoteOnlyDirLocal, undelete: false, isDirectoryFromCallback: true));
+            Directory.Delete(remoteOnlyDirLocal);
+            Assert.False(await provider.CompleteDeleteAsync(remoteOnlyDirLocal, isDirectory: true));
+            Assert.False(remoteOnlyDir.Trashed);
+
+            // Normal file: NOTIFY_DELETE returns STATUS_SUCCESS without deleting yet; if NTFS rejects delete (still exists), CompleteDeleteAsync skips cloud delete.
+            Assert.Equal(0u, (uint)await provider.DeleteDecisionAsync(okLocal, undelete: false, isDirectoryFromCallback: false));
+            Assert.False(okFile.Trashed);
+            Assert.False(await provider.CompleteDeleteAsync(okLocal, isDirectory: false));
+            Assert.False(okFile.Trashed);
+
+            // After NTFS actually removes okLocal, CompleteDeleteAsync deletes in Drive.
+            File.Delete(okLocal);
+            Assert.True(await provider.CompleteDeleteAsync(okLocal, isDirectory: false));
+            Assert.True(okFile.Trashed);
+        }
+        finally
+        {
+            if (File.Exists(roLocal)) File.SetAttributes(roLocal, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task High3_A1_Dokan_PendingSave_Static_Api_Immediate_Notify_And_NeedsReauth_Hold()
+    {
+        var drive = new FakePassthroughDrive();
+        drive.AddFile(FakePassthroughDrive.CanonicalRootId, "memo.txt", "v0"u8.ToArray(), id: "memo1");
+        var failUploads = true;
+        drive.BeforeRequest = req =>
+        {
+            if (failUploads && req.RequestUri!.AbsolutePath.StartsWith("/upload/", StringComparison.Ordinal))
+                throw new HttpRequestException("Simulated offline drop");
+            return Task.CompletedTask;
+        };
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", changesFolderOverride: Path.Combine(_root, "changes-h3"));
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "PlainDriveH3", cts.Token, vaultId: "v-h3");
+
+        var notifications = new List<(string Title, string Message)>();
+        DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = (t, m) => notifications.Add((t, m));
+        DokanUsbDriveProvider.OperationsForTesting.Value = new Dictionary<string, VaultDokanOperations> { ["v-h3"] = ops };
+        try
+        {
+            var info = new TestDokanFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile("\\memo.txt", DokanFileAccess.GenericWrite | DokanFileAccess.ReadAttributes, FileShare.Read, FileMode.Truncate, FileOptions.None, FileAttributes.Normal, info));
+            var payload = "unsent-offline-edit"u8.ToArray();
+            Assert.Equal(DokanResult.Success, ops.WriteFile("\\memo.txt", payload, out var written, 0, info));
+            Assert.Equal(payload.Length, written);
+            ops.Cleanup("\\memo.txt", info);
+            ops.CloseFile("\\memo.txt", info);
+
+            // HIGH-3: immediate notification + static pending save inspection API
+            Assert.Single(notifications);
+            Assert.Equal(1, DokanUsbDriveProvider.PendingSaveCountFor("v-h3"));
+            Assert.Equal(1, DokanUsbDriveProvider.TotalPendingSaveCount);
+
+            // Owner A1: on NeedsReauth, TrayApplication.SuspendLostAccount MUST NOT hold/suspend a vault with pending RAM saves,
+            // whereas explicit account Removed DOES hold it.
+            var vault = new VaultProfile { Id = "v-h3", Name = "DriveH3", EncryptedFolder = "googledrive:root", AccountEmail = "a1@example.com", AccountSub = "sub-a1" };
+            NativeUnlock.Forget(vault);
+            try
+            {
+                var identity = new GoogleAccountIdentity("sub-a1", "a1@example.com");
+                var key = new GoogleAccountKey("sub-a1");
+                TrayApplication.SuspendLostAccount(
+                    new GoogleAccountChange(key, identity.Email, GoogleAccountChangeKind.NeedsReauth, GoogleAccountState.NeedsReauth, identity),
+                    [vault], []);
+                Assert.False(NativeUnlock.IsAccountHeld(vault));
+
+                TrayApplication.SuspendLostAccount(
+                    new GoogleAccountChange(key, identity.Email, GoogleAccountChangeKind.Removed, GoogleAccountState.Removed, identity),
+                    [vault], []);
+                Assert.True(NativeUnlock.IsAccountHeld(vault));
+            }
+            finally { NativeUnlock.Forget(vault); }
+
+            // Reconnect and flush via static API
+            failUploads = false;
+            await DokanUsbDriveProvider.FlushPendingSavesForAsync("v-h3");
+            Assert.Equal(0, DokanUsbDriveProvider.PendingSaveCountFor("v-h3"));
+            Assert.Equal("unsent-offline-edit"u8.ToArray(), drive.Nodes["memo1"].Content);
+        }
+        finally
+        {
+            DokanUsbDriveProvider.OperationsForTesting.Value = null;
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = null;
+        }
+    }
+
+    [Fact]
+    public async Task High4_Vim_RenameSave_Does_Not_Promote_Colliding_Sibling_In_Session_And_Fresh_Backend_Orders_Deterministically()
+    {
+        var drive = new FakePassthroughDrive();
+        var t1 = new DateTime(2026, 7, 1, 0, 0, 0, DateTimeKind.Utc);
+        var t2 = new DateTime(2026, 7, 2, 0, 0, 0, DateTimeKind.Utc);
+        var fileA = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "foo.txt", "ORIGINAL-A"u8.ToArray(), createdUtc: t1, id: "idA00001");
+        var fileB = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "foo.txt", "SIBLING-B-PROTECTED"u8.ToArray(), createdUtc: t2, id: "idB00002");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", changesFolderOverride: Path.Combine(_root, "changes-h4"));
+        var initial = await backend.ListChildrenNowAsync("");
+        Assert.Equal("foo.txt", Assert.Single(initial, e => e.ObjectId == fileA.Id).Path);
+        Assert.Equal("foo (~idB00002).txt", Assert.Single(initial, e => e.ObjectId == fileB.Id).Path);
+
+        // Step 1 (Vim backup): rename A ("foo.txt" -> "foo.txt~")
+        Assert.True(await backend.MoveAsync("foo.txt", "foo.txt~"));
+
+        // B MUST stay pinned as "foo (~idB00002).txt" and NOT promote into "foo.txt".
+        var afterBackup = await backend.ListChildrenNowAsync("");
+        Assert.Equal("foo.txt~", Assert.Single(afterBackup, e => e.ObjectId == fileA.Id).Path);
+        Assert.Equal("foo (~idB00002).txt", Assert.Single(afterBackup, e => e.ObjectId == fileB.Id).Path);
+
+        // Step 2 (Vim writes new "foo.txt"): creates brand-new file C, NEVER overwrites B!
+        await backend.PutFileAsync("foo.txt", new MemoryStream("NEW-VIM-SAVE-C"u8.ToArray()));
+        Assert.Equal("SIBLING-B-PROTECTED"u8.ToArray(), fileB.Content);
+        var afterSave = await backend.ListChildrenNowAsync("");
+        var savedC = Assert.Single(afterSave, e => e.Path == "foo.txt");
+        Assert.NotEqual(fileB.Id, savedC.ObjectId);
+        Assert.Equal("NEW-VIM-SAVE-C"u8.ToArray(), drive.Nodes[savedC.ObjectId!].Content);
+
+        // Fresh backend without C deterministically orders remaining B to clean "foo.txt".
+        drive.Nodes[savedC.ObjectId!].Trashed = true;
+        await using var fresh = new PassthroughDriveBackend(drive.CreateApi(), "root", changesFolderOverride: Path.Combine(_root, "changes-h4-fresh"));
+        var freshList = await fresh.ListChildrenNowAsync("");
+        Assert.Equal("foo.txt", Assert.Single(freshList, e => e.ObjectId == fileB.Id).Path);
+    }
+
+    [Fact]
+    public async Task High5_PostUpload_Md5_Mismatch_Fails_And_TransferQueue_MoveUpload_Preserves_Local_Source()
+    {
+        var drive = new FakePassthroughDrive();
+        drive.CorruptUploadedMd5 = true;
+
+        var localDir = Directory.CreateDirectory(Path.Combine(_root, "high5-local")).FullName;
+        var sourceFile = Path.Combine(localDir, "important.bin");
+        File.WriteAllBytes(sourceFile, "PRECIOUS-LOCAL-DATA"u8.ToArray());
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", changesFolderOverride: Path.Combine(_root, "changes-h5"));
+        await using var fs = new PassthroughVaultFileSystem("drive-h5", "My Drive", backend, ownsBackend: false);
+
+        TransferState finalState = TransferState.Waiting;
+        WindowPagesTests.OnSta(() =>
+        {
+            var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            var queue = new TransferQueue(dispatcher);
+            var source = new LocalTransferSource(sourceFile);
+            var job = queue.Upload(fs, [source], "", ExistingFilePolicy.Overwrite, null, deleteSources: true);
+            var frame = new System.Windows.Threading.DispatcherFrame();
+            _ = job.Finished.ContinueWith(_ => dispatcher.BeginInvoke(() => frame.Continue = false), TaskScheduler.Default);
+            System.Windows.Threading.Dispatcher.PushFrame(frame);
+            finalState = job.State;
+        });
+
+        // Post-upload MD5 mismatch MUST fail upload and leave local cut source intact!
+        Assert.Equal(TransferState.Failed, finalState);
+        Assert.True(File.Exists(sourceFile));
+        Assert.Equal("PRECIOUS-LOCAL-DATA"u8.ToArray(), File.ReadAllBytes(sourceFile));
+    }
+
+    [Fact]
+    public async Task OwnerA2_GoogleDocs_Url_Shortcut_Protected_Across_Backend_Dokan_And_CloudFiles()
+    {
+        var drive = new FakePassthroughDrive();
+        var doc = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "Roadmap", [], id: "doc_a2_01",
+            mimeType: "application/vnd.google-apps.document",
+            webViewLink: "https://docs.google.com/document/d/doc_a2_01/edit");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root", showGoogleDocsShortcuts: () => true,
+            changesFolderOverride: Path.Combine(_root, "changes-a2"));
+        var items = await backend.ListChildrenNowAsync("");
+        var docEntry = Assert.Single(items, e => e.ObjectId == doc.Id);
+        Assert.Equal("Roadmap.url", docEntry.Path);
+
+        // 1) PassthroughDriveBackend.DeleteAsync & DeleteVersionAsync throw UnauthorizedAccessException
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => backend.DeleteAsync("Roadmap.url"));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => backend.DeleteVersionAsync("Roadmap.url", docEntry.Revision!));
+        Assert.False(doc.Trashed);
+
+        // 2) DokanUsbDriveProvider DeleteFile returns AccessDenied
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "A2Dokan", cts.Token);
+        var delInfo = new TestDokanFileInfo();
+        Assert.Equal(DokanResult.AccessDenied, ops.DeleteFile("\\Roadmap.url", delInfo));
+        Assert.False(doc.Trashed);
+
+        // 3) CloudFilesProvider DeleteDecisionAsync returns STATUS_ACCESS_DENIED (0xC0000022)
+        var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "a2-sync")).FullName;
+        var localUrl = Path.Combine(syncRoot, "Roadmap.url");
+        File.WriteAllText(localUrl, "[InternetShortcut]\r\nURL=https://docs.google.com/document/d/doc_a2_01/edit\r\n");
+        using var provider = new CloudFilesProvider(syncRoot, backend)
+        {
+            VaultId = "v-a2",
+            BaselineFile = Path.Combine(_root, "a2.sync"),
+            SyncStateFlushDelay = TimeSpan.Zero
+        };
+        provider.SyncState.SetBaseline("Roadmap.url", new SyncBaseline("v-a2", doc.Id, docEntry.Revision!, null, docEntry.PlaintextSize, null), flushNow: true);
+        Assert.Equal(0xC0000022u, (uint)await provider.DeleteDecisionAsync(localUrl, undelete: false, isDirectoryFromCallback: false));
+        Assert.False(doc.Trashed);
     }
 
     private sealed class DelayedListHandler(Func<Task> onList) : HttpMessageHandler

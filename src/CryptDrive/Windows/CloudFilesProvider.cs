@@ -33,17 +33,30 @@ public sealed class CloudFilesProvider : IDisposable
     private readonly ConcurrentDictionary<string, RenameTicket> _renamedInSync = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Files a save renamed another over (R-3), keyed by full path with TickCount64 expiry (no un-cancellable Task.Delay).</summary>
     private readonly ConcurrentDictionary<string, long> _replacedByRenameTicks = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Deletes already acknowledged as no-op in NOTIFY_DELETE (undelete, transient, replaced-by-rename, remote-delete) so NOTIFY_DELETE_COMPLETION skips cloud delete.</summary>
+    private readonly ConcurrentDictionary<string, byte> _suppressedDeleteCompletions = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Directory flags captured during NOTIFY_DELETE so NOTIFY_DELETE_COMPLETION knows file vs directory even after local removal.</summary>
+    private readonly ConcurrentDictionary<string, bool> _pendingDeleteIsDir = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Out-of-root rename metadata captured during NOTIFY_RENAME and kept until NOTIFY_RENAME_COMPLETION finishes cloud deletion.</summary>
+    private readonly ConcurrentDictionary<string, PendingOutOfRootRename> _pendingOutOfRootRenames = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record PendingOutOfRootRename(bool IsDirectory, string TargetPath)
+    {
+        private int _claimed;
+        public bool TryClaim() => Interlocked.Exchange(ref _claimed, 1) == 0;
+    }
     /// <summary>The hydration queue's members (its Count is polled by the window, and may be a whole pinned tree: not among <see cref="_marks"/>).</summary>
     private readonly ConcurrentDictionary<string, byte> _hydrating = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Cached remote plain SHA-256 values (from background comparison or Pending remote comparisons) to prevent repeated downloads.</summary>
     private readonly ConcurrentDictionary<string, VaultHash> _vaultHashes = new(StringComparer.OrdinalIgnoreCase);
+
+    internal PathMarks MarksForTesting => _marks;
 
     /// <summary>
     /// What is known of one path. A new fact goes into <see cref="MovesWithFile"/> or <see cref="EndsWithFile"/> when it is
     /// about the file, and into neither when it belongs to the work that set it (which takes it off itself).
     /// </summary>
     [Flags]
-    private enum PathMark
+    internal enum PathMark
     {
         None = 0,
         /// <summary>The three-way rule could not settle it now (照合待ち): looked at again on next folder refresh.</summary>
@@ -70,7 +83,7 @@ public sealed class CloudFilesProvider : IDisposable
     }
 
     /// <summary>One <see cref="PathMark"/> word per path. Each change is one compare-and-swap, so marks set by other threads meanwhile are never lost.</summary>
-    private sealed class PathMarks
+    internal sealed class PathMarks
     {
         private readonly ConcurrentDictionary<string, PathMark> _words = new(StringComparer.OrdinalIgnoreCase);
 
@@ -124,6 +137,9 @@ public sealed class CloudFilesProvider : IDisposable
     private readonly ConcurrentDictionary<Task, byte> _uploads = new();
     /// <summary>Fire-and-forget callbacks/tasks drained after CfDisconnectSyncRoot (post-audit P0-2a).</summary>
     private readonly ConcurrentDictionary<Task, byte> _inFlight = new();
+    /// <summary>Strict FIFO queue serializing NOTIFY_DELETE_COMPLETION and out-of-root NOTIFY_RENAME_COMPLETION so child cloud deletes finish before parent DeleteEmptyDirectoryAsync.</summary>
+    private readonly object _completionOrderGate = new();
+    private Task _completionTail = Task.CompletedTask;
 
     // ---------------------------------------------------------------- Unified DPAPI SyncState (baselines + conflict copies)
 
@@ -235,6 +251,31 @@ public sealed class CloudFilesProvider : IDisposable
 
     /// <summary>Keeps <paramref name="work"/> among <see cref="_inFlight"/> until it ends.</summary>
     private Task Track(Task work) => TrackIn(_inFlight, work);
+
+    private Task EnqueueOrderedCompletionAsync(Func<Task> step)
+    {
+        Task previous;
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_completionOrderGate)
+        {
+            previous = _completionTail;
+            _completionTail = gate.Task;
+        }
+        return Track(RunAfterAsync(previous, gate, step));
+
+        static async Task RunAfterAsync(Task prior, TaskCompletionSource completion, Func<Task> work)
+        {
+            try
+            {
+                await prior.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                await work().ConfigureAwait(false);
+            }
+            finally
+            {
+                completion.TrySetResult();
+            }
+        }
+    }
 
     private static Task TrackIn(ConcurrentDictionary<Task, byte> running, Task work)
     {
@@ -392,7 +433,9 @@ public sealed class CloudFilesProvider : IDisposable
             new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_FETCH_DATA, Callback = FetchData },
             new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_FETCH_PLACEHOLDERS, Callback = FetchPlaceholders },
             new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_NOTIFY_DELETE, Callback = NotifyDelete },
+            new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_NOTIFY_DELETE_COMPLETION, Callback = NotifyDeleteCompletion },
             new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_NOTIFY_RENAME, Callback = NotifyRename },
+            new CF_CALLBACK_REGISTRATION { Type = CF_CALLBACK_TYPE.CF_CALLBACK_TYPE_NOTIFY_RENAME_COMPLETION, Callback = NotifyRenameCompletion },
             CF_CALLBACK_REGISTRATION.CF_CALLBACK_REGISTRATION_END
         ];
         if (canConnect?.Invoke() == false) throw new Google.GoogleSessionChangedException();
@@ -2069,22 +2112,40 @@ public sealed class CloudFilesProvider : IDisposable
     /// <summary>STATUS_CLOUD_FILE_REQUEST_CANCELED: hydration aborted on user cancel or prolonged pause before cldflt.sys timeout.</summary>
     internal const uint StatusCloudFileRequestCanceled = 0xC000CF1B;
 
+    /// <summary>CF_CALLBACK_DELETE_FLAG_IS_DIRECTORY: the item being deleted is a directory.</summary>
+    internal const uint DeleteFlagIsDirectory = 0x1u;
+
     /// <summary>CF_CALLBACK_DELETE_FLAG_IS_UNDELETE: a deletion called off (a program set the file to be deleted, then took that back).</summary>
     internal const uint DeleteFlagIsUndelete = 0x2;
+
+    /// <summary>CF_CALLBACK_RENAME_FLAG_IS_DIRECTORY: the item being renamed is a directory.</summary>
+    internal const uint RenameFlagIsDirectory = 0x1u;
 
     private void NotifyDelete(in CF_CALLBACK_INFO info, in CF_CALLBACK_PARAMETERS parameters)
     {
         var infoCopy = info;
         var undelete = ((uint)parameters.Delete.Flags & DeleteFlagIsUndelete) != 0;
-        _ = Track(DeleteAndAcknowledgeAsync(infoCopy, undelete));
+        var isDirectory = ((uint)parameters.Delete.Flags & DeleteFlagIsDirectory) != 0;
+        _ = Track(DeleteAndAcknowledgeAsync(infoCopy, undelete, isDirectory));
     }
 
-    private async Task DeleteAndAcknowledgeAsync(CF_CALLBACK_INFO info, bool undelete = false)
+    private void NotifyDeleteCompletion(in CF_CALLBACK_INFO info, in CF_CALLBACK_PARAMETERS parameters)
+    {
+        _ = parameters.DeleteCompletion.Flags;
+        if (string.IsNullOrWhiteSpace(info.NormalizedPath) || !CloudCallbackPath.IsInside(_root, info.NormalizedPath)) return;
+        var full = CloudCallbackPath.FullPath(_root, info.NormalizedPath);
+        var isDirectory = _pendingDeleteIsDir.TryRemove(full, out var wasDir)
+            ? wasDir
+            : (_vault.Index.Entries.TryGetValue(RelativePath(full), out var entry) && entry.IsDirectory);
+        _ = EnqueueOrderedCompletionAsync(() => CompleteDeleteAsync(full, isDirectory));
+    }
+
+    private async Task DeleteAndAcknowledgeAsync(CF_CALLBACK_INFO info, bool undelete = false, bool? isDirectoryFromCallback = null)
     {
         NTStatus status;
         try
         {
-            status = await DeleteDecisionAsync(CloudCallbackPath.FullPath(_root, info.NormalizedPath), undelete);
+            status = await DeleteDecisionAsync(CloudCallbackPath.FullPath(_root, info.NormalizedPath), undelete, isDirectoryFromCallback);
         }
         catch (Exception error)
         {
@@ -2096,25 +2157,76 @@ public sealed class CloudFilesProvider : IDisposable
         CfExecute(opInfo, ref opParams).ThrowIfFailed();
     }
 
+    private async Task<bool> IsProtectedDocShortcutAsync(string relative)
+    {
+        if (!DriveNameCodec.IsInternetShortcutPath(relative)) return false;
+        if (_vault.Index.Entries.TryGetValue(relative, out var indexed)
+            && indexed.Revision is { Length: > 4 } rev
+            && rev.StartsWith("doc:", StringComparison.Ordinal))
+            return true;
+        if (SyncState.TryGetKnownBaseline(relative, out var baseline)
+            && baseline?.RemoteRevision is { Length: > 4 } baseRev
+            && baseRev.StartsWith("doc:", StringComparison.Ordinal))
+            return true;
+        if (_vault is PassthroughDriveBackend passthrough)
+            return await passthrough.IsGoogleDocShortcutAsync(relative, _shutdown.Token);
+        return false;
+    }
+
     /// <summary>
-    /// What Windows' NOTIFY_DELETE does in the vault for the item at <paramref name="full"/>, and the answer Windows is given.
+    /// Pre-validates Windows' NOTIFY_DELETE for the item at <paramref name="full"/> without deleting in the cloud yet;
+    /// actual cloud deletion executes only in <see cref="CompleteDeleteAsync"/> after NTFS confirms removal.
     /// </summary>
-    internal async Task<NTStatus> DeleteDecisionAsync(string full, bool undelete)
+    internal async Task<NTStatus> DeleteDecisionAsync(string full, bool undelete, bool? isDirectoryFromCallback = null)
     {
         try
         {
             var relative = RelativePath(full);
-            var isDirectory = IsVaultDirectory(relative);
+            var isDirectory = isDirectoryFromCallback ?? Directory.Exists(full);
             // A deletion called off (IS_UNDELETE, MS/OSS P0-4): nothing is deleted in the vault; Windows is told yes.
-            if (undelete) Console.WriteLine($"A deletion was called off; the vault keeps the item: {AppLog.Redacted(relative)}");
-            // Transient save files (e.g. Word's ~WRL0001.tmp) or LocalOnly folders: acknowledge locally without deleting in the vault (P1-1).
-            else if ((!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(full))) || IsLocalOnly(full)) { }
-            // (the file a save replaced by renaming over it: the vault's one gave way already, R-3)
-            else if (TryTakeReplacedByRename(full)) { }
-            else if (!_remoteDeletes.ContainsKey(full))
+            if (undelete)
             {
-                if (await DeleteFromVaultAsync(relative, isDirectory)) Activity?.AddDeleted(VaultId, relative, isDirectory);
+                _suppressedDeleteCompletions[full] = 0;
+                Console.WriteLine($"A deletion was called off; the vault keeps the item: {AppLog.Redacted(relative)}");
+                return NTStatus.STATUS_SUCCESS;
             }
+            // Transient save files (e.g. Word's ~WRL0001.tmp) or LocalOnly folders: acknowledge locally without deleting in the vault (P1-1).
+            if ((!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(full))) || IsLocalOnly(full))
+            {
+                _suppressedDeleteCompletions[full] = 0;
+                return NTStatus.STATUS_SUCCESS;
+            }
+            // (the file a save replaced by renaming over it: the vault's one gave way already, R-3)
+            if (TryTakeReplacedByRename(full))
+            {
+                _suppressedDeleteCompletions[full] = 0;
+                return NTStatus.STATUS_SUCCESS;
+            }
+            if (_remoteDeletes.ContainsKey(full))
+            {
+                _suppressedDeleteCompletions[full] = 0;
+                return NTStatus.STATUS_SUCCESS;
+            }
+            if (!isDirectory)
+            {
+                if (await IsProtectedDocShortcutAsync(relative))
+                    return new NTStatus(0xC0000022); // STATUS_ACCESS_DENIED
+                if (File.Exists(full) && (File.GetAttributes(full) & FileAttributes.ReadOnly) != 0)
+                    return new NTStatus(0xC0000121); // STATUS_CANNOT_DELETE
+                if (!SyncState.TryGetKnownBaseline(relative, out _))
+                    return new NTStatus(0xC0000001); // STATUS_UNSUCCESSFUL
+            }
+            else
+            {
+                if (relative.Length == 0
+                    || (Directory.Exists(full) && Directory.EnumerateFileSystemEntries(full).Any()))
+                {
+                    _pendingDeleteIsDir.TryRemove(full, out _);
+                    return new NTStatus(0xC0000101); // STATUS_DIRECTORY_NOT_EMPTY
+                }
+            }
+            _suppressedDeleteCompletions.TryRemove(full, out _);
+            _pendingDeleteIsDir[full] = isDirectory;
             return NTStatus.STATUS_SUCCESS;
         }
         catch (Exception error)
@@ -2124,10 +2236,40 @@ public sealed class CloudFilesProvider : IDisposable
         }
     }
 
+    /// <summary>
+    /// Executes the deferred cloud delete after NTFS confirms removal in NOTIFY_DELETE_COMPLETION.
+    /// Skips cloud deletion if the path was suppressed, is ignored/local-only, or still exists on disk (NTFS rejected delete).
+    /// </summary>
+    internal async Task<bool> CompleteDeleteAsync(string full, bool isDirectory)
+    {
+        try
+        {
+            _pendingDeleteIsDir.TryRemove(full, out _);
+            if (_suppressedDeleteCompletions.TryRemove(full, out _)) return false;
+            if ((!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(full))) || IsLocalOnly(full)) return false;
+            if (_remoteDeletes.ContainsKey(full)) return false;
+            if (File.Exists(full) || Directory.Exists(full)) return false;
+            var relative = RelativePath(full);
+            if (!isDirectory && await IsProtectedDocShortcutAsync(relative)) return false;
+            if (await DeleteFromVaultAsync(relative, isDirectory))
+            {
+                Activity?.AddDeleted(VaultId, relative, isDirectory);
+                return true;
+            }
+            return false;
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Delete completion failed: {AppLog.Describe(error)}");
+            return false;
+        }
+    }
+
     internal async Task<bool> DeleteFromVaultAsync(string relative, bool isDirectory)
     {
         if (!isDirectory)
         {
+            if (await IsProtectedDocShortcutAsync(relative)) return false;
             // Three-valued baseline check (M-11): if SyncState is Unread, never fall through to unconditional delete.
             if (!SyncState.TryGetKnownBaseline(relative, out var ancestor))
             {
@@ -2146,7 +2288,12 @@ public sealed class CloudFilesProvider : IDisposable
             }
             else await _vault.DeleteAsync(relative, _shutdown.Token);
         }
-        else await _vault.DeleteAsync(relative, _shutdown.Token);
+        else if (!await _vault.DeleteEmptyDirectoryAsync(relative, _shutdown.Token))
+        {
+            Console.Error.WriteLine($"Not deleted in the vault (directory is not empty or contains hidden items; shown again): {AppLog.Redacted(relative)}");
+            _ = Track(ReconcileSoonAsync(ParentOf(relative)));
+            return false;
+        }
         SyncState.ForgetBaselines(relative);
         ClearFileState(relative);
         return true;
@@ -2156,23 +2303,94 @@ public sealed class CloudFilesProvider : IDisposable
     {
         var infoCopy = info;
         var target = parameters.Rename.TargetPath;
-        _ = Track(RenameAndAcknowledgeAsync(infoCopy, target));
+        var isDirectory = ((uint)parameters.Rename.Flags & RenameFlagIsDirectory) != 0;
+        _ = Track(RenameAndAcknowledgeAsync(infoCopy, target, isDirectory));
     }
 
-    private async Task RenameAndAcknowledgeAsync(CF_CALLBACK_INFO info, string targetPath)
+    private void NotifyRenameCompletion(in CF_CALLBACK_INFO info, in CF_CALLBACK_PARAMETERS parameters)
+    {
+        var hasExplicitSource = !string.IsNullOrWhiteSpace(parameters.RenameCompletion.SourcePath);
+        var sourcePath = hasExplicitSource ? parameters.RenameCompletion.SourcePath : info.NormalizedPath;
+        if (string.IsNullOrWhiteSpace(sourcePath) || !CloudCallbackPath.IsInside(_root, sourcePath)) return;
+        var sourceFull = CloudCallbackPath.FullPath(_root, sourcePath);
+        if (_pendingOutOfRootRenames.TryGetValue(sourceFull, out var pending))
+        {
+            if (pending.TryClaim())
+                _ = EnqueueOrderedCompletionAsync(() => CompleteOutOfRootRenameAsync(sourcePath, pending.TargetPath, pending.IsDirectory));
+            return;
+        }
+        var targetPath = hasExplicitSource ? (info.NormalizedPath ?? string.Empty) : string.Empty;
+        if (!string.IsNullOrWhiteSpace(targetPath)
+            && !string.Equals(sourcePath, targetPath, StringComparison.OrdinalIgnoreCase)
+            && CloudCallbackPath.IsInside(_root, targetPath))
+            return;
+        var isDirectory = _vault.Index.Entries.TryGetValue(CloudCallbackPath.RelativePath(_root, sourcePath), out var entry) && entry.IsDirectory;
+        _ = EnqueueOrderedCompletionAsync(() => CompleteOutOfRootRenameAsync(sourcePath, string.Empty, isDirectory));
+    }
+
+    /// <summary>
+    /// Executes the deferred cloud delete for an item moved outside <see cref="_root"/> only AFTER Windows has hydrated
+    /// and moved the placeholder out and removed the source path from the sync root (NOTIFY_RENAME_COMPLETION).
+    /// </summary>
+    internal async Task CompleteOutOfRootRenameAsync(string sourceNormalizedOrFullPath, string targetNormalizedOrFullPath, bool isDirectory)
+    {
+        string? sourceFull = null;
+        try
+        {
+            if (string.IsNullOrWhiteSpace(sourceNormalizedOrFullPath) || !CloudCallbackPath.IsInside(_root, sourceNormalizedOrFullPath))
+                return;
+            if (!string.IsNullOrWhiteSpace(targetNormalizedOrFullPath) && CloudCallbackPath.IsInside(_root, targetNormalizedOrFullPath))
+                return;
+            sourceFull = CloudCallbackPath.FullPath(_root, sourceNormalizedOrFullPath);
+            var sourceRelative = RelativePath(sourceFull);
+            var sourceIgnored = (!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(sourceFull))) || IsLocalOnly(sourceFull);
+            if (sourceIgnored || sourceRelative.Length == 0) return;
+            if (File.Exists(sourceFull) || Directory.Exists(sourceFull)) return;
+            if (isDirectory)
+            {
+                if (await _vault.DeleteDirectoryFromSyncRootAsync(sourceRelative, _shutdown.Token))
+                {
+                    SyncState.ForgetBaselines(sourceRelative);
+                    ClearFileState(sourceRelative);
+                    Activity?.AddDeleted(VaultId, sourceRelative, true);
+                }
+                else
+                {
+                    Console.Error.WriteLine($"Not deleted in the vault (moved folder contains protected Google Docs or shortcuts; reconciling): {AppLog.Redacted(sourceRelative)}");
+                    _ = Track(ReconcileSoonAsync(ParentOf(sourceRelative)));
+                }
+                return;
+            }
+            if (await IsProtectedDocShortcutAsync(sourceRelative)) return;
+            if (await DeleteFromVaultAsync(sourceRelative, isDirectory: false))
+                Activity?.AddDeleted(VaultId, sourceRelative, false);
+        }
+        catch (Exception error)
+        {
+            Console.Error.WriteLine($"Out-of-root rename completion failed: {AppLog.Describe(error)}");
+        }
+        finally
+        {
+            if (sourceFull is not null) _pendingOutOfRootRenames.TryRemove(sourceFull, out _);
+        }
+    }
+
+    private async Task RenameAndAcknowledgeAsync(CF_CALLBACK_INFO info, string targetPath, bool isDirectory)
     {
         NTStatus status = NTStatus.STATUS_SUCCESS;
         try
         {
             var source = CloudCallbackPath.RelativePath(_root, info.NormalizedPath);
             var sourceFull = CloudCallbackPath.FullPath(_root, info.NormalizedPath);
-            var isDirectory = IsVaultDirectory(source);
             var sourceIgnored = (!isDirectory && TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(sourceFull))) || IsLocalOnly(sourceFull);
-            // Moved out of the vault folder (deleting in Explorer moves it to the Recycle Bin): Windows takes the file
-            // out with its content, and it leaves the vault (Google Drive keeps the encrypted copy in its trash).
+            // Moved out of the vault folder (or cut-pasted outside / Recycle Bin): acknowledge first so Windows can
+            // hydrate online-only placeholders before moving them out; NOTIFY_RENAME_COMPLETION deletes from the cloud.
             if (!CloudCallbackPath.IsInside(_root, targetPath))
             {
-                if (!sourceIgnored && await DeleteFromVaultAsync(source, isDirectory)) Activity?.AddDeleted(VaultId, source, isDirectory);
+                if (!isDirectory && await IsProtectedDocShortcutAsync(source))
+                    status = new NTStatus(0xC0000022); // STATUS_ACCESS_DENIED
+                else if (!sourceIgnored)
+                    _pendingOutOfRootRenames[sourceFull] = new PendingOutOfRootRename(isDirectory, targetPath ?? string.Empty);
             }
             else
             {
@@ -2269,10 +2487,6 @@ public sealed class CloudFilesProvider : IDisposable
         }
     }
 
-    /// <summary>Whether a path of the vault is a folder, as last listed (false when it is not known).</summary>
-    private bool IsVaultDirectory(string relative) =>
-        _vault.Index.Entries.TryGetValue(relative, out var entry) ? entry.IsDirectory : Directory.Exists(Path.Combine(_root, relative.Replace('/', Path.DirectorySeparatorChar)));
-
     /// <summary>
     /// A rename in Explorer's folder, for "最近のアクティビティ": in the same folder it is "名前を変更しました" (with the
     /// old name); into another folder, "移動しました".
@@ -2334,6 +2548,13 @@ public sealed class CloudFilesProvider : IDisposable
         if (TransientSyncFiles.IsIgnoredForCloudSync(Path.GetFileName(fullPath))) return;
         try
         {
+            if (!File.Exists(fullPath) && !Directory.Exists(fullPath) && IsUnderRoot(fullPath)
+                && _pendingOutOfRootRenames.TryGetValue(fullPath, out var movedOut))
+            {
+                if (movedOut.TryClaim())
+                    await EnqueueOrderedCompletionAsync(() => CompleteOutOfRootRenameAsync(fullPath, movedOut.TargetPath, movedOut.IsDirectory));
+                return;
+            }
             if ((_marks.Update(fullPath, static word => (word & PathMark.Sending) != 0 ? word | PathMark.DeletedWhileSending : word) & PathMark.Sending) != 0) return;
             await Task.Delay(TimeSpan.FromSeconds(1), _shutdown.Token);
             if (File.Exists(fullPath) || Directory.Exists(fullPath) || !IsUnderRoot(fullPath)) return;
@@ -2826,6 +3047,7 @@ public sealed class CloudFilesProvider : IDisposable
             byte[] sentSha256;
             long sentLength;
             LocalFileStamp beforeStamp;
+            VaultEntry? sent;
             try
             {
                 if (!File.Exists(fullPath)) throw new FileNotFoundException(Loc.T("ドライブにファイルがありません。"), relative);
@@ -2833,7 +3055,7 @@ public sealed class CloudFilesProvider : IDisposable
                 beforeStamp = FileHandles.CaptureStamp(file.SafeFileHandle);
                 await using var input = new CryptDrive.Upload.HashingReadStream(file);
                 NameAsSending(relative);
-                await _vault.PutVersionAsync(relative, input, expected, _shutdown.Token);
+                sent = await _vault.PutVersionEntryAsync(relative, input, expected, modifiedUtc: null, _shutdown.Token);
                 (sentSha256, sentLength) = (input.Sha256, input.Count);
             }
             catch (IOException error) when (attempt < 9 && IsSharingViolation(error))
@@ -2841,7 +3063,7 @@ public sealed class CloudFilesProvider : IDisposable
                 await Task.Delay(500, _shutdown.Token);
                 continue;
             }
-            if (_vault.Index.Entries.TryGetValue(relative, out var sent))
+            if (sent is not null)
                 SyncState.SetBaseline(relative, BaselineOf(sent, Convert.ToHexString(sentSha256), sentLength, beforeStamp.FileId?.ToString()), flushNow: true);
             _marks.Take(fullPath, PathMark.ChangedElsewhere);
             try
@@ -3423,16 +3645,16 @@ public sealed class CloudFilesProvider : IDisposable
         byte[] copied;
         long copiedLength;
         LocalFileStamp beforeStamp;
+        VaultEntry? landed;
         await using (var fs = OpenToSend(fullPath))
         {
             beforeStamp = FileHandles.CaptureStamp(fs.SafeFileHandle);
             await using var input = new CryptDrive.Upload.HashingReadStream(fs);
             NameAsSending(relativePath);
-            await _vault.PutVersionAsync(copy, input, null, _shutdown.Token);
+            landed = await _vault.PutVersionEntryAsync(copy, input, null, modifiedUtc: null, _shutdown.Token);
             (copied, copiedLength) = (input.Sha256, input.Count);
         }
         var copiedHex = Convert.ToHexString(copied);
-        var landed = _vault.Index.Entries.TryGetValue(copy, out var made) ? made : null;
         var kept = new KeptCopy(copy, copiedHex, copiedLength, landed?.ObjectId, landed?.Revision);
         SyncState.SetCopy(relativePath, kept, flushNow: true);
         Activity?.AddItems(VaultId, CryptDrive.Upload.ActivityKind.Uploaded, CryptDrive.Upload.ActivityLog.ParentOf(copy), [(copy, false)]);

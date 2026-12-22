@@ -871,8 +871,8 @@ public sealed class SignInAndProtocolTests : IDisposable
             Assert.Equal(@"Local\PlainDrive.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
             Assert.Equal(@"Local\PlainDrive.ForegroundAck", TrayApplication.ForegroundAckEventName);
 
-            // Sandbox mode uses Local\PlainDrive.Sandbox.*
-            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "sandbox");
+            // Sandbox mode (--dev-clean prefix) uses Local\PlainDrive.Sandbox.*
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "plaindrive-clean-test-sandbox");
             Assert.True(TrayApplication.IsSandboxMode);
             Assert.Equal(@"Local\PlainDrive.Sandbox.Tray", TrayApplication.TrayMutexName);
             Assert.Equal(@"Local\PlainDrive.Sandbox.ShowWindow", TrayApplication.ShowEventName);
@@ -882,6 +882,10 @@ public sealed class SignInAndProtocolTests : IDisposable
             Assert.Equal(@"Local\PlainDrive.Sandbox.ActivateAuthComplete", TrayApplication.ActivateAuthCompleteEventName);
             Assert.Equal(@"Local\PlainDrive.Sandbox.ForegroundAck", TrayApplication.ForegroundAckEventName);
             Assert.Equal(@"Local\PlainDrive.Sandbox.OAuthActive", TrayApplication.SandboxOAuthActiveEventName);
+            // Custom sandbox folder gets deterministic per-folder 8-hex isolation prefix
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "sandbox");
+            Assert.Matches(@"^Local\\PlainDrive\.Sandbox\.[0-9A-F]{8}\.Tray$", TrayApplication.TrayMutexName);
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "plaindrive-clean-test-sandbox");
 
             // Store identity ignores SandboxFolder and stays on Local\PlainDrive.*
             MsixPackage.KindForTesting.Value = PackageKind.Store;
@@ -1037,7 +1041,7 @@ public sealed class SignInAndProtocolTests : IDisposable
         try
         {
             MsixPackage.KindForTesting.Value = PackageKind.None;
-            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "oauth-expiry-sandbox");
+            CryptDrive.Upload.AppSettings.SandboxFolder = Path.Combine(_root, "plaindrive-clean-test-oauth");
 
             static bool IsSignaled()
             {
@@ -1076,6 +1080,7 @@ public sealed class SignInAndProtocolTests : IDisposable
     public void ApplyDevLaunchFlags_treats_whitespace_only_sandbox_env_consistently_with_ApplySandboxDirectory()
     {
         var prevEnv = Environment.GetEnvironmentVariable(Program.SandboxDirVariable);
+        var prevDev = Environment.GetEnvironmentVariable(AppBrand.DevModeEnvVar);
         var prevSandbox = CryptDrive.Upload.AppSettings.SandboxFolder;
         var prevKind = MsixPackage.KindForTesting.Value;
         try
@@ -1094,6 +1099,7 @@ public sealed class SignInAndProtocolTests : IDisposable
         finally
         {
             Environment.SetEnvironmentVariable(Program.SandboxDirVariable, prevEnv);
+            Environment.SetEnvironmentVariable(AppBrand.DevModeEnvVar, prevDev);
             CryptDrive.Upload.AppSettings.SandboxFolder = prevSandbox;
             MsixPackage.KindForTesting.Value = prevKind;
         }

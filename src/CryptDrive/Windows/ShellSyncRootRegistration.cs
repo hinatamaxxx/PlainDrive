@@ -79,7 +79,7 @@ public static class ShellSyncRootRegistration
     public static void SetVaultFolders(IReadOnlyList<string> roots)
     {
         // (the Store's package: Windows' own entries show the vaults; nothing of the package's registry would reach Explorer)
-        if (MsixPackage.IsStorePackage) return;
+        if (MsixPackage.IsStorePackage || TrayApplication.IsSandboxMode) return;
         var changed = RemoveNavigationEntry(LegacyTopClsid);
         foreach (var root in roots) changed |= ShowWindowsEntry(Path.GetFullPath(root), true);
         if (changed) SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);

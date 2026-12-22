@@ -237,6 +237,12 @@ public sealed partial class VaultExplorerWindow
         Dialogs.Message(this, title, message);
     }
 
+    private static bool IsProtectedGoogleDocShortcutRow(ExplorerRow row) =>
+        !row.IsDirectory
+        && Vault.DriveNameCodec.IsInternetShortcutPath(row.Path)
+        && row.Item.Version is { Length: > 4 } version
+        && version.StartsWith("doc:", StringComparison.Ordinal);
+
     private async Task DeleteSelectionAsync()
     {
         if (IsDemoVault(_pane.FsId)) { RequestDemoUpgrade(); return; }
@@ -244,6 +250,11 @@ public sealed partial class VaultExplorerWindow
         var topPaths = PruneNestedPaths(rows.Select(row => row.Path)).ToHashSet(StringComparer.Ordinal);
         rows = rows.Where(row => topPaths.Contains(row.Path)).ToList();
         if (rows.Count == 0 || await FileSystemAsync(_pane.FsId) is not { } fileSystem) return;
+        if (rows.Any(IsProtectedGoogleDocShortcutRow))
+        {
+            Dialogs.Message(this, Loc.T("削除できません"), Vault.PassthroughDriveBackend.ReadOnlyDocShortcutDeleteMessage);
+            return;
+        }
         var request = new VaultItemsRequest(_pane.FsId, rows.Select(row => row.Path).ToList(), _pane.Path);
         var lockCount = LockCount(request.FsId);
         // (Google Drive by its name in the language shown, "Google ドライブ", as everywhere else; another cloud by its own)
@@ -262,7 +273,11 @@ public sealed partial class VaultExplorerWindow
             if (!confirmed) return;
             if (skipNextTime)
             {
-                try { AppSettings.Update(s => s with { ConfirmExplorerDelete = false }); }
+                try
+                {
+                    AppSettings.Update(s => s with { ConfirmExplorerDelete = false });
+                    _host.RaiseSettingsChanged();
+                }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
             }
         }
@@ -701,6 +716,11 @@ public sealed partial class VaultExplorerWindow
         var rows = SelectedRows;
         var location = _pane.Location;
         if (rows.Count == 0 || !_fileSystems.ContainsKey(location.FsId)) return;
+        if (rows.Any(IsProtectedGoogleDocShortcutRow))
+        {
+            Dialogs.Message(this, Loc.T("切り取りできません"), Vault.PassthroughDriveBackend.ReadOnlyDocShortcutDeleteMessage);
+            return;
+        }
         // (a copy still preparing leaves the clipboard to this cut)
         ++_clipboardActions;
         _copy = null;
@@ -734,6 +754,7 @@ public sealed partial class VaultExplorerWindow
         if (rows.Count == 0 || !_fileSystems.ContainsKey(location.FsId)) return;
         var lockCount = LockCount(location.FsId);
         var action = ++_clipboardActions;
+        var initialSequence = GetClipboardSequenceNumber();
         var paths = rows.Select(row => row.Path).ToList();
         if (_cut is not null)
         {
@@ -744,12 +765,12 @@ public sealed partial class VaultExplorerWindow
         if (ExplorerFolderFor(location.FsId) is var (vault, provider))
         {
             var files = await ExplorerPlacesAsync(vault.SyncFolder, location.Path, paths, provider.RefreshDirectoryAsync);
-            if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+            if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount) || GetClipboardSequenceNumber() != initialSequence) return;
             if (files.Count == paths.Count)
             {
                 // (the shell parses each place: off the window's thread, which a large selection would stall, F-7)
                 var ids = await Task.Run(() => ShellIdList(files));
-                if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+                if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount) || GetClipboardSequenceNumber() != initialSequence) return;
                 AddExplorerPlaces(data, files, ids, CopyEffect);
             }
         }
@@ -761,16 +782,16 @@ public sealed partial class VaultExplorerWindow
                     if (!File.Exists(usbPath) && !Directory.Exists(usbPath)) return false;
                 return true;
             });
-            if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+            if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount) || GetClipboardSequenceNumber() != initialSequence) return;
             if (verified)
             {
                 var ids = await Task.Run(() => ShellIdList(usbFiles));
-                if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+                if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount) || GetClipboardSequenceNumber() != initialSequence) return;
                 AddExplorerPlaces(data, usbFiles, ids, CopyEffect);
             }
         }
-        // (a cut or copy started since is the one the clipboard is for)
-        if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount)) return;
+        // (a cut or copy started since, or another window/app writing the clipboard while waiting, supersedes this copy)
+        if (action != _clipboardActions || _closed || !StillUnlocked(location.FsId, lockCount) || GetClipboardSequenceNumber() != initialSequence) return;
         try { Clipboard.SetDataObject(data, copy: true); }
         catch (System.Runtime.InteropServices.ExternalException error)
         {
@@ -955,82 +976,78 @@ public sealed partial class VaultExplorerWindow
         // nothing of what is shown is). As in Windows Explorer's search results.
         if (_pane.ShowsSearch) return null;
         var destination = _pane.Location;
+        var initialSequence = GetClipboardSequenceNumber();
+        if (expectedSequence is { } expectedBefore && expectedBefore != initialSequence)
+            throw new InvalidOperationException("The clipboard was written by another program before the paste.");
         // (the folder shown is still the directory listed there: never pasted into another one that took its path, and
         // what is pasted is bound to that directory until it lands, contract A)
         var (go, key) = await StillTheFolderAsync(_pane, destination);
         if (!go) return null;
-        for (var attempt = 0; ; attempt++)
+        var sequence = GetClipboardSequenceNumber();
+        if (expectedSequence is { } expected && expected != sequence)
+            throw new InvalidOperationException("The clipboard was written by another program before the paste.");
+        if (sequence != initialSequence) return null;
+        // (a cut whose move is being prepared by another paste: not moved twice)
+        if (s_cutInFlight == sequence) return null;
+        // What was cut or copied here and is still the clipboard's needs no reading; otherwise the explorer's own
+        // format (cut or copied in any explorer window), then File Explorer's files: each read once.
+        var ownCut = _cut is { } own && own.ClipboardSequence == sequence ? own : null;
+        var ownCopy = ownCut is null && _copy is { } mine && mine.ClipboardSequence == sequence ? mine : null;
+        var onClipboard = ownCut is null && ownCopy is null ? ClipboardVaultItems(patient: true) : null;
+        IReadOnlyList<string> paths = [];
+        var move = false;
+        if (ownCut is null && ownCopy is null && onClipboard is null) (paths, move) = ClipboardFiles(patient: true);
+        if (GetClipboardSequenceNumber() != sequence) return null;
+        // What was cut here, or in another explorer window (on the clipboard as cut, "Preferred DropEffect" = move): moved.
+        var cut = ownCut ?? (onClipboard is { Move: true } other ? new VaultCut(other.Items.FsId, other.Items.Paths, sequence) : null);
+        if (cut is not null)
         {
-            var sequence = GetClipboardSequenceNumber();
-            if (expectedSequence is { } expected && expected != sequence)
-                throw new InvalidOperationException("The clipboard was written by another program before the paste.");
-            // (a cut whose move is being prepared by another paste: not moved twice)
-            if (s_cutInFlight == sequence) return null;
-            // What was cut or copied here and is still the clipboard's needs no reading; otherwise the explorer's own
-            // format (cut or copied in any explorer window), then File Explorer's files: each read once.
-            var ownCut = _cut is { } own && own.ClipboardSequence == sequence ? own : null;
-            var ownCopy = ownCut is null && _copy is { } mine && mine.ClipboardSequence == sequence ? mine : null;
-            var onClipboard = ownCut is null && ownCopy is null ? ClipboardVaultItems(patient: true) : null;
-            IReadOnlyList<string> paths = [];
-            var move = false;
-            if (ownCut is null && ownCopy is null && onClipboard is null) (paths, move) = ClipboardFiles(patient: true);
-            if (GetClipboardSequenceNumber() != sequence)
+            if (cut.FsId != destination.FsId)
             {
-                // (another program wrote the clipboard while it was read: what was read may be half of each)
-                if (attempt == 0) continue;
+                Dialogs.Message(this, Loc.T("別のドライブへは移動できません"), Loc.T("異なるドライブの間では移動できません。別のドライブへ移す場合は、一度PCに保存してからアップロードしてください。"));
                 return null;
             }
-            // What was cut here, or in another explorer window (on the clipboard as cut, "Preferred DropEffect" = move): moved.
-            var cut = ownCut ?? (onClipboard is { Move: true } other ? new VaultCut(other.Items.FsId, other.Items.Paths, sequence) : null);
-            if (cut is not null)
+            // (taken at once: a second Ctrl+V meanwhile, here or in another window, does not move the same items again)
+            var mineCut = ReferenceEquals(_cut, cut);
+            if (mineCut) _cut = null;
+            s_cutInFlight = sequence;
+            TransferJob? moved;
+            try { moved = await MoveAsync(new VaultItemsRequest(cut.FsId, cut.Paths, destination.Path, key)); }
+            finally
             {
-                if (cut.FsId != destination.FsId)
-                {
-                    Dialogs.Message(this, Loc.T("別のドライブへは移動できません"), Loc.T("異なるドライブの間では移動できません。別のドライブへ移す場合は、一度PCに保存してからアップロードしてください。"));
-                    return null;
-                }
-                // (taken at once: a second Ctrl+V meanwhile, here or in another window, does not move the same items again)
-                var mineCut = ReferenceEquals(_cut, cut);
-                if (mineCut) _cut = null;
-                s_cutInFlight = sequence;
-                TransferJob? moved;
-                try { moved = await MoveAsync(new VaultItemsRequest(cut.FsId, cut.Paths, destination.Path, key)); }
-                finally
-                {
-                    if (s_cutInFlight == sequence) s_cutInFlight = null;
-                }
-                if (moved is null)
-                {
-                    // Nothing moved (into the folder they are in, or called off): still cut, as File Explorer leaves a cut that
-                    // was pasted where it is ("送り側と受け側のファイル名が同じです" → スキップ): it can be pasted elsewhere.
-                    // (its rows faint again: the pane may have been drawn meanwhile, F-8)
-                    if (mineCut && _cut is null && GetClipboardSequenceNumber() == cut.ClipboardSequence)
-                    {
-                        _cut = cut;
-                        foreach (var row in _pane.Rows) row.IsCut = cut.Paths.Contains(row.Path);
-                    }
-                    return null;
-                }
-                TakeCutOffClipboard(cut.ClipboardSequence, ours: true);
-                return moved;
+                if (s_cutInFlight == sequence) s_cutInFlight = null;
             }
-            var copied = ownCopy ?? onClipboard?.Items;
-            if (copied is not null)
+            if (moved is null)
             {
-                if (copied.FsId != destination.FsId)
+                // Nothing moved (into the folder they are in, or called off): still cut, as File Explorer leaves a cut that
+                // was pasted where it is ("送り側と受け側のファイル名が同じです" → スキップ): it can be pasted elsewhere.
+                // (its rows faint again: the pane may have been drawn meanwhile, F-8)
+                if (mineCut && _cut is null && GetClipboardSequenceNumber() == cut.ClipboardSequence)
                 {
-                    Dialogs.Message(this, Loc.T("別のドライブへはコピーできません"), Loc.T("異なるドライブの間ではコピーできません。別のドライブへ移す場合は、一度PCに保存してからアップロードしてください。"));
-                    return null;
+                    _cut = cut;
+                    foreach (var row in _pane.Rows) row.IsCut = cut.Paths.Contains(row.Path);
                 }
-                return await CopyItemsAsync(new VaultItemsRequest(copied.FsId, copied.Paths, destination.Path, key));
-            }
-            if (paths.Count == 0)
-            {
-                Dialogs.Message(this, Loc.T("貼り付けるものがありません"), Loc.T("Windows エクスプローラーでファイルやフォルダーをコピーしてから、ここで貼り付けてください。ドライブ内で移動するときは、切り取ってから貼り付けます。"));
                 return null;
             }
-            return await ReceiveAsync(paths, destination, move, key, pastedSequence: sequence);
+            TakeCutOffClipboard(cut.ClipboardSequence, ours: true);
+            return moved;
         }
+        var copied = ownCopy ?? onClipboard?.Items;
+        if (copied is not null)
+        {
+            if (copied.FsId != destination.FsId)
+            {
+                Dialogs.Message(this, Loc.T("別のドライブへはコピーできません"), Loc.T("異なるドライブの間ではコピーできません。別のドライブへ移す場合は、一度PCに保存してからアップロードしてください。"));
+                return null;
+            }
+            return await CopyItemsAsync(new VaultItemsRequest(copied.FsId, copied.Paths, destination.Path, key));
+        }
+        if (paths.Count == 0)
+        {
+            Dialogs.Message(this, Loc.T("貼り付けるものがありません"), Loc.T("Windows エクスプローラーでファイルやフォルダーをコピーしてから、ここで貼り付けてください。ドライブ内で移動するときは、切り取ってから貼り付けます。"));
+            return null;
+        }
+        return await ReceiveAsync(paths, destination, move, key, pastedSequence: sequence);
     }
 
     /// <summary>
@@ -2539,7 +2556,7 @@ public sealed partial class VaultExplorerWindow
     // ---------------------------------------------------------------- dragging
 
     private Point? _dragStart;
-    private (ExplorerPane Pane, ExplorerLocation Location, bool ShowsSearch)? _dragView;
+    private (ExplorerPane Pane, ExplorerLocation Location, PaneDisplayMode Mode)? _dragView;
     private ExplorerRow? _pressedSelected;
 
     private void WireDragAndDrop()
@@ -2553,7 +2570,7 @@ public sealed partial class VaultExplorerWindow
             // (an item's check box ticks that item alone, the others staying selected: it is not a press on the row)
             if (FindAncestor<CheckBox>(e.OriginalSource as DependencyObject) is not null) return;
             _dragStart = e.GetPosition(_list);
-            _dragView = (_pane, _pane.Location, _pane.ShowsSearch);
+            _dragView = (_pane, _pane.Location, ModeOf(_pane));
             // Pressing one of several selected items keeps them all selected (they may be dragged together), as Explorer does.
             if (_list.SelectedItems.Count > 1 && _list.SelectedItems.Contains(row) && Keyboard.Modifiers == ModifierKeys.None)
             {
@@ -2566,7 +2583,7 @@ public sealed partial class VaultExplorerWindow
         {
             if (_pressedSelected is { } row
                 && _dragView is { } upView
-                && ReferenceEquals(upView.Pane, _pane) && upView.Location == _pane.Location && upView.ShowsSearch == _pane.ShowsSearch)
+                && ReferenceEquals(upView.Pane, _pane) && upView.Location == _pane.Location && upView.Mode == ModeOf(_pane))
             {
                 _list.SelectedItems.Clear();
                 _list.SelectedItem = row;
@@ -2578,7 +2595,7 @@ public sealed partial class VaultExplorerWindow
         _list.PreviewMouseMove += (_, e) =>
         {
             if (_dragStart is not { } start || _dragView is not { } dragView || e.LeftButton != MouseButtonState.Pressed || _band.IsMouseCaptured) return;
-            if (!ReferenceEquals(dragView.Pane, _pane) || dragView.Location != _pane.Location || dragView.ShowsSearch != _pane.ShowsSearch)
+            if (!ReferenceEquals(dragView.Pane, _pane) || dragView.Location != _pane.Location || dragView.Mode != ModeOf(_pane))
             {
                 _dragStart = null;
                 _dragView = null;
@@ -2882,17 +2899,18 @@ public sealed partial class VaultExplorerWindow
 
     // ---------------------------------------------------------------- the selection rectangle
 
+    private enum BandSelectionStage { Idle, ClickPending, Dragging }
+
     private Point _bandStart;
     private readonly HashSet<ExplorerRow> _bandInitialSelection = [];
-    private bool _bandAdditive;
-    private bool _bandDragged;
+    private BandSelectionStage _bandStage = BandSelectionStage.Idle;
 
     private void BeginBandState(bool ctrl)
     {
-        _bandAdditive = ctrl || _settings.ExplorerItemCheckBoxes;
-        _bandDragged = false;
+        var additive = ctrl || _settings.ExplorerItemCheckBoxes;
+        _bandStage = BandSelectionStage.ClickPending;
         _bandInitialSelection.Clear();
-        if (_bandAdditive)
+        if (additive)
         {
             foreach (var row in _list.SelectedItems.OfType<ExplorerRow>().Where(r => !r.IsGhost))
                 _bandInitialSelection.Add(row);
@@ -2905,7 +2923,7 @@ public sealed partial class VaultExplorerWindow
 
     private void FinishBandSelection(bool ctrl)
     {
-        if (!_bandDragged && _settings.ExplorerItemCheckBoxes && !ctrl)
+        if (_bandStage != BandSelectionStage.Dragging && _settings.ExplorerItemCheckBoxes && !ctrl)
             _list.SelectedItems.Clear();
     }
 
@@ -2944,10 +2962,10 @@ public sealed partial class VaultExplorerWindow
         Canvas.SetTop(_bandRectangle, rectangle.Y);
         _bandRectangle.Width = rectangle.Width;
         _bandRectangle.Height = rectangle.Height;
-        if (_bandDragged || rectangle.Width >= 2 || rectangle.Height >= 2)
+        if (_bandStage == BandSelectionStage.Dragging || rectangle.Width >= 2 || rectangle.Height >= 2)
         {
-            _bandDragged = true;
-            SelectInBand(rectangle, _bandAdditive);
+            _bandStage = BandSelectionStage.Dragging;
+            SelectInBand(rectangle);
         }
     }
 
@@ -2986,11 +3004,11 @@ public sealed partial class VaultExplorerWindow
         source is not null && ItemsControl.ContainerFromElement(_list, source) is not ListViewItem && !StartsNoBand(source);
 
     /// <summary>
-    /// The items the selection rectangle (on its layer's coordinates) meets are selected, the others not (when
-    /// <paramref name="additive"/> is true — Ctrl held or item check boxes enabled — items selected before the drag
-    /// started stay selected while items added mid-drag unselect if the rectangle shrinks away from them).
+    /// The items the selection rectangle (on its layer's coordinates) meets are selected, the others not (items captured in
+    /// <see cref="_bandInitialSelection"/> when Ctrl is held or item check boxes are enabled stay selected while items added
+    /// mid-drag unselect if the rectangle shrinks away from them).
     /// </summary>
-    private void SelectInBand(Rect rectangle, bool additive, IReadOnlySet<ExplorerRow>? preserved = null)
+    private void SelectInBand(Rect rectangle, IReadOnlySet<ExplorerRow>? preserved = null)
     {
         var keep = preserved ?? _bandInitialSelection;
         var viewport = BandBounds();
@@ -3002,7 +3020,7 @@ public sealed partial class VaultExplorerWindow
             if (RowBounds(container, _band) is not { } bounds) continue;
             var visible = !clipToViewport || (bounds.Right > viewport.Left && bounds.Left < viewport.Right && bounds.Bottom > viewport.Top && bounds.Top < viewport.Bottom);
             var inside = visible && bounds.IntersectsWith(rectangle);
-            var shouldSelect = additive ? (inside || keep.Contains(row)) : inside;
+            var shouldSelect = inside || keep.Contains(row);
             if (shouldSelect && !container.IsSelected) _list.SelectedItems.Add(row);
             else if (!shouldSelect && container.IsSelected) _list.SelectedItems.Remove(row);
         }
@@ -3037,8 +3055,7 @@ public sealed partial class VaultExplorerWindow
         _bandRectangle.Visibility = Visibility.Collapsed;
         _band.IsHitTestVisible = false;
         _bandInitialSelection.Clear();
-        _bandAdditive = false;
-        _bandDragged = false;
+        _bandStage = BandSelectionStage.Idle;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -3093,7 +3110,7 @@ internal static class OpenedFiles
 {
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string> RelativePaths = new(StringComparer.OrdinalIgnoreCase);
 
-    public static string Folder => Path.Combine(Path.GetTempPath(), AppBrand.TempOpenFolderName);
+    public static string Folder => Path.Combine(AppSettings.SandboxFolder ?? Path.GetTempPath(), AppBrand.TempOpenFolderName);
 
     private static string NormalizeRelative(string path) => path.Replace('\\', '/').Trim('/');
 

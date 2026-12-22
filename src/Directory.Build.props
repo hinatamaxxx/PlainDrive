@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>1.1.7</Version>
+    <Version>1.1.8</Version>
     <!-- What Windows shows in the program's properties (Details): the product and who makes it. -->
     <Product>PlainDrive</Product>
     <Company>hinatamaxxx</Company>

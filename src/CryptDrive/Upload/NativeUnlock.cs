@@ -110,10 +110,12 @@ public static class NativeUnlock
 
         lock (Gate)
         {
-            Locked.Remove(vault.Id);
-            AccountHeld.Remove(vault.Id);
-            LicenseHeld.Remove(vault.Id);
-            ExplicitlyConnected.Add(vault.Id);
+            var removedLocked = Locked.Remove(vault.Id);
+            var removedAccountHeld = AccountHeld.Remove(vault.Id);
+            var removedLicenseHeld = LicenseHeld.Remove(vault.Id);
+            var addedExplicit = !DemoVault.IsAllowed(vault) && ExplicitlyConnected.Add(vault.Id);
+            if (!removedLocked && !removedAccountHeld && !removedLicenseHeld && !addedExplicit)
+                return true;
             MoveEpoch(vault.Id);
         }
 

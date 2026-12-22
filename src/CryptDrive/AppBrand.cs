@@ -13,6 +13,9 @@ internal static class AppBrand
     public const string AuthReturnLink = UriScheme + "://auth-complete";
     public const string Publisher = "hinatamaxxx";
     public const string PublisherJapanese = "ひなたMAX@hinatamaxxx";
+    public const string SisterName = "CryptDrive";
+    public const string SisterAppDataFolderName = "CryptDrive";
+    public const string SisterStoreFamilyName = Publisher + ".CryptDrive_5ge8cg72y6bre";
     public const string SiteBaseUrl = "https://hinatamaxxx.github.io/" + Name;
     public const string IdentityName = Publisher + "." + Name;
     public const string StartupTaskId = Name + "Startup";

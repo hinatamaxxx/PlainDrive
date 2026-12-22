@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows.Threading;
 using CryptDrive.Upload;
 using Forms = System.Windows.Forms;
@@ -34,7 +36,20 @@ public sealed class TrayApplication : IDisposable
     internal static string DevOwnerMutexPrefix(bool sandbox) =>
         sandbox ? AppBrand.SandboxKernelPrefix + "OwnerPid." : AppBrand.NormalKernelPrefix + "DevOwnerPid.";
 
-    private static string KernelPrefix => IsSandboxMode ? SandboxKernelPrefix : NormalKernelPrefix;
+    internal static string DevQuitEventName(int pid) => AppBrand.NormalKernelPrefix + "DevQuit." + pid;
+
+    internal static string KernelPrefixForSandboxFolder(string? sandboxFolder)
+    {
+        if (string.IsNullOrWhiteSpace(sandboxFolder)) return NormalKernelPrefix;
+        var normalized = Path.GetFullPath(sandboxFolder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var leaf = Path.GetFileName(normalized);
+        if (leaf.StartsWith("plaindrive-clean-test-", StringComparison.OrdinalIgnoreCase))
+            return SandboxKernelPrefix;
+        var hash8 = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized.ToUpperInvariant())))[..8];
+        return SandboxKernelPrefix + hash8 + ".";
+    }
+
+    private static string KernelPrefix => IsSandboxMode ? KernelPrefixForSandboxFolder(AppSettings.SandboxFolder) : NormalKernelPrefix;
     internal static string TrayMutexName => KernelPrefix + "Tray";
     internal static string ShowEventName => KernelPrefix + "ShowWindow";
     internal static string RequestEventName => KernelPrefix + "Request";
@@ -61,6 +76,9 @@ public sealed class TrayApplication : IDisposable
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, CloudFilesProvider> _providers = new();
     private readonly EventWaitHandle _showEvent;
     private readonly EventWaitHandle _quitEvent;
+#if !STORE_BUILD
+    private readonly EventWaitHandle? _devQuitEvent;
+#endif
     private readonly EventWaitHandle _requestEvent;
     private readonly EventWaitHandle _activateEvent;
     private readonly EventWaitHandle _activateAuthCompleteEvent;
@@ -74,12 +92,14 @@ public sealed class TrayApplication : IDisposable
     private readonly TrayClickGate _clicks;
     /// <summary>Windows' double-click time after a first left click (when a double-click has an action of its own).</summary>
     private readonly DispatcherTimer _clickWait;
-    /// <summary>The second line of the tooltip (what CryptDrive is doing).</summary>
-    private string _status = Loc.T("起動しています");
-    private bool _busy;
-    private bool _exiting;
-    private bool _disposed;
+    /// <summary>Active mount/connection warnings keyed by vault ID (derived into the tray tooltip; cleared on reconnect or vault removal).</summary>
+    private readonly Dictionary<string, string> _bridgeWarnings = new(StringComparer.Ordinal);
+    private const int LifecycleRunning = 0;
+    private const int LifecycleExiting = 1;
+    private const int LifecycleDisposed = 2;
+    private int _lifecycleState;
     private bool _pendingUpdateBalloonActive;
+    private bool IsExitingOrDisposed => Volatile.Read(ref _lifecycleState) >= LifecycleExiting;
     /// <summary>The handlers of other classes' static events, taken off again when the tray goes (none outlives it).</summary>
     private readonly Action _languageChanged, _googleChanged, _licenseChanged, _driverAvailabilityChanged;
     private readonly Action<string?> _externalUpdateBlocked;
@@ -189,21 +209,28 @@ public sealed class TrayApplication : IDisposable
             () => DeferredUsbRetryInterval,
             () =>
             {
-                if (_exiting || _disposed) return false;
+                if (IsExitingOrDisposed) return false;
                 lock (_bridges) return HasDeferredVirtualUsbBridge(_bridges.Values);
             },
             async () =>
             {
-                if (_exiting || _disposed) return;
+                if (IsExitingOrDisposed) return;
                 await _app.Dispatcher.InvokeAsync(() =>
                 {
-                    if (!_exiting && !_disposed) _ = ApplyVaultsAsync();
+                    if (!IsExitingOrDisposed) _ = ApplyVaultsAsync();
                 }).Task.ConfigureAwait(false);
             },
             _exitCts.Token);
         // Create cross-process wait handles early so another CryptDrive.exe started right after Mutex acquisition can signal immediately.
         _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
         _quitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, QuitEventName);
+#if !STORE_BUILD
+        if (!StoreLicense.FromStore && !AppUpdater.IsStoreBuild)
+        {
+            try { _devQuitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, DevQuitEventName(Environment.ProcessId)); }
+            catch (UnauthorizedAccessException) { }
+        }
+#endif
         _requestEvent = new EventWaitHandle(false, EventResetMode.AutoReset, RequestEventName);
         _activateEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
         _activateAuthCompleteEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateAuthCompleteEventName);
@@ -213,14 +240,14 @@ public sealed class TrayApplication : IDisposable
         var windowHwnd = new System.Windows.Interop.WindowInteropHelper(_window).EnsureHandle();
         _shutdownGuard = new TransferShutdownGuard(
             () => _window.HasUnfinishedTransfers,
-            () => _exiting,
+            () => IsExitingOrDisposed,
             ShutdownTargetHandles,
             EndSession,
             isApplyingUpdate: () => StorePackageUpdater.ApplyingUpdate,
             onCloseAppRestart: CloseAppForRestart);
         _windowSource = System.Windows.Interop.HwndSource.FromHwnd(windowHwnd);
         _windowSource?.AddHook(_shutdownGuard.HandleWindowMessage);
-        _tray = new Forms.NotifyIcon { Icon = _idleIcon, Text = Tooltip(), Visible = true };
+        _tray = new Forms.NotifyIcon { Icon = _idleIcon, Text = Truncate($"{AppBrand.Name} {AppUpdater.CurrentVersion}\n{Loc.T("起動しています")}"), Visible = true };
         _flyout = new TrayFlyoutWindow(_window, new TrayFlyoutActions(
             OpenSettings: ShowWindow,
             OpenPage: page => _window.Show(page),
@@ -246,9 +273,8 @@ public sealed class TrayApplication : IDisposable
         };
         _window.ActivityChanged += activity =>
         {
-            _busy = activity.IsBusy;
             _tray.Icon = activity.IsBusy ? _busyIcon : _idleIcon;
-            SetStatus(activity.IsBusy ? activity.Summary : Loc.T("ドライブを表示しています"));
+            UpdateTooltip();
             _shutdownGuard.Update();
         };
         _window.Notify += (title, text) =>
@@ -271,13 +297,14 @@ public sealed class TrayApplication : IDisposable
         // Durable add-on license changed (initial Store read completed, or purchase completed): clean up trial demo data, refresh UI and start bridges.
         _licenseChanged = () => _app.Dispatcher.BeginInvoke(() =>
         {
-            if (_exiting) return;
+            if (IsExitingOrDisposed) return;
             if (StoreLicense.IsLicensed)
             {
                 _window.CloseDemoExplorers();
                 _ = Task.Run(DemoVault.LockAndCleanUpOnLicense);
             }
             _window.RefreshInBackground();
+            UpdateTooltip();
             _ = ApplyVaultsAsync();
         });
         StoreLicense.Changed += _licenseChanged;
@@ -285,7 +312,7 @@ public sealed class TrayApplication : IDisposable
         // sign-in lost on its own is told (otherwise every request of the Explorer folders failed without a word, fable #13).
         _googleChanged = () => _app.Dispatcher.BeginInvoke(() =>
         {
-            if (!_exiting) _window.RefreshInBackground();
+            if (!IsExitingOrDisposed) _window.RefreshInBackground();
         });
         CryptDrive.Google.GoogleAuth.Changed += _googleChanged;
         // An account added, signed in again, needing a sign-in again or signed out (案A): the pages follow, the bridges of
@@ -294,7 +321,7 @@ public sealed class TrayApplication : IDisposable
         // Explorer folders failed without a word, fable #13).
         _accountChanged = change => _app.Dispatcher.BeginInvoke(() =>
         {
-            if (_exiting) return;
+            if (IsExitingOrDisposed) return;
             // An account lost (removed on a reload, or demoted by a refresh: post-audit P0-2b): the keys it admitted leave
             // memory before anything else, even when a later change restored it meanwhile; a confirmed removal forgets its
             // storages and space too. Its own holds are then released by the current matching sign-in, if there is one.
@@ -312,29 +339,29 @@ public sealed class TrayApplication : IDisposable
             if (StoreLicense.IsLicensed && change.Kind == CryptDrive.Google.GoogleAccountChangeKind.NeedsReauth)
             {
                 var sign = Loc.T("Google にログインしてください（PlainDrive ウィンドウの「アカウント」）。");
-                SetStatus(sign);
                 ShowBalloon(change.Email.Length > 0 ? change.Email : AppBrand.Name, sign);
             }
+            UpdateTooltip();
             _window.RefreshInBackground();
             _ = ApplyVaultsAsync();
         });
         CryptDrive.Google.GoogleAccounts.Changed += _accountChanged;
-        SetStatus(Loc.T("ドライブを表示しています"));
+        UpdateTooltip();
         // Another language chosen in "全般": the tooltip follows (the flyout and the windows follow on their own).
         _languageChanged = () => _app.Dispatcher.BeginInvoke(() =>
         {
-            SetStatus(_busy ? _window.Activity.Summary : Loc.T("ドライブを表示しています"));
+            UpdateTooltip();
             _shutdownGuard.Update();
         });
         Loc.Changed += _languageChanged;
         _driverAvailabilityChanged = () => _app.Dispatcher.BeginInvoke(() =>
         {
-            if (!_exiting) _ = ApplyVaultsAsync();
+            if (!IsExitingOrDisposed) _ = ApplyVaultsAsync();
         });
         DokanUsbDriveProvider.DriverAvailabilityChanged += _driverAvailabilityChanged;
         _usbSaveFailed = (title, message) => _app.Dispatcher.BeginInvoke(() =>
         {
-            if (!_exiting) ShowBalloon(title, message);
+            if (!IsExitingOrDisposed) ShowBalloon(title, message);
         });
         DokanUsbDriveProvider.SaveFailedNotification += _usbSaveFailed;
         // Windows signs out, restarts or shuts down: block with an OS shutdown warning while transfers are unfinished
@@ -361,20 +388,20 @@ public sealed class TrayApplication : IDisposable
         {
             try { await StoreLicense.InitializeAsync().WaitAsync(TimeSpan.FromSeconds(5)); }
             catch (TimeoutException) { Console.Error.WriteLine("Initial Store license read did not finish within 5 seconds; continuing in background."); }
-            if (_exiting) return;
+            if (IsExitingOrDisposed) return;
             if (!StoreLicense.IsLicensed && ShouldWaitForInitialOnlineLicense(mode, request, AppSettings.Load().Vaults.Count, PeekRequests()))
             {
                 try { await StoreLicense.InitialOnlineCheck.WaitAsync(TimeSpan.FromSeconds(3)); }
                 catch (TimeoutException) { Console.Error.WriteLine("Initial online Store license check did not finish within 3 seconds; continuing in background."); }
-                if (_exiting) return;
+                if (IsExitingOrDisposed) return;
             }
             if (StoreLicense.IsLicensed) _ = Task.Run(DemoVault.LockAndCleanUpOnLicense);
             await ApplyVaultsAsync();
-            if (_exiting) return;
+            if (IsExitingOrDisposed) return;
             CompleteStartupAfterVaults(
                 mode,
                 request,
-                () => _exiting,
+                () => IsExitingOrDisposed,
                 RegisterSignalWaits,
                 TakeRequests,
                 Handle,
@@ -388,7 +415,7 @@ public sealed class TrayApplication : IDisposable
         }
         finally
         {
-            if (!_exiting) RegisterSignalWaits();
+            if (!IsExitingOrDisposed) RegisterSignalWaits();
         }
     }
 
@@ -451,16 +478,21 @@ public sealed class TrayApplication : IDisposable
     {
         lock (_signalWaitsGate)
         {
-            if (_exiting || _disposed || _signalWaits is not null) return;
-            bool Skip() => _exiting || _disposed;
-            _signalWaits =
-            [
+            if (IsExitingOrDisposed || _signalWaits is not null) return;
+            bool Skip() => IsExitingOrDisposed;
+            var waits = new List<RegisteredWaitHandle>(6)
+            {
                 RegisterDispatcherWait(_showEvent, _app.Dispatcher, Skip, () => { try { ShowWindow(); } finally { TryAckForeground(); } }),
                 RegisterDispatcherWait(_activateAuthCompleteEvent, _app.Dispatcher, Skip, () => { try { Handle([UriProtocol.ActivateRequest, "auth-complete"]); } finally { TryAckForeground(); } }),
                 RegisterDispatcherWait(_activateEvent, _app.Dispatcher, Skip, () => { try { Handle([UriProtocol.ActivateRequest, ""]); } finally { TryAckForeground(); } }),
                 RegisterDispatcherWait(_requestEvent, _app.Dispatcher, Skip, () => { try { foreach (var pending in TakeRequests()) Handle(pending); } finally { TryAckForeground(); } }),
                 RegisterDispatcherWait(_quitEvent, _app.Dispatcher, Skip, () => _ = ExitAsync(ask: false))
-            ];
+            };
+#if !STORE_BUILD
+            if (_devQuitEvent is not null)
+                waits.Add(RegisterDispatcherWait(_devQuitEvent, _app.Dispatcher, Skip, () => _ = ExitAsync(ask: false)));
+#endif
+            _signalWaits = waits.ToArray();
         }
     }
 
@@ -482,13 +514,16 @@ public sealed class TrayApplication : IDisposable
         catch (ObjectDisposedException) { }
     }
 
+    private static bool UsesSharedSandboxOAuthEvent => IsSandboxMode && KernelPrefix == SandboxKernelPrefix;
+
     /// <summary>
-    /// Marks whether a sandboxed process (<see cref="IsSandboxMode"/>) currently has a Google OAuth browser sign-in
-    /// in progress or is awaiting browser return (<c>cryptdrive://auth-complete</c>). No-op outside sandbox mode.
+    /// Marks whether a <c>--dev-clean</c> sandboxed process (<see cref="UsesSharedSandboxOAuthEvent"/>) currently has a
+    /// Google OAuth browser sign-in in progress or is awaiting browser return (<c>plaindrive://auth-complete</c>).
+    /// No-op outside <c>--dev-clean</c> sandbox mode so custom sandboxes never perturb shared OAuth routing.
     /// </summary>
     internal static void SetSandboxOAuthActive(bool active)
     {
-        if (!IsSandboxMode) return;
+        if (!UsesSharedSandboxOAuthEvent) return;
         lock (SandboxOAuthGate)
         {
             _sandboxOAuthTicket++;
@@ -511,7 +546,7 @@ public sealed class TrayApplication : IDisposable
     /// </summary>
     internal static void ScheduleSandboxOAuthExpiry(TimeSpan? delay = null)
     {
-        if (!IsSandboxMode) return;
+        if (!UsesSharedSandboxOAuthEvent) return;
         long ticket;
         lock (SandboxOAuthGate)
         {
@@ -616,7 +651,12 @@ public sealed class TrayApplication : IDisposable
 
         var normalRunning = MutexExists(normalPrefix + "Tray");
         var sandboxRunning = MutexExists(sandboxPrefix + "Tray");
-        var sandboxOAuth = sandboxRunning && EventIsSignaled(sandboxPrefix + "OAuthActive");
+        var sandboxOAuthSignaled = EventIsSignaled(sandboxPrefix + "OAuthActive");
+        // Fail-closed: if Sandbox.OAuthActive is signaled but Sandbox.Tray cannot be opened, do not fall back to
+        // activating or launching a normal-profile instance.
+        if (sandboxOAuthSignaled && !sandboxRunning)
+            return ActivationEventNameFor(activateRequest, sandboxPrefix) is not null;
+        var sandboxOAuth = sandboxRunning && sandboxOAuthSignaled;
         var targetPrefix = SelectLinkTargetPrefix(normalRunning, sandboxRunning, sandboxOAuth, normalPrefix, sandboxPrefix);
         if (targetPrefix is null) return false;
         if (ActivationEventNameFor(activateRequest, targetPrefix) is not { } eventName) return false;
@@ -785,6 +825,21 @@ public sealed class TrayApplication : IDisposable
     }
 
     /// <summary>
+    /// Whether a mounted virtual USB drive for <paramref name="vault"/> should stay mounted with its RAM pending saves
+    /// when its Google account transitions to <see cref="CryptDrive.Google.GoogleAccountState.NeedsReauth"/> (token
+    /// expired/revoked remotely, not explicit sign-out or vault lock), so re-signing in flushes the edits without loss.
+    /// </summary>
+    internal static bool ShouldRetainUsbOnNeedsReauth(
+        VaultProfile vault,
+        CryptDrive.Google.GoogleAccountSession? session,
+        IReadOnlyList<CryptDrive.Google.GoogleAccountSession>? sessions = null) =>
+        session is { State: CryptDrive.Google.GoogleAccountState.NeedsReauth }
+        && !NativeUnlock.IsLockedThisSession(vault)
+        && DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) > 0
+        && VaultAccounts.Resolve(VaultAccounts.Live(vault), sessions ?? CryptDrive.Google.GoogleAccounts.Current.Sessions) is VaultAccount.Waiting waiting
+        && ReferenceEquals(waiting.Session, session);
+
+    /// <summary>
     /// The vaults of an account lost (post-audit P0-2b: removed, seen on a reload, or demoted by a refresh): their keys
     /// leave memory, also the keys that account admitted whatever their profile says now, and they wait for it; a vault
     /// bound to another account is left alone. Taken from the change's own identity (a removed account is no longer in
@@ -798,6 +853,8 @@ public sealed class TrayApplication : IDisposable
                                         && (VaultAccounts.Resolve(vault, sessions) is VaultAccount.Waiting waiting && waiting.Session.Key == change.Key
                                             || VaultAccounts.Recorded(vault) is { } recorded && change.Identity is { } previous && VaultAccounts.SameRecordedAccount(recorded, previous)))
             .Where(vault => VaultAccounts.Resolve(vault, sessions) is not VaultAccount.Bound bound || bound.Session.Key == change.Key)
+            .Where(vault => change.State != CryptDrive.Google.GoogleAccountState.NeedsReauth
+                            || DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) == 0)
             .ToList();
         NativeUnlock.SuspendForAccount(own, change.Key);
     }
@@ -834,7 +891,7 @@ public sealed class TrayApplication : IDisposable
 
     private async Task ApplyVaultsCoreAsync(bool failWhenUnread = false)
     {
-        if (_exiting)
+        if (IsExitingOrDisposed)
         {
             if (failWhenUnread)
             {
@@ -911,7 +968,7 @@ public sealed class TrayApplication : IDisposable
                     try { await Task.Run(() => LockedExplorerFolder.HideWhileLocked(formerRoot, formerVault.Name, formerVault.Id)); }
                     catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(formerVault.Id)}: could not hide former Explorer sync root: {AppLog.Describe(error)}"); }
                 });
-            if (_exiting)
+            if (IsExitingOrDisposed)
             {
                 if (unsettled.Count > 0) throw new BridgeTeardownException(unsettled);
                 return;
@@ -954,6 +1011,7 @@ public sealed class TrayApplication : IDisposable
                     .Select(bridge => bridge.Vault.Id)
                     .ToHashSet();
             }
+            PruneBridgeWarnings(wanted, toStart);
             if (string.IsNullOrEmpty(AppSettings.SandboxFolder))
             {
                 await Task.Run(() =>
@@ -969,7 +1027,7 @@ public sealed class TrayApplication : IDisposable
         }
         finally
         {
-            if (!_exiting)
+            if (!IsExitingOrDisposed)
                 _deferredUsbRetry.ScheduleIfNeeded();
         }
     }
@@ -1172,7 +1230,11 @@ public sealed class TrayApplication : IDisposable
                     // account signed in now, and a vault of an earlier version gets that account's address: final audit T1-8.)
                     _ = _app.Dispatcher.BeginInvoke(() =>
                     {
-                        if (provider is not null) _window.BackfillAccountEmails();
+                        if (provider is not null)
+                        {
+                            ClearBridgeWarning(vault.Id);
+                            _window.BackfillAccountEmails();
+                        }
                         _window.RefreshInBackground();
                     });
                 });
@@ -1184,38 +1246,96 @@ public sealed class TrayApplication : IDisposable
                 Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: the bridge stopped: {AppLog.Describe(error)}");
                 _ = _app.Dispatcher.BeginInvoke(() =>
                 {
-                    if (_exiting) return;
-                    SetStatus(Loc.F("{0} に接続できません", vault.Name));
+                    if (IsExitingOrDisposed) return;
+                    SetBridgeWarning(vault.Id, vault.Name);
                     ShowBalloon(Loc.F("{0} に接続できません", vault.Name), error.Message);
                 });
             }
         });
         _ = task.ContinueWith(_ =>
         {
-            if (!_exiting) _deferredUsbRetry.ScheduleIfNeeded();
+            if (!IsExitingOrDisposed) _deferredUsbRetry.ScheduleIfNeeded();
         }, CancellationToken.None, TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
         return new Bridge(vault, virtualUsb, stop, task);
     }
 
     // ---------------------------------------------------------------- tooltip and notifications
 
-    private void SetStatus(string status)
+    /// <summary>
+    /// Derives the tray tooltip status line deterministically from live state in strict priority order:
+    /// transferring -&gt; Google re-authentication required -&gt; mount/connection warning -&gt; idle normal text.
+    /// Periodic idle <see cref="CryptDriveWindow.ActivityChanged"/> updates never overwrite active warnings.
+    /// </summary>
+    internal static string DeriveTooltipStatus(
+        bool isBusy,
+        string? activitySummary,
+        bool needsReauth,
+        string? warningVaultName)
     {
-        _status = status;
+        if (isBusy && !string.IsNullOrWhiteSpace(activitySummary))
+            return activitySummary;
+        if (needsReauth)
+            return Loc.T("Google にログインしてください（PlainDrive ウィンドウの「アカウント」）。");
+        if (!string.IsNullOrWhiteSpace(warningVaultName))
+            return Loc.F("{0} に接続できません", warningVaultName);
+        return Loc.T("ドライブを表示しています");
+    }
+
+    private void SetBridgeWarning(string vaultId, string vaultName)
+    {
+        lock (_bridgeWarnings) _bridgeWarnings[vaultId] = vaultName;
         UpdateTooltip();
     }
 
-    /// <summary>The tooltip: name and version, and what CryptDrive is doing.</summary>
-    private string Tooltip() => Truncate($"{AppBrand.Name} {AppUpdater.CurrentVersion}\n{_status}");
+    private void ClearBridgeWarning(string vaultId)
+    {
+        bool changed;
+        lock (_bridgeWarnings) changed = _bridgeWarnings.Remove(vaultId);
+        if (changed) UpdateTooltip();
+    }
+
+    private void PruneBridgeWarnings(IReadOnlyDictionary<string, VaultProfile> wanted, IReadOnlyList<VaultProfile> restarting)
+    {
+        var changed = false;
+        lock (_bridgeWarnings)
+        {
+            foreach (var vault in restarting)
+                changed |= _bridgeWarnings.Remove(vault.Id);
+            foreach (var id in _bridgeWarnings.Keys.Where(id => !wanted.ContainsKey(id)).ToArray())
+                changed |= _bridgeWarnings.Remove(id);
+        }
+        if (changed) UpdateTooltip();
+    }
+
+    private string? FirstBridgeWarning()
+    {
+        lock (_bridgeWarnings)
+            return _bridgeWarnings.Count > 0 ? _bridgeWarnings.Values.First() : null;
+    }
+
+    /// <summary>The tooltip: name and version, and what PlainDrive is doing (derived deterministically from live state).</summary>
+    private string Tooltip()
+    {
+        var activity = _window.Activity;
+        var needsReauth = StoreLicense.IsLicensed
+            && CryptDrive.Google.GoogleAccounts.Current.Sessions.Any(s => s.State == CryptDrive.Google.GoogleAccountState.NeedsReauth);
+        return Truncate($"{AppBrand.Name} {AppUpdater.CurrentVersion}\n{DeriveTooltipStatus(activity.IsBusy, activity.Summary, needsReauth, FirstBridgeWarning())}");
+    }
 
     private void UpdateTooltip()
     {
-        if (_tray is not null) _tray.Text = Tooltip();
+        if (IsExitingOrDisposed || _tray is null) return;
+        if (!_app.Dispatcher.CheckAccess())
+        {
+            _ = _app.Dispatcher.BeginInvoke(UpdateTooltip);
+            return;
+        }
+        _tray.Text = Tooltip();
     }
 
     private void ShowPendingUpdateBalloon()
     {
-        if (_exiting) return;
+        if (IsExitingOrDisposed) return;
         _window.RefreshInBackground();
         var body = _window.Busy
             ? Loc.T("転送完了後に「更新」画面から更新して再起動できます。")
@@ -1307,9 +1427,24 @@ public sealed class TrayApplication : IDisposable
             await _app.Dispatcher.InvokeAsync(() => ExitAsync(ask)).Task.Unwrap();
             return;
         }
-        if (_exiting) return;
+        if (IsExitingOrDisposed) return;
         if (ask)
         {
+            if (DokanUsbDriveProvider.TotalPendingSaveCount > 0)
+            {
+                using (var flushCts = new CancellationTokenSource(TimeSpan.FromSeconds(3)))
+                {
+                    try { await DokanUsbDriveProvider.FlushPendingSavesForAsync(null, flushCts.Token); }
+                    catch (OperationCanceledException) when (flushCts.IsCancellationRequested) { }
+                    catch (Exception error) { Console.Error.WriteLine($"Pending save flush before exit failed: {AppLog.Describe(error)}"); }
+                }
+                var pendingCount = DokanUsbDriveProvider.TotalPendingSaveCount;
+                if (pendingCount > 0 && !Dialogs.Confirm(_window.IsVisible ? _window : null,
+                    Loc.T("未送信の保存データがあります"),
+                    Loc.F("仮想 USB ドライブに Google ドライブへ未送信の保存データが {0} 件残っています（回線切断または容量制限など）。\n\n今終了すると、未送信の編集内容は破棄されます（Google ドライブ上の編集前の版は残ります）。", pendingCount),
+                    Loc.T("未送信の変更を破棄して終了する"), cancelFirst: true, cancelText: Loc.T("戻って待機する")))
+                    return;
+            }
             var unlocked = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
             if (await Task.Run(() => VaultFilesInUse.FindInAnyVault(unlocked)) is var (_, open))
             {
@@ -1325,10 +1460,9 @@ public sealed class TrayApplication : IDisposable
                 return;
             }
         }
-        if (_exiting) return;
         // In this order (neon H-13): nothing new starts (no request handled, no bridge started by a change of the
         // settings: one being applied finishes first, and any after it sees the exit), then one list of the bridges.
-        _exiting = true;
+        if (Interlocked.CompareExchange(ref _lifecycleState, LifecycleExiting, LifecycleRunning) != LifecycleRunning) return;
         SafeCancel(_exitCts);
         try
         {
@@ -1432,8 +1566,7 @@ public sealed class TrayApplication : IDisposable
     /// </summary>
     private void EndSession()
     {
-        if (_exiting) return;
-        _exiting = true;
+        if (Interlocked.CompareExchange(ref _lifecycleState, LifecycleExiting, LifecycleRunning) != LifecycleRunning) return;
         SafeCancel(_exitCts);
         UnregisterSignalWaits();
         _shutdownGuard.Release();
@@ -1672,8 +1805,7 @@ public sealed class TrayApplication : IDisposable
 
     public void Dispose()
     {
-        if (_disposed) return;
-        _disposed = true;
+        if (Interlocked.Exchange(ref _lifecycleState, LifecycleDisposed) == LifecycleDisposed) return;
         SafeCancel(_exitCts);
         _exitCts.Dispose();
         UnregisterSignalWaits();
@@ -1690,6 +1822,9 @@ public sealed class TrayApplication : IDisposable
         CryptDrive.Google.GoogleAccounts.Changed -= _accountChanged;
         _showEvent.Dispose();
         _quitEvent.Dispose();
+#if !STORE_BUILD
+        _devQuitEvent?.Dispose();
+#endif
         _requestEvent.Dispose();
         _activateEvent.Dispose();
         _activateAuthCompleteEvent.Dispose();

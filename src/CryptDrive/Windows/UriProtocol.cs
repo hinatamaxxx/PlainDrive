@@ -55,7 +55,7 @@ public static class UriProtocol
     {
         try
         {
-            if (root is null && MsixPackage.IsStorePackage) return;
+            if (root is null && (MsixPackage.IsStorePackage || TrayApplication.IsSandboxMode)) return;
             executable ??= Environment.ProcessPath;
             if (executable is null || !executable.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(executable)) return;
             var classes = root ?? Registry.CurrentUser;

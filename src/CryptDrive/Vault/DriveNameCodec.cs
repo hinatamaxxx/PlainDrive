@@ -57,6 +57,11 @@ public static class DriveNameCodec
         for (var i = 0; i < driveName.Length; i++)
         {
             var c = driveName[i];
+            if (IsEscapedInvisibleControl(c))
+            {
+                sb.Append(Quote).Append('u').Append(((int)c).ToString("X4"));
+                continue;
+            }
             if (TryMapForbiddenChar(c, out var mapped))
             {
                 sb.Append(mapped);
@@ -122,6 +127,14 @@ public static class DriveNameCodec
             if (c == Quote && i + 1 < windowsName.Length)
             {
                 var next = windowsName[i + 1];
+                if (next == 'u'
+                    && TryParseUpperHex4(windowsName, i + 2, out var ctl)
+                    && IsEscapedInvisibleControl(ctl))
+                {
+                    sb.Append(ctl);
+                    i += 5;
+                    continue;
+                }
                 if (next == Quote || IsEverywhereTargetChar(next)
                     || (i + 1 == lastIndex && (next == FullwidthDot || next == SymbolSpace)))
                 {
@@ -220,6 +233,34 @@ public static class DriveNameCodec
             or FullwidthQuestion or FullwidthQuote or FullwidthLess or FullwidthGreater
             or FullwidthPipe or SymbolDelete
         || c is >= '\u2400' and <= '\u241F';
+
+    private static bool IsEscapedInvisibleControl(char c) =>
+        c is >= '\u0080' and <= '\u009F' || IsBidiControl(c);
+
+    private static bool TryParseUpperHex4(string value, int start, out char decoded)
+    {
+        if (start + 4 > value.Length)
+        {
+            decoded = default;
+            return false;
+        }
+        var acc = 0;
+        for (var j = 0; j < 4; j++)
+        {
+            var h = value[start + j];
+            int nibble;
+            if (h is >= '0' and <= '9') nibble = h - '0';
+            else if (h is >= 'A' and <= 'F') nibble = 10 + (h - 'A');
+            else
+            {
+                decoded = default;
+                return false;
+            }
+            acc = (acc << 4) | nibble;
+        }
+        decoded = (char)acc;
+        return true;
+    }
 
     /// <summary>
     /// Returns true if <paramref name="name"/> is a Windows reserved device name (case-insensitive, alone or before the first dot):
@@ -412,15 +453,19 @@ public static class DriveNameCodec
 
     /// <summary>
     /// Resolves raw Google Drive siblings in one directory into deterministic, unique (case-insensitive) Windows display names.
-    /// Earliest item by <c>(CreatedUtc, Id)</c> keeps the clean base name; collisions receive <c> (~&lt;idPrefix&gt;)</c>.
+    /// When <paramref name="pinnedNamesByFileId"/> supplies an existing session-pinned display name for an item whose raw
+    /// Drive name has not changed, that pinned name is preserved (preventing mid-session promotion during Vim/Office
+    /// rename-save). Otherwise earliest item by <c>(CreatedUtc, Id)</c> keeps the clean base name and collisions receive <c> (~&lt;idPrefix&gt;)</c>.
     /// </summary>
-    public static IReadOnlyList<ResolvedDriveChild> ResolveDirectoryItems(IReadOnlyList<DriveItem> rawItems, bool showGoogleDocsShortcuts)
+    public static IReadOnlyList<ResolvedDriveChild> ResolveDirectoryItems(
+        IReadOnlyList<DriveItem> rawItems,
+        bool showGoogleDocsShortcuts,
+        IReadOnlyDictionary<string, string>? pinnedNamesByFileId = null)
     {
         ArgumentNullException.ThrowIfNull(rawItems);
         if (rawItems.Count == 0) return [];
 
-        var groups = new Dictionary<string, List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes)>>(StringComparer.OrdinalIgnoreCase);
-
+        var entries = new List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes, string? PinnedName)>(rawItems.Count);
         foreach (var item in rawItems)
         {
             if (item.Trashed) continue;
@@ -437,17 +482,59 @@ public static class DriveNameCodec
             var baseWindowsName = isDocShortcut ? rawBase + ".url" : rawBase;
             var shortcutBytes = isDocShortcut ? BuildInternetShortcutBytes(item.Id, item.WebViewLink) : null;
 
-            if (!groups.TryGetValue(baseWindowsName, out var list))
+            string? pinnedName = null;
+            if (pinnedNamesByFileId is not null
+                && pinnedNamesByFileId.TryGetValue(item.Id, out var rawPinned)
+                && !string.IsNullOrEmpty(rawPinned))
             {
-                list = [];
-                groups[baseWindowsName] = list;
+                pinnedName = rawPinned.IsNormalized(NormalizationForm.FormC)
+                    ? rawPinned
+                    : rawPinned.Normalize(NormalizationForm.FormC);
             }
-            list.Add((item, baseWindowsName, isDocShortcut, shortcutBytes));
+
+            entries.Add((item, baseWindowsName, isDocShortcut, shortcutBytes, pinnedName));
         }
 
-        if (groups.Count == 0) return [];
+        if (entries.Count == 0) return [];
 
-        var orderedGroups = groups
+        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var resolved = new List<ResolvedDriveChild>(entries.Count);
+        var unpinnedGroups = new Dictionary<string, List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes)>>(StringComparer.OrdinalIgnoreCase);
+
+        // Pass 0: honor session-pinned display names first in deterministic (CreatedUtc, Id) order so a disambiguated
+        // sibling never auto-promotes into a vacated base name mid-session (e.g. Vim/Office rename-save).
+        foreach (var entry in entries
+            .Where(static e => e.PinnedName is not null)
+            .OrderBy(static e => e.Item.CreatedUtc ?? DateTime.MinValue)
+            .ThenBy(static e => e.Item.Id, StringComparer.Ordinal))
+        {
+            if (usedNames.Add(entry.PinnedName!))
+            {
+                var isDisambiguated = !string.Equals(entry.PinnedName!, entry.BaseName, StringComparison.OrdinalIgnoreCase);
+                resolved.Add(new ResolvedDriveChild(entry.Item, entry.PinnedName!, isDisambiguated, entry.IsDocShortcut, entry.ShortcutBytes));
+            }
+            else
+            {
+                if (!unpinnedGroups.TryGetValue(entry.BaseName, out var list))
+                {
+                    list = [];
+                    unpinnedGroups[entry.BaseName] = list;
+                }
+                list.Add((entry.Item, entry.BaseName, entry.IsDocShortcut, entry.ShortcutBytes));
+            }
+        }
+
+        foreach (var entry in entries.Where(static e => e.PinnedName is null))
+        {
+            if (!unpinnedGroups.TryGetValue(entry.BaseName, out var list))
+            {
+                list = [];
+                unpinnedGroups[entry.BaseName] = list;
+            }
+            list.Add((entry.Item, entry.BaseName, entry.IsDocShortcut, entry.ShortcutBytes));
+        }
+
+        var orderedGroups = unpinnedGroups
             .OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase)
             .ThenBy(pair => pair.Key, StringComparer.Ordinal)
             .Select(pair => pair.Value
@@ -456,70 +543,71 @@ public static class DriveNameCodec
                 .ToList())
             .ToList();
 
-        var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var resolved = new List<ResolvedDriveChild>(rawItems.Count);
+        var needDisambiguation = new List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes)>();
 
-        // Pass 1: assign primary (earliest) item of each group its clean base name.
+        // Pass 1: assign earliest unpinned item of each group its clean base name if still unoccupied.
         foreach (var group in orderedGroups)
         {
-            var first = group[0];
-            usedNames.Add(first.BaseName);
-            resolved.Add(new ResolvedDriveChild(first.Item, first.BaseName, IsDisambiguated: false, first.IsDocShortcut, first.ShortcutBytes));
+            var startDisambig = 0;
+            if (usedNames.Add(group[0].BaseName))
+            {
+                var first = group[0];
+                resolved.Add(new ResolvedDriveChild(first.Item, first.BaseName, IsDisambiguated: false, first.IsDocShortcut, first.ShortcutBytes));
+                startDisambig = 1;
+            }
+            for (var i = startDisambig; i < group.Count; i++)
+                needDisambiguation.Add(group[i]);
         }
 
-        // Pass 2: disambiguate colliding items (index >= 1) deterministically against all occupied names.
-        foreach (var group in orderedGroups)
+        // Pass 2: disambiguate remaining colliding items deterministically against all occupied names.
+        foreach (var entry in needDisambiguation)
         {
-            for (var i = 1; i < group.Count; i++)
+            var rawDriveName = string.IsNullOrEmpty(entry.Item.Name)
+                ? "Untitled_" + entry.Item.Id[..Math.Min(8, entry.Item.Id.Length)]
+                : entry.Item.Name;
+            string rawStem, rawExt;
+            if (!entry.Item.IsFolder && !entry.IsDocShortcut && rawDriveName.LastIndexOf('.') is var dot and > 0)
             {
-                var entry = group[i];
-                var rawDriveName = string.IsNullOrEmpty(entry.Item.Name)
-                    ? "Untitled_" + entry.Item.Id[..Math.Min(8, entry.Item.Id.Length)]
-                    : entry.Item.Name;
-                string rawStem, rawExt;
-                if (!entry.Item.IsFolder && !entry.IsDocShortcut && rawDriveName.LastIndexOf('.') is var dot and > 0)
-                {
-                    rawStem = rawDriveName[..dot];
-                    rawExt = rawDriveName[dot..];
-                }
-                else
-                {
-                    rawStem = rawDriveName;
-                    rawExt = "";
-                }
+                rawStem = rawDriveName[..dot];
+                rawExt = rawDriveName[dot..];
+            }
+            else
+            {
+                rawStem = rawDriveName;
+                rawExt = "";
+            }
 
-                string EncodeCandidate(string rawCandidate)
-                {
-                    var encoded = ToWindowsName(rawCandidate);
-                    if (!encoded.IsNormalized(NormalizationForm.FormC))
-                        encoded = encoded.Normalize(NormalizationForm.FormC);
-                    return entry.IsDocShortcut ? encoded + ".url" : encoded;
-                }
+            string EncodeCandidate(string rawCandidate)
+            {
+                var encoded = ToWindowsName(rawCandidate);
+                if (!encoded.IsNormalized(NormalizationForm.FormC))
+                    encoded = encoded.Normalize(NormalizationForm.FormC);
+                return entry.IsDocShortcut ? encoded + ".url" : encoded;
+            }
 
-                var id = entry.Item.Id;
-                var prefixLen = Math.Min(8, id.Length);
-                string candidate;
+            var id = entry.Item.Id;
+            var prefixLen = Math.Min(8, id.Length);
+            string candidate;
+            while (true)
+            {
+                candidate = EncodeCandidate($"{rawStem} (~{id[..prefixLen]}){rawExt}");
+                if (usedNames.Add(candidate)) break;
+                if (prefixLen < id.Length)
+                {
+                    prefixLen++;
+                    continue;
+                }
+                var counter = 2;
                 while (true)
                 {
-                    candidate = EncodeCandidate($"{rawStem} (~{id[..prefixLen]}){rawExt}");
+                    candidate = EncodeCandidate($"{rawStem} (~{id}-{counter}){rawExt}");
                     if (usedNames.Add(candidate)) break;
-                    if (prefixLen < id.Length)
-                    {
-                        prefixLen++;
-                        continue;
-                    }
-                    var counter = 2;
-                    while (true)
-                    {
-                        candidate = EncodeCandidate($"{rawStem} (~{id}-{counter}){rawExt}");
-                        if (usedNames.Add(candidate)) break;
-                        counter++;
-                    }
-                    break;
+                    counter++;
                 }
-
-                resolved.Add(new ResolvedDriveChild(entry.Item, candidate, IsDisambiguated: true, entry.IsDocShortcut, entry.ShortcutBytes));
+                break;
             }
+
+            resolved.Add(new ResolvedDriveChild(entry.Item, candidate, IsDisambiguated: true, entry.IsDocShortcut, entry.ShortcutBytes));
         }
 
         resolved.Sort((a, b) =>

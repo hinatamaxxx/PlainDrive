@@ -187,6 +187,7 @@ internal static class GoogleAccountStore
             if (Parse(bytes, key) is { } record) return (AccountRecordRead.Read, record);
         }
         catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException or ArgumentException) { Console.Error.WriteLine($"A Google account's record is not understood: {error.Message}"); }
+        finally { CryptographicOperations.ZeroMemory(bytes); }
         return (AccountRecordRead.Unread, null);
     }
 
@@ -226,7 +227,9 @@ internal static class GoogleAccountStore
         if (kind == AccountRecordRead.Unread && !replaceUnread) throw new AccountRecordUnreadException();
         if (kind == AccountRecordRead.Read && expectedRev is { } expected && current!.Rev != expected) throw new AccountRecordChangedException(current);
         var next = record with { Rev = Math.Max(current?.Rev ?? 0, record.Rev) + 1, UpdatedUtc = DateTime.UtcNow };
-        DurableFile.Write(PathOf(folder, record.Key), Serialize(next), Entropy);
+        var payload = Serialize(next);
+        try { DurableFile.Write(PathOf(folder, record.Key), payload, Entropy); }
+        finally { CryptographicOperations.ZeroMemory(payload); }
         return next;
     });
 
@@ -676,12 +679,13 @@ public sealed class GoogleAccountSession
         }
     }
 
-    /// <summary>Called only under <c>_gate</c>: the generation moves on and the work admitted for the old one is told to end.</summary>
-    private void AdvanceGeneration()
+    /// <summary>Called only under <c>_gate</c>: the generation moves on, any in-flight refresh is cleared, and old work is told to end.</summary>
+    private void AdvanceGenerationLocked()
     {
         var old = _admission;
         _admission = new CancellationTokenSource();
         _generation++;
+        (_refreshing, _refreshAttempt) = (null, null);
         // (the callbacks run off this thread: nothing of the admitted work runs under the gate)
         _ = old.CancelAsync();
     }
@@ -699,7 +703,7 @@ public sealed class GoogleAccountSession
         lock (_gate)
         {
             if (_state is GoogleAccountState.SigningOut or GoogleAccountState.Removed) return false;
-            if (_loaded && !SamePrincipal(record)) return Indeterminate();
+            if (_loaded && !SamePrincipalLocked(record)) return IndeterminateLocked();
             var state = record.Revoked ? GoogleAccountState.NeedsReauth
                 : client.Kind == ClientIdKind.Known && client.Id != record.ClientId || client.Kind == ClientIdKind.None ? GoogleAccountState.NeedsReauth
                 : GoogleAccountState.Active;
@@ -727,7 +731,7 @@ public sealed class GoogleAccountSession
                 var keepGeneration = _loaded && _state == GoogleAccountState.Active && state == GoogleAccountState.Active
                     && _reason == reason && _identity.SameSubject(record.Identity) && _clientId == record.ClientId;
                 if (keepGeneration) (_refreshing, _refreshAttempt) = (null, null);
-                else AdvanceGeneration();
+                else AdvanceGenerationLocked();
             }
             (_identity, _state, _reason, _refreshToken, _clientId, _rev, _legacyEmail) = (record.Identity, state, reason, record.RefreshToken, record.ClientId, record.Rev, record.LegacyEmail);
             if (_state != GoogleAccountState.NeedsReauth || _reason != NeedsReauthReason.ClientRejected) _rejectedClient = null;
@@ -738,7 +742,7 @@ public sealed class GoogleAccountSession
     }
 
     /// <summary>Whether a record read again is this key's principal (called under <c>_gate</c>, for a session that took one before).</summary>
-    private bool SamePrincipal(GoogleAccountRecord record)
+    private bool SamePrincipalLocked(GoogleAccountRecord record)
     {
         if (_identity.HasSubject) return _identity.SameSubject(record.Identity);
         var sameGrant = _refreshToken == record.RefreshToken && _clientId == record.ClientId;
@@ -750,14 +754,14 @@ public sealed class GoogleAccountSession
     }
 
     /// <summary>Under <c>_gate</c>: the record cannot be taken for this key now; the session is unread, its identity kept.</summary>
-    private bool Indeterminate()
+    private bool IndeterminateLocked()
     {
         Console.Error.WriteLine("A Google account's record names another principal than its session: kept as it is and read again.");
         _accessToken = null;
         if (_state != GoogleAccountState.Unread)
         {
             _state = GoogleAccountState.Unread;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
         return false;
@@ -771,7 +775,7 @@ public sealed class GoogleAccountSession
             if (_state is GoogleAccountState.SigningOut or GoogleAccountState.Removed) return;
             _state = GoogleAccountState.Unread;
             _accessToken = null;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
         }
     }
 
@@ -798,9 +802,9 @@ public sealed class GoogleAccountSession
             _refreshFailedUntilUtc = default;
             // (a refresh begun before is for the grant replaced: dropped, and asked again with this one; its own end
             // compares its attempt, so it never clears the next one)
-            (_refreshing, _refreshAttempt) = (null, null);
             _loaded = true;
-            if (!keepGeneration) AdvanceGeneration();
+            if (keepGeneration) (_refreshing, _refreshAttempt) = (null, null);
+            else AdvanceGenerationLocked();
         }
     }
 
@@ -816,7 +820,7 @@ public sealed class GoogleAccountSession
             if (_state != GoogleAccountState.Active) return false;
             (_state, _reason, _accessToken) = (GoogleAccountState.NeedsReauth, reason, null);
             _rejectedClient = reason == NeedsReauthReason.ClientRejected ? rejectedClient : null;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
     }
@@ -829,7 +833,7 @@ public sealed class GoogleAccountSession
             if (!IsAtLocked(origin)) return false;
             (_state, _reason, _accessToken) = (GoogleAccountState.NeedsReauth, reason, null);
             _rejectedClient = reason == NeedsReauthReason.ClientRejected ? rejectedClient : null;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
     }
@@ -846,7 +850,7 @@ public sealed class GoogleAccountSession
             if (_state != GoogleAccountState.NeedsReauth || _reason is not (NeedsReauthReason.ClientChanged or NeedsReauthReason.ClientRejected) || _refreshToken is null) return false;
             (_state, _reason, _rejectedClient) = (GoogleAccountState.Active, null, null);
             _refreshFailedUntilUtc = default;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
     }
@@ -864,7 +868,7 @@ public sealed class GoogleAccountSession
             if (_state != GoogleAccountState.SigningOut) return false;
             (_state, _reason, _accessToken) = (GoogleAccountState.NeedsReauth, NeedsReauthReason.GrantRevoked, null);
             _signOutFailedAt = _rev;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
     }
@@ -876,18 +880,27 @@ public sealed class GoogleAccountSession
             if (_state is GoogleAccountState.SigningOut or GoogleAccountState.Removed) return false;
             _beforeSignOut = _state;
             (_state, _accessToken) = (GoogleAccountState.SigningOut, null);
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
             return true;
         }
     }
 
     internal void CancelSignOut()
     {
+        var client = ClientIdRead.Now();
         lock (_gate)
         {
             if (_state != GoogleAccountState.SigningOut) return;
-            _state = _beforeSignOut;
-            AdvanceGeneration();
+            if (_beforeSignOut == GoogleAccountState.Active
+                && (client.Kind == ClientIdKind.None || (client.Kind == ClientIdKind.Known && client.Id != _clientId)))
+            {
+                (_state, _reason, _accessToken) = (GoogleAccountState.NeedsReauth, NeedsReauthReason.ClientChanged, null);
+            }
+            else
+            {
+                _state = _beforeSignOut;
+            }
+            AdvanceGenerationLocked();
         }
     }
 
@@ -896,7 +909,7 @@ public sealed class GoogleAccountSession
         lock (_gate)
         {
             (_state, _accessToken, _refreshToken) = (GoogleAccountState.Removed, null, null);
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
         }
     }
 
@@ -1099,7 +1112,7 @@ public sealed class GoogleAccountSession
             _accessToken = accessToken;
             _expiresUtc = accessToken is null ? default : DateTime.UtcNow.AddHours(1);
             _loaded = true;
-            AdvanceGeneration();
+            AdvanceGenerationLocked();
         }
     }
 }
@@ -1234,7 +1247,7 @@ public sealed class GoogleAccountRegistry
     {
         // (a registry in memory only is the tests': its accounts never reach the network unless a test gives its own Drive)
         (_folder, _legacyFile, _handler) = (folder, legacyFile, handler ?? (folder is null ? new NoNetwork() : null));
-        if (folder is null) _loaded = true;
+        if (folder is null) Volatile.Write(ref _loaded, true);
     }
 
     /// <summary>For the tests: the window's "signed in as" one address, in memory only (nothing is read, written or sent).</summary>
@@ -1314,14 +1327,14 @@ public sealed class GoogleAccountRegistry
 
     private void EnsureLoaded()
     {
-        if (_loaded) return;
+        if (Volatile.Read(ref _loaded)) return;
         lock (_loading)
         {
-            if (_loaded) return;
+            if (Volatile.Read(ref _loaded)) return;
             try
             {
                 ReloadCore(raise: false);
-                _loaded = true;
+                Volatile.Write(ref _loaded, true);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"The Google accounts could not be read: {AppLog.Describe(error)}"); }
         }
@@ -1364,7 +1377,7 @@ public sealed class GoogleAccountRegistry
         lock (_loading)
         {
             var changed = ReloadCore(raise: true);
-            _loaded = true;
+            Volatile.Write(ref _loaded, true);
             return changed;
         }
     }
@@ -1529,7 +1542,7 @@ public sealed class GoogleAccountRegistry
     /// </summary>
     internal void ClientRegistered()
     {
-        if (!_loaded) return;
+        if (!Volatile.Read(ref _loaded)) return;
         var client = ClientIdRead.Now();
         if (client.Kind == ClientIdKind.Unknown) return;
         foreach (var session in Sessions)

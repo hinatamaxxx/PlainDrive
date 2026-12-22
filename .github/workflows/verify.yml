@@ -1,0 +1,52 @@
+name: Verify PlainDrive
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Verify Lean 4.37.1 formal proofs (when formal/ is present)
+        shell: pwsh
+        run: |
+          if (Test-Path -LiteralPath "formal" -PathType Container) {
+            $leanFiles = @(Get-ChildItem -LiteralPath "formal" -Filter "*.lean" -File)
+            if ($leanFiles.Count -gt 0) {
+              Write-Host "Found $($leanFiles.Count) Lean formal modules under formal/."
+              if (-not (Get-Command lean -ErrorAction SilentlyContinue)) {
+                curl.exe -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
+                bash elan-init.sh -y --default-toolchain leanprover/lean4:v4.37.1
+                $env:PATH = "$env:USERPROFILE\.elan\bin;$env:PATH"
+              }
+              foreach ($file in $leanFiles) {
+                Write-Host "Checking $($file.Name)..."
+                lean $file.FullName
+                if ($LASTEXITCODE -ne 0) { throw "Lean proof check failed for $($file.Name)." }
+              }
+            }
+          } else {
+            Write-Host "No formal/ directory in this snapshot; skipping standalone Lean check."
+          }
+
+      - name: Build Release
+        shell: pwsh
+        run: dotnet build CryptDrive.slnx -c Release --nologo
+
+      - name: Run headless verification suite
+        shell: pwsh
+        run: dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_"

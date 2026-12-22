@@ -542,16 +542,36 @@ public sealed class ArchitectureInvariantTests
         @"CryptDrive|cryptdrive|CRYPTDRIVE_|vault\.cryptomator|masterkey\.cryptomator",
         RegexOptions.CultureInvariant);
 
+    private static readonly Regex SisterBrandConstLine = new(
+        @"^\s*public\s+const\s+string\s+Sister(?:Name|AppDataFolderName|StoreFamilyName)\s*=",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex SisterSharingUiText = new(
+        @"^(?:この PC で設定済みの )?CryptDrive の\s*(?:Google ドライブ接続キー|接続キー|設定済み接続キー|キー)",
+        RegexOptions.CultureInvariant);
+
     /// <summary>
     /// 100% PlainDrive isolation invariant: NO string literal in <c>src\CryptDrive</c> may contain
-    /// <c>CryptDrive</c>, <c>cryptdrive</c>, <c>CRYPTDRIVE_</c>, <c>vault.cryptomator</c>, or <c>masterkey.cryptomator</c>.
+    /// <c>CryptDrive</c>, <c>cryptdrive</c>, <c>CRYPTDRIVE_</c>, <c>vault.cryptomator</c>, or <c>masterkey.cryptomator</c>,
+    /// except for the explicit read-only sister-app OAuth client sharing constants in <c>AppBrand.cs</c> and its Japanese UI copy.
     /// </summary>
     internal static IEnumerable<string> NoCryptDriveIsolationLeaks(string file, string code)
     {
+        var lines = code.Split('\n');
         foreach (var (offset, text) in StringLiteralSegments(code))
         {
-            if (IsolationLeakPattern.Match(text) is { Success: true } match)
-                yield return $"{file}:{LineOf(code, offset)}: string literal leaks '{match.Value}' (must use AppBrand / PlainDrive with zero CryptDrive or Cryptomator coupling)";
+            if (IsolationLeakPattern.Match(text) is not { Success: true } match) continue;
+            var lineNumber = LineOf(code, offset);
+            if (match.Value == "CryptDrive")
+            {
+                if (file == "AppBrand.cs" && lineNumber >= 1 && lineNumber <= lines.Length
+                    && SisterBrandConstLine.IsMatch(lines[lineNumber - 1]))
+                    continue;
+                if (file is "Upload/CryptDriveWindow.Vaults.cs" or "Upload/CryptDriveWindow.Store.cs"
+                    && SisterSharingUiText.IsMatch(text))
+                    continue;
+            }
+            yield return $"{file}:{lineNumber}: string literal leaks '{match.Value}' (must use AppBrand / PlainDrive with zero CryptDrive or Cryptomator coupling)";
         }
     }
 
@@ -654,6 +674,61 @@ public sealed class ArchitectureInvariantTests
             yield return $"{file}:{LineOf(code, match.Index)}: {match.Value.Trim()} (a file removed by its name after its check: delete the checked handle, contract E)";
     }
 
+    /// <summary>
+    /// Unidirectional architectural layer boundaries with actionable <c>[REMEDIATION: ...]</c> guidance:
+    /// foundational layers (<c>Crypto/</c>, <c>Localization/</c>, <c>Cancellation.cs</c>, <c>AppBrand.cs</c>) never depend
+    /// upward on <c>Vault/Google/Upload/Explorer</c>, and headless backend layers (<c>Vault/</c>, <c>Google/</c>) never
+    /// depend on <c>Explorer/</c> or WPF UI window types.
+    /// </summary>
+    internal static IEnumerable<string> UnidirectionalLayerBoundaries(string file, string code)
+    {
+        var stripped = WithoutComments(code, blankStrings: true);
+        if (file is "Cancellation.cs" or "AppBrand.cs" || file.StartsWith("Localization/", StringComparison.Ordinal))
+        {
+            foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.(Vault|Google|Upload|Explorer)|(Vault|Google|Upload|Explorer)\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow)\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: upward layer dependency '{m.Value}' from foundational layer '{file}' [REMEDIATION: Keep Cancellation.cs, AppBrand.cs, and Localization/ independent of Vault/Google/Upload/Explorer.]";
+        }
+        else if (file.StartsWith("Crypto/", StringComparison.Ordinal))
+        {
+            foreach (Match m in Regex.Matches(stripped, @"\b(CryptDrive\.(Vault|Google|Upload|Explorer)|(Vault|Google|Upload|Explorer)\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow)\b"))
+                yield return $"{file}:{LineOf(code, m.Index)}: upward layer dependency '{m.Value}' from Crypto layer '{file}' [REMEDIATION: Keep Crypto/ free of Vault/Google/Upload/Explorer types.]";
+        }
+        else if (file.StartsWith("Vault/", StringComparison.Ordinal) || file.StartsWith("Google/", StringComparison.Ordinal))
+        {
+            var pattern = file is "Vault/DriveBackendFactory.cs" or "Vault/InMemoryDemoDriveBackend.cs"
+                ? @"\b(CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow|System\.Windows\.(Window|Controls))\b"
+                : @"\b(CryptDrive\.Explorer|Explorer\.|CryptDriveWindow|VaultExplorerWindow|TrayFlyoutWindow|TransferStatusWindow|System\.Windows\.(Window|Controls))\b";
+            foreach (Match m in Regex.Matches(stripped, pattern))
+                yield return $"{file}:{LineOf(code, m.Index)}: UI/Explorer dependency '{m.Value}' from headless backend layer '{file}' [REMEDIATION: Keep Vault/ and Google/ strictly headless with zero Explorer/Window coupling.]";
+        }
+    }
+
+    internal static IEnumerable<string> TestModeBranches(string file, string code)
+    {
+        var stripped = WithoutComments(code, blankStrings: true);
+        foreach (Match m in Regex.Matches(stripped, @"\b(IsRunningInTest|xunit\.core|testhost\.exe)\b"))
+            yield return $"{file}:{LineOf(code, m.Index)}: forbidden test-mode pattern '{m.Value}' in production code";
+    }
+
+    internal static IEnumerable<string> SkippedTestAttributes(string file, string code)
+    {
+        foreach (Match m in Regex.Matches(code, @"\[(Fact|Theory)\s*\([^\]]*\bSkip\s*="))
+            yield return $"{file}:{LineOf(code, m.Index)}: skipped test attribute '{m.Value}' is forbidden";
+    }
+
+    private const int ForTestingRawRatchetCeiling = 260;
+
+    internal static IEnumerable<string> DialogRoleFooterConstitution(string file, string code)
+    {
+        if (file is "Upload/CryptDriveWindow.Store.cs" or "Upload/CryptDriveWindow.Vaults.cs")
+        {
+            foreach (Match m in Regex.Matches(code, @"Dialogs\.Footer\s*\(\s*(?:aside\s*:\s*(?:restoreLink|otherKeyLink)|cancelBtn\s*,\s*confirmBtn)"))
+                yield return $"{file}:{LineOf(code, m.Index)}: dialog footer violates RoleFooter constitution (must use Dialogs.RoleFooter with back at far left, middle between, accept at far right)";
+            foreach (Match m in Regex.Matches(code, @"Dialogs\.Choose\s*\([^;]*ダウンロード元の JSON"))
+                yield return $"{file}:{LineOf(code, m.Index)}: destructive JSON deletion prompt must use Dialogs.Confirm(..., cancelFirst: true) instead of Dialogs.Choose";
+        }
+    }
+
     private static readonly (string Name, Func<string, string, IEnumerable<string>> Rule)[] Rules =
     [
         ("no permanent delete or custom Drive properties", NoPermanentDeleteOrCustomDriveProperties),
@@ -671,9 +746,11 @@ public sealed class ArchitectureInvariantTests
         ("no global input hooks", NoGlobalInputHooks),
         ("no async void in backend", NoAsyncVoidInBackend),
         ("no RuntimeHelpers.GetHashCode cache keys", NoHashCodeCacheKeys),
+        ("unidirectional layer boundaries", UnidirectionalLayerBoundaries),
         ("revealing log lines", RevealingLogLines),
         ("settings written outside Update", SettingsWrittenOutsideUpdate),
-        ("tray thread boundary", TrayThreadBoundary)
+        ("tray thread boundary", TrayThreadBoundary),
+        ("dialog RoleFooter constitution", DialogRoleFooterConstitution)
     ];
 
     // ---------------------------------------------------------------- the rules tried on samples
@@ -752,6 +829,12 @@ public sealed class ArchitectureInvariantTests
         Try(TrayThreadBoundary, "Windows/TrayApplication.cs",
             "using var tray = new TrayApplication(app); SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));",
             "SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher)); using var tray = new TrayApplication(app);");
+        Try(DialogRoleFooterConstitution, "Upload/CryptDriveWindow.Store.cs",
+            "var body = Dialogs.Content(dlg, Dialogs.Footer(aside: restoreLink, laterBtn, buyBtn));",
+            "var body = Dialogs.Content(dlg, Dialogs.RoleFooter(dlg, back: laterBtn, accept: buyBtn, harm: DialogHarm.None, middle: restoreLink));");
+        Try(DialogRoleFooterConstitution, "Upload/CryptDriveWindow.Vaults.cs",
+            "var footer = Dialogs.Footer(cancelBtn, confirmBtn);",
+            "var footer = Dialogs.RoleFooter(window, back: cancelBtn, accept: confirmBtn);");
     }
 
     // ---------------------------------------------------------------- the product
@@ -949,5 +1032,40 @@ public sealed class ArchitectureInvariantTests
             .Where(term => agentsText.Contains(term, StringComparison.OrdinalIgnoreCase))
             .ToList();
         Assert.True(foundLegacy.Count == 0, "AGENTS.md contains retired legacy terms: " + string.Join(", ", foundLegacy));
+    }
+
+    [Fact]
+    public void No_test_mode_branches_or_new_ForTesting_bloat()
+    {
+        Assert.NotEmpty(TestModeBranches("Upload/Sample.cs", WithoutComments("if (IsRunningInTest) return;")));
+        Assert.Empty(TestModeBranches("Upload/Sample.cs", WithoutComments("var normal = AppSettings.Load();")));
+
+        var files = ProductFiles();
+        var branchViolations = files.SelectMany(f => TestModeBranches(f.File, f.Code)).ToList();
+        Assert.True(branchViolations.Count == 0, "Test-mode branches found in src/CryptDrive:\n" + string.Join('\n', branchViolations));
+
+        var rawCount = Directory.EnumerateFiles(Source, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .Sum(path => Regex.Matches(File.ReadAllText(path), @"\b\w*ForTesting\b").Count);
+        Assert.True(rawCount <= ForTestingRawRatchetCeiling,
+            $"*ForTesting occurrences in src/CryptDrive increased above ratchet ceiling ({rawCount} > {ForTestingRawRatchetCeiling}). Do not add new *ForTesting hooks to production code.");
+    }
+
+    [Fact]
+    public void Test_suite_contains_zero_skipped_tests()
+    {
+        Assert.NotEmpty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Fact(Skip = \"todo\")]\npublic void X() {}")));
+        Assert.NotEmpty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Theory(DisplayName = \"a\", Skip = \"flaky\")]\npublic void Y() {}")));
+        Assert.Empty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Fact]\npublic void Ok() { var checkSkip = true; }")));
+
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+        var testsDir = Path.Combine(repoRoot, "tests", "CryptDrive.Tests");
+        var skipped = Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories)
+            .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .SelectMany(path => SkippedTestAttributes(
+                Path.GetRelativePath(testsDir, path).Replace('\\', '/'),
+                WithoutComments(File.ReadAllText(path), blankStrings: true)))
+            .ToList();
+        Assert.True(skipped.Count == 0, "Skipped tests (Skip =) are forbidden in tests/CryptDrive.Tests:\n" + string.Join('\n', skipped));
     }
 }

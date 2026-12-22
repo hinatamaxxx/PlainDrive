@@ -68,6 +68,8 @@ public sealed record AppSettings
     public bool ConfirmExplorerDelete { get; init; } = true;
     /// <summary>Show Google Docs / Sheets / Slides web-only items as read-only <c>.url</c> shortcuts (default off).</summary>
     public bool ShowGoogleDocsShortcuts { get; init; } = false;
+    /// <summary>The OAuth client ID of the sister app whose startup sharing prompt was deferred ("あとで" / "別のキーを設定…").</summary>
+    public string DismissedSisterClientId { get; init; } = "";
     /// <summary>The settings file, with the user's other app settings (%APPDATA%\PlainDrive\settings.json); logs stay in %LOCALAPPDATA%.</summary>
     public static string SettingsPath => PathForTesting.Value
         ?? Path.Combine(SandboxFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), AppBrand.AppDataFolderName), "settings.json");
@@ -242,7 +244,7 @@ public sealed record AppSettings
             && vault.AccountSub is not null && vault.SyncFolder is not null;
         if (Vaults is not null && Vaults.All(vault => vault is not null && Whole(vault)) && CollapsedAccounts is not null && CollapsedAccounts.All(key => key is not null)
             && Language is not null && Theme is not null && TrayLeftClick is not null && TrayRightClick is not null
-            && TrayDoubleClick is not null && ExplorerViewMode is not null)
+            && TrayDoubleClick is not null && ExplorerViewMode is not null && DismissedSisterClientId is not null)
             return this;
         var defaults = new AppSettings();
         return this with
@@ -255,7 +257,8 @@ public sealed record AppSettings
             CollapsedAccounts = (CollapsedAccounts ?? []).Where(key => key is not null).ToList(),
             Language = Language ?? defaults.Language, Theme = Theme ?? defaults.Theme,
             TrayLeftClick = TrayLeftClick ?? defaults.TrayLeftClick, TrayRightClick = TrayRightClick ?? defaults.TrayRightClick,
-            TrayDoubleClick = TrayDoubleClick ?? defaults.TrayDoubleClick, ExplorerViewMode = ExplorerViewMode ?? defaults.ExplorerViewMode
+            TrayDoubleClick = TrayDoubleClick ?? defaults.TrayDoubleClick, ExplorerViewMode = ExplorerViewMode ?? defaults.ExplorerViewMode,
+            DismissedSisterClientId = DismissedSisterClientId ?? defaults.DismissedSisterClientId
         };
     }
 

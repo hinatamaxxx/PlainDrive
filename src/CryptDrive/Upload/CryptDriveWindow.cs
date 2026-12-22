@@ -114,13 +114,13 @@ public sealed partial class CryptDriveWindow : Window
     /// </summary>
     public const double DefaultWidth = 924, DefaultHeight = 612;
     /// <summary>The width of the pages' menu on the left, and the height of the strip above the page.</summary>
-    internal const double NavigationWidth = 214, HeaderHeight = 44;
+    internal const double NavigationWidth = 208, HeaderHeight = 44, PageHorizontalGutter = 24;
 
     private readonly TransferQueue _queue;
     private readonly Func<string, CloudFilesProvider?> _providerFor;
     private readonly Func<IReadOnlyCollection<CloudFilesProvider>> _providers;
-    private readonly StackPanel _navigation = new() { Margin = new Thickness(10, 6, 10, 10) };
-    private readonly StackPanel _content = new() { Margin = new Thickness(20, 12, 6, 12), HorizontalAlignment = HorizontalAlignment.Left };
+    private readonly StackPanel _navigation = new() { Margin = new Thickness(8, 8, 8, 12) };
+    private readonly StackPanel _content = new() { Margin = new Thickness(PageHorizontalGutter, 12, Math.Max(4, PageHorizontalGutter - SystemParameters.VerticalScrollBarWidth), 12), HorizontalAlignment = HorizontalAlignment.Left };
     private readonly ScrollViewer _scroll = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, CanContentScroll = false };
     private readonly DispatcherTimer _activityTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly TransferPowerGuard _powerGuard;
@@ -218,8 +218,8 @@ public sealed partial class CryptDriveWindow : Window
             e.Cancel = true;
             _scrollTarget = null;
             DetachGlide();
-            _deferredBackgroundRefresh = false;
-            _setupWizardAutoShown = false;
+            _refreshWhenClosed = null;
+            if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
             Hide();
             _page = Page.Vaults;
             _back.Clear();
@@ -274,7 +274,7 @@ public sealed partial class CryptDriveWindow : Window
         {
             if (StoreLicense.IsLicensed)
             {
-                _demoSetupDeferred = false;
+                if (_setupPromptStage == SetupPromptStage.DeferredToDemo) _setupPromptStage = SetupPromptStage.Eligible;
                 NativeUnlock.ReleaseLicenseHold(AppSettings.Load().Vaults);
                 var reopenLicensedExplorer = UpgradeDemoExplorerOnInitialLicense;
                 UpgradeDemoExplorerOnInitialLicense = false;
@@ -375,9 +375,9 @@ public sealed partial class CryptDriveWindow : Window
         root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(HeaderHeight) });
         root.RowDefinitions.Add(new RowDefinition());
 
-        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 4, 10, 0), VerticalAlignment = VerticalAlignment.Center };
-        header.Children.Add(new Image { Source = AppIconImage, Width = 22, Height = 22, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
-        header.Children.Add(new TextBlock { Text = AppBrand.Name, FontSize = 15, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        var header = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
+        header.Children.Add(new Image { Source = AppIconImage, Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
+        header.Children.Add(new TextBlock { Text = AppBrand.Name, FontSize = 14, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
         root.Children.Add(header);
 
         var captions = ModernChrome.CaptionButtons(this);
@@ -869,7 +869,7 @@ public sealed partial class CryptDriveWindow : Window
         ];
     }
 
-    private bool _deferredBackgroundRefresh;
+    private ComboBox? _refreshWhenClosed;
 
     /// <summary>
     /// The page built again because something changed elsewhere (a vault unlocked or locked, a vault's Explorer folder
@@ -879,23 +879,27 @@ public sealed partial class CryptDriveWindow : Window
     public void RefreshInBackground()
     {
         if (!IsVisible) return;
-        if (_page is not (Page.Vaults or Page.Account or Page.AddVault or Page.Updates)) return;
+        if (_page is not (Page.Vaults or Page.Account or Page.AddVault or Page.General or Page.Updates)) return;
         if (IsTyping()) return;
         if (LogicalDescendants(_content).OfType<ComboBox>().FirstOrDefault(box => box.IsDropDownOpen) is { } openBox)
         {
-            if (!_deferredBackgroundRefresh)
+            if (!ReferenceEquals(_refreshWhenClosed, openBox))
             {
-                _deferredBackgroundRefresh = true;
+                _refreshWhenClosed = openBox;
                 void OnClosed(object? s, EventArgs e)
                 {
                     openBox.DropDownClosed -= OnClosed;
-                    if (_deferredBackgroundRefresh) { _deferredBackgroundRefresh = false; Dispatcher.BeginInvoke(RefreshInBackground); }
+                    if (ReferenceEquals(_refreshWhenClosed, openBox))
+                    {
+                        _refreshWhenClosed = null;
+                        Dispatcher.BeginInvoke(RefreshInBackground);
+                    }
                 }
                 openBox.DropDownClosed += OnClosed;
             }
             return;
         }
-        _deferredBackgroundRefresh = false;
+        _refreshWhenClosed = null;
         Refresh();
     }
 
@@ -931,7 +935,7 @@ public sealed partial class CryptDriveWindow : Window
     /// <summary>Rebuilds the navigation and the current page from the saved settings, keeping the scroll position.</summary>
     public void Refresh()
     {
-        _deferredBackgroundRefresh = false;
+        _refreshWhenClosed = null;
         // (a drive's settings or add-drive popup, when open, shows what changed too)
         _refillVaultSettings?.Invoke();
         _refillAddVault?.Invoke();
@@ -1152,8 +1156,7 @@ public sealed partial class CryptDriveWindow : Window
     /// </summary>
     private void FollowStartupChangedInWindows()
     {
-        if (_followingStartup) return;
-        _followingStartup = true;
+        if (!_followingStartup.Wait(0)) return;
         Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
         {
             try
@@ -1174,11 +1177,11 @@ public sealed partial class CryptDriveWindow : Window
                 if (IsTyping() || OpenDropDown(System.Windows.Input.Mouse.DirectlyOver as DependencyObject) is not null) return;
                 Refresh();
             }
-            finally { _followingStartup = false; }
+            finally { _followingStartup.Release(); }
         });
     }
 
-    private bool _followingStartup;
+    private readonly SemaphoreSlim _followingStartup = new(1, 1);
 
     /// <summary>Starting at sign-in as "全般" shows it now (what <see cref="FollowStartupChangedInWindows"/> compares with).</summary>
     private Windows.StartupRegistration.Status? _startupShown;
@@ -1191,7 +1194,7 @@ public sealed partial class CryptDriveWindow : Window
     private void NavigationItem(Page page, string glyph, string text)
     {
         var content = new StackPanel { Orientation = Orientation.Horizontal };
-        content.Children.Add(new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 16, Margin = new Thickness(0, 0, 14, 0), VerticalAlignment = VerticalAlignment.Center });
+        content.Children.Add(new TextBlock { Text = glyph, FontFamily = IconFont, FontSize = 16, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center });
         content.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
         // Like Windows 11 Settings: the current page has a filled background and an accent bar on the left.
         // ("保管庫" stays selected on the pages opened from it: a new vault, bringing one in; "アカウント" has its own)
@@ -1201,15 +1204,15 @@ public sealed partial class CryptDriveWindow : Window
         var grid = new Grid();
         grid.Children.Add(new Border
         {
-            Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-14, 0, 0, 0),
+            Width = 3, Height = 16, CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(-8, 0, 0, 0),
             Background = (Brush?)TryFindResource("AccentFillColorDefaultBrush") ?? SystemColors.HighlightBrush,
             Visibility = selected ? Visibility.Visible : Visibility.Collapsed
         });
         grid.Children.Add(content);
-        var locked = StoreLicense.IsLicensed && IsInitialSetupLocked && page != Page.Vaults;
+        var locked = StoreLicense.IsLicensed && IsInitialSetupLocked && !IsSisterSetupDeferred && page != Page.Vaults;
         var button = new Button
         {
-            Content = grid, Padding = new Thickness(14, 9, 14, 9), Margin = new Thickness(0, 0, 0, 4), Template = FlatTemplate,
+            Content = grid, Padding = new Thickness(12, 8, 12, 8), MinHeight = 36, Margin = new Thickness(0, 0, 0, 4), Template = FlatTemplate,
             HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = selected ? selectedFill : Brushes.Transparent,
             IsEnabled = !locked, Opacity = locked ? 0.45 : 1.0
         };
@@ -1267,12 +1270,12 @@ public sealed partial class CryptDriveWindow : Window
 
     private void PageTitle(string title)
     {
-        var heading = new TextBlock { Text = title, FontSize = 23, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 10) };
+        var heading = new TextBlock { Text = title, FontSize = 24, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) };
         _content.Children.Add(heading);
         _still.Add(heading);
     }
 
-    private static TextBlock SectionTitle(string text) => new() { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 4) };
+    private static TextBlock SectionTitle(string text) => new() { Text = text, FontSize = 14, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 8, 0, 4) };
 
     private static TextBlock Caption(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, Opacity = 0.7, FontSize = 12, Margin = new Thickness(0, 2, 0, 0) };
 
@@ -1281,7 +1284,7 @@ public sealed partial class CryptDriveWindow : Window
     private Border Card(UIElement child, double bottom = 6) => new()
     {
         Child = child,
-        Padding = new Thickness(16, 11, 16, 11),
+        Padding = new Thickness(16, 12, 16, 12),
         Margin = new Thickness(0, 0, 0, bottom),
         CornerRadius = (CornerRadius)(TryFindResource("OverlayCornerRadius") ?? new CornerRadius(8)),
         BorderThickness = new Thickness(1),
@@ -1362,7 +1365,7 @@ public sealed partial class CryptDriveWindow : Window
         grid.Children.Add(control);
         var card = Card(grid, 4);
         card.Padding = new Thickness(16, 8, 16, 8);
-        card.MinHeight = 50;
+        card.MinHeight = 52;
         return card;
     }
 
@@ -1683,10 +1686,11 @@ public sealed partial class CryptDriveWindow : Window
     /// <summary>Allows unit tests using Dialogs.ShowForTesting to exercise the standalone setup wizard close prompt.</summary>
     internal static readonly AsyncLocal<bool> EnableStandaloneClosePromptForTesting = new();
 
-    private bool _setupWizardAutoShown;
-    private bool _demoSetupDeferred;
-    private bool _setupWizardOpen;
+    internal enum SetupPromptStage { Eligible, Shown, DeferredToDemo }
+
+    private SetupPromptStage _setupPromptStage;
     private Window? _activeSetupWizardDialog;
+    private bool IsSetupWizardOpen => _activeSetupWizardDialog is not null;
 
     private bool IsInitialSetupLocked =>
         !Google.GoogleAuth.HasClient &&
@@ -1694,24 +1698,63 @@ public sealed partial class CryptDriveWindow : Window
         !Google.GoogleAccounts.Current.AnyUnread &&
         _settings.Vaults.Count == 0;
 
+    internal bool IsSisterSetupDeferred =>
+        !string.IsNullOrEmpty(_settings.DismissedSisterClientId) &&
+        Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister &&
+        string.Equals(_settings.DismissedSisterClientId, sister.Id, StringComparison.Ordinal);
+
     internal bool NeedsInitialSetupFirst =>
         !SuppressAutoSetupPopupForTesting.Value &&
-        Dialogs.ShowForTesting is null &&
-        !(_demoSetupDeferred && !StoreLicense.IsLicensed) &&
+        (Dialogs.ShowForTesting is null || EnableStandaloneClosePromptForTesting.Value) &&
+        !(_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed) &&
+        !IsSisterSetupDeferred &&
         IsInitialSetupLocked;
+
+    private void RememberDismissedSisterClient(string clientId)
+    {
+        if (string.IsNullOrWhiteSpace(clientId)) return;
+        try { _settings = AppSettings.Update(s => s with { DismissedSisterClientId = clientId }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not save DismissedSisterClientId: {Windows.AppLog.Describe(error)}");
+            _settings = _settings with { DismissedSisterClientId = clientId };
+        }
+    }
+
+    private void ClearDismissedSisterClient()
+    {
+        if (string.IsNullOrEmpty(_settings.DismissedSisterClientId)) return;
+        try { _settings = AppSettings.Update(s => s with { DismissedSisterClientId = "" }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not clear DismissedSisterClientId: {Windows.AppLog.Describe(error)}");
+            _settings = _settings with { DismissedSisterClientId = "" };
+        }
+    }
 
     internal void ShowInitialSetupOrMainWindow()
     {
-        if (_setupWizardOpen && _activeSetupWizardDialog is { IsVisible: true } existingWizard)
+        if (_activeSetupWizardDialog is { IsVisible: true } existingWizard)
         {
             ComeToFront(existingWizard);
             return;
         }
         if (!IsVisible && NeedsInitialSetupFirst)
         {
+            if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
+            {
+                var outcome = PromptSisterClientStartupDialog(sister);
+                if (AllowClose) return;
+                if (outcome is SisterPromptOutcome.Enabled or SisterPromptOutcome.Later)
+                {
+                    Refresh();
+                    ShowAndActivate();
+                    return;
+                }
+            }
             var triggerPurchase = false;
             ShowGoogleSetupWizardDialog(standaloneFirstWindow: true, onPurchaseRequested: () => triggerPurchase = true);
-            if (!IsInitialSetupLocked || (_demoSetupDeferred && !StoreLicense.IsLicensed))
+            if (!IsInitialSetupLocked || (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed))
             {
                 ShowAndActivate();
                 if (triggerPurchase) _ = PurchaseLicenseAsync();
@@ -1724,8 +1767,9 @@ public sealed partial class CryptDriveWindow : Window
     private bool ShouldAutoShowGoogleSetupWizard()
     {
         if (SuppressAutoSetupPopupForTesting.Value) return false;
-        if (_demoSetupDeferred && !StoreLicense.IsLicensed) return false;
-        if (_setupWizardAutoShown || _setupWizardOpen || _signingIn || _pickingJson || _verifyingClient) return false;
+        if (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed) return false;
+        if (IsSisterSetupDeferred) return false;
+        if (_setupPromptStage != SetupPromptStage.Eligible || IsSetupWizardOpen || IsAuthBusy) return false;
         if (!IsVisible || !ShowActivated || !ShowInTaskbar) return false;
         if (PresentationSource.FromVisual(this) is null) return false;
         var registry = Google.GoogleAccounts.Current;
@@ -1735,21 +1779,22 @@ public sealed partial class CryptDriveWindow : Window
     private void ScheduleAutoGoogleSetupWizard()
     {
         if (!ShouldAutoShowGoogleSetupWizard()) return;
-        _setupWizardAutoShown = true;
+        _setupPromptStage = SetupPromptStage.Shown;
         Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (SuppressAutoSetupPopupForTesting.Value
-                || (_demoSetupDeferred && !StoreLicense.IsLicensed)
+                || (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed)
+                || IsSisterSetupDeferred
                 || !IsVisible || !ShowActivated || !ShowInTaskbar || PresentationSource.FromVisual(this) is null
-                || _setupWizardOpen || _signingIn || _pickingJson || _verifyingClient)
+                || IsSetupWizardOpen || IsAuthBusy)
             {
-                _setupWizardAutoShown = false;
+                if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
                 return;
             }
             var registry = Google.GoogleAccounts.Current;
             if (Google.GoogleAuth.HasClient || registry.Sessions.Count > 0 || registry.AnyUnread)
             {
-                _setupWizardAutoShown = false;
+                if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
                 return;
             }
             ShowGoogleSetupWizardDialog();
@@ -2026,30 +2071,36 @@ public sealed partial class CryptDriveWindow : Window
     internal Action<Explorer.VaultExplorerWindow>? ShowExplorerForTesting { get; set; }
 
     /// <summary>The host the explorer windows share (made with the first of them, forgotten when the last one closes).</summary>
-    private Explorer.ExplorerHost ExplorerHostForWindows() => _explorerHost ??= new Explorer.ExplorerHost
+    private Explorer.ExplorerHost ExplorerHostForWindows()
     {
-        Queue = _queue,
-        ShowTransfer = (job, places) => { ShowInTransferWindow(job, places); UpdateActivity(); },
-        ProviderFor = _providerFor,
-        OpenSettings = id =>
+        if (_explorerHost is not null) return _explorerHost;
+        var host = new Explorer.ExplorerHost
         {
-            if (!StoreLicense.IsLicensed) { Show(Page.Vaults); return; }
-            if (id is not null) Show(Page.Vaults, id);
-            else Show(Google.GoogleAccount.IsSignedIn ? Page.Vaults : Page.Account);
-        },
-        // "新しいウィンドウで開く" (Ctrl+N): a window of its own, cascaded from the one before it and tracked like the others.
-        OpenNewWindow = location => OpenExplorer(location.FsId.Length > 0 ? location.FsId : null, location.Path, newWindow: true),
-        RequestUpgrade = owner => PromptLicenseUpgradeDialog(owner, demoReadOnly: true),
-        RenameVault = (owner, id) =>
-        {
-            if (id == DemoVault.VaultId)
+            Queue = _queue,
+            ShowTransfer = (job, places) => { ShowInTransferWindow(job, places); UpdateActivity(); },
+            ProviderFor = _providerFor,
+            OpenSettings = id =>
             {
-                PromptLicenseUpgradeDialog(owner, demoReadOnly: true);
-                return Task.CompletedTask;
+                if (!StoreLicense.IsLicensed) { Show(Page.Vaults); return; }
+                if (id is not null) Show(Page.Vaults, id);
+                else Show(Google.GoogleAccount.IsSignedIn ? Page.Vaults : Page.Account);
+            },
+            // "新しいウィンドウで開く" (Ctrl+N): a window of its own, cascaded from the one before it and tracked like the others.
+            OpenNewWindow = location => OpenExplorer(location.FsId.Length > 0 ? location.FsId : null, location.Path, newWindow: true),
+            RequestUpgrade = owner => PromptLicenseUpgradeDialog(owner, demoReadOnly: true),
+            RenameVault = (owner, id) =>
+            {
+                if (id == DemoVault.VaultId)
+                {
+                    PromptLicenseUpgradeDialog(owner, demoReadOnly: true);
+                    return Task.CompletedTask;
+                }
+                return RenameVaultFromExplorerAsync(owner, id);
             }
-            return RenameVaultFromExplorerAsync(owner, id);
-        }
-    };
+        };
+        host.SettingsChanged += () => Dispatcher.BeginInvoke(RefreshInBackground);
+        return _explorerHost = host;
+    }
 
     /// <summary>
     /// Keeps an explorer window on the list while it is open: activated, it becomes the one a plain "開く" goes to; closed,

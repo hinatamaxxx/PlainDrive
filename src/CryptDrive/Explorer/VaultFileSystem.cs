@@ -94,6 +94,9 @@ public interface IVaultFileSystem : IAsyncDisposable
     /// <summary>A folder is to be looked at again by the next search ("最新の情報に更新", a change made elsewhere).</summary>
     void InvalidateSearch(string folder) { }
 
+    /// <summary>Drops all cached directory listings so the next list reads fresh remote state (F5 / refresh).</summary>
+    void InvalidateAllListings() { }
+
     /// <summary>Learns the vault's encrypted folder tree in bulk so deep folder scans avoid per-folder round-trips.</summary>
     Task WarmTreeAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
 
