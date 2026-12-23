@@ -1051,6 +1051,198 @@ public sealed class ArchitectureInvariantTests
             $"*ForTesting occurrences in src/CryptDrive increased above ratchet ceiling ({rawCount} > {ForTestingRawRatchetCeiling}). Do not add new *ForTesting hooks to production code.");
     }
 
+    /// <summary>
+    /// Authoritative 1:1 subsystem verification ledger mapping every C# source file under <c>src/CryptDrive</c>
+    /// to the automated test file(s) verifying it (enforced with live declared-type reference verification).
+    /// </summary>
+    private static readonly Dictionary<string, string[]> SubsystemVerificationLedger = new(StringComparer.Ordinal)
+    {
+        ["AppBrand.cs"] = ["ArchitectureInvariantTests.cs", "DocsCodeTruthInvariantTests.cs"],
+        ["Cancellation.cs"] = ["ArchitectureInvariantTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Crypto/DataProtection.cs"] = ["FullStackGuiAndGlueVerificationTests.cs"],
+        ["Explorer/ExplorerPane.cs"] = ["DomainUiAndExplorerTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Explorer/PassthroughVaultFileSystem.cs"] = ["PlainDriveCoreTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Explorer/ShellIcons.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Explorer/VaultExplorerWindow.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "UiVisualParityFormalTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Explorer/VaultExplorerWindow.Menus.cs"] = ["DomainUiAndExplorerTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Explorer/VaultExplorerWindow.Operations.cs"] = ["DomainUiAndExplorerTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Explorer/VaultFileSystem.cs"] = ["DomainUiAndExplorerTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Google/DriveApi.cs"] = ["PlainDriveCoreTests.cs", "DeterministicStateMachineFuzzTests.cs"],
+        ["Google/GoogleAccount.cs"] = ["DomainAuthAndTransferTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Google/GoogleAccounts.cs"] = ["DomainAuthAndTransferTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Google/GoogleApiSetupGuide.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Google/GoogleAuth.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "SignInAndProtocolTests.cs"],
+        ["Google/GoogleAuthPage.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "SignInAndProtocolTests.cs"],
+        ["Google/GoogleDriveVaults.cs"] = ["DomainAuthAndTransferTests.cs", "PlainDriveCoreTests.cs"],
+        ["Localization/Loc.cs"] = ["DomainLocalizationAndPackagingTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Localization/UiFonts.cs"] = ["DomainLocalizationAndPackagingTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Program.cs"] = ["ArchitectureInvariantTests.cs", "DokanUsbDriveTests.cs"],
+        ["Upload/ActivityFeed.cs"] = ["ConflictCopyLoopTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Upload/AppSettings.cs"] = ["ArchitectureInvariantTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Upload/AppTheme.cs"] = ["DomainUiAndExplorerTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Upload/CryptDriveWindow.Account.cs"] = ["WindowPagesTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Upload/CryptDriveWindow.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "UiVisualParityFormalTests.cs", "WindowPagesTests.cs"],
+        ["Upload/CryptDriveWindow.Documents.cs"] = ["DocsCodeTruthInvariantTests.cs", "WindowPagesTests.cs"],
+        ["Upload/CryptDriveWindow.Settings.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "WindowPagesTests.cs"],
+        ["Upload/CryptDriveWindow.Store.cs"] = ["InAppSetupAndLicenseGateTests.cs", "StorePackageTests.cs"],
+        ["Upload/CryptDriveWindow.Vaults.cs"] = ["DomainVfsAndSyncTests.cs", "WindowPagesTests.cs"],
+        ["Upload/DemoVault.cs"] = ["InAppSetupAndLicenseGateTests.cs", "UiVisualParityFormalTests.cs"],
+        ["Upload/Dialogs.cs"] = ["UiVisualParityFormalTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/DriveSpace.cs"] = ["DomainAuthAndTransferTests.cs", "StorePackageTests.cs"],
+        ["Upload/FittedComboBox.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Upload/FreeSpaceChecks.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Upload/LocalCleanup.cs"] = ["ConflictCopyLoopTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Upload/ModernChrome.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Upload/NativeUnlock.cs"] = ["UiVisualParityFormalTests.cs", "InAppSetupAndLicenseGateTests.cs"],
+        ["Upload/SecretBox.cs"] = ["DomainUiAndExplorerTests.cs"],
+        ["Upload/SentContent.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Upload/TransferProgress.cs"] = ["DomainAuthAndTransferTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Upload/TransferQueue.cs"] = ["DomainAuthAndTransferTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Upload/UploadChecks.cs"] = ["DomainAuthAndTransferTests.cs"],
+        ["Upload/VaultAccounts.cs"] = ["DomainAuthAndTransferTests.cs", "DokanUsbDriveTests.cs"],
+        ["Upload/VaultCloudStatus.cs"] = ["DokanUsbDriveTests.cs"],
+        ["Upload/VaultProfile.cs"] = ["DomainVfsAndSyncTests.cs", "DokanUsbDriveTests.cs"],
+        ["Upload/WindowIdentity.cs"] = ["DomainUiAndExplorerTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Vault/DriveBackendFactory.cs"] = ["DomainUiAndExplorerTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Vault/DriveNameCodec.cs"] = ["PlainDriveCoreTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Vault/InMemoryDemoDriveBackend.cs"] = ["PlainDriveCoreTests.cs", "DeterministicStateMachineFuzzTests.cs"],
+        ["Vault/IVaultBackend.cs"] = ["ArchitectureInvariantTests.cs", "PlainDriveCoreTests.cs"],
+        ["Vault/IVaultStorage.cs"] = ["ArchitectureInvariantTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Vault/PassthroughDriveBackend.cs"] = ["PlainDriveCoreTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Vault/VaultModels.cs"] = ["PlainDriveCoreTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Windows/AppIcon.cs"] = ["UiVisualParityFormalTests.cs", "PlainDriveIsolationAndUiTests.cs"],
+        ["Windows/AppLog.cs"] = ["ArchitectureInvariantTests.cs", "PlainDriveIsolationAndUiTests.cs"],
+        ["Windows/AppUpdater.cs"] = ["ArchitectureInvariantTests.cs", "StorePackageTests.cs"],
+        ["Windows/CloudCallbackPath.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/CloudFilesProvider.cs"] = ["ConflictCopyLoopTests.cs", "DomainVfsAndSyncTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Windows/CloudHydrationPolicy.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/CloudSyncRules.cs"] = ["ConflictCopyLoopTests.cs", "LeanFormalOptimizationRegressionTests.cs"],
+        ["Windows/DokanUsbDriveProvider.cs"] = ["DokanUsbDriveTests.cs", "ZeroGapModelCheckingAndDstTests.cs", "DeterministicStateMachineFuzzTests.cs"],
+        ["Windows/DurableFile.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "ZeroGapModelCheckingAndDstTests.cs"],
+        ["Windows/FileHandles.cs"] = ["ConflictCopyLoopTests.cs", "DomainVfsAndSyncTests.cs"],
+        ["Windows/LockedExplorerFolder.cs"] = ["DomainVfsAndSyncTests.cs", "ConflictCopyLoopTests.cs"],
+        ["Windows/MsixPackage.cs"] = ["StorePackageTests.cs", "DomainLocalizationAndPackagingTests.cs"],
+        ["Windows/NativeTransferProgress.cs"] = ["DomainAuthAndTransferTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Windows/PackageStartupTask.cs"] = ["StorePackageTests.cs"],
+        ["Windows/PlaceholderCompatibility.cs"] = ["ConflictCopyLoopTests.cs"],
+        ["Windows/ShellSyncRootRegistration.cs"] = ["DomainVfsAndSyncTests.cs", "ConflictCopyLoopTests.cs"],
+        ["Windows/StartupRegistration.cs"] = ["DokanUsbDriveTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Windows/StoreLicense.cs"] = ["InAppSetupAndLicenseGateTests.cs", "StorePackageTests.cs"],
+        ["Windows/StorePackageUpdater.cs"] = ["StorePackageTests.cs"],
+        ["Windows/SyncRootManager.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/SyncState.cs"] = ["LeanFormalOptimizationRegressionTests.cs", "ConflictCopyLoopTests.cs"],
+        ["Windows/SystemPrograms.cs"] = ["ArchitectureInvariantTests.cs"],
+        ["Windows/TransferPowerGuard.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/TransferShutdownGuard.cs"] = ["DomainUiAndExplorerTests.cs", "DomainAuthAndTransferTests.cs"],
+        ["Windows/TransferStatusWindow.cs"] = ["DomainUiAndExplorerTests.cs", "FullStackGuiAndGlueVerificationTests.cs"],
+        ["Windows/TransientSyncFiles.cs"] = ["DomainVfsAndSyncTests.cs"],
+        ["Windows/TrayApplication.cs"] = ["DomainVfsAndSyncTests.cs", "DomainUiAndExplorerTests.cs", "ArchitectureInvariantTests.cs"],
+        ["Windows/TrayClicks.cs"] = ["FullStackGuiAndGlueVerificationTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Windows/TrayFlyoutWindow.cs"] = ["DomainAuthAndTransferTests.cs", "DomainUiAndExplorerTests.cs"],
+        ["Windows/UriProtocol.cs"] = ["SignInAndProtocolTests.cs", "PlainDriveIsolationAndUiTests.cs"],
+        ["Windows/VaultFilesInUse.cs"] = ["DomainVfsAndSyncTests.cs", "DokanUsbDriveTests.cs"],
+        ["Windows/WinRt.cs"] = ["StorePackageTests.cs"],
+    };
+
+    private static readonly Regex DeclaredTypeRegex = new(
+        @"(?m)^\s*(?:public|internal)\s+(?:(?:static|sealed|abstract|partial|readonly|ref|unsafe)\s+)*(?:class|struct|record(?:\s+struct|\s+class)?|interface|enum)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)",
+        RegexOptions.CultureInvariant);
+
+    [Fact]
+    public void Every_product_source_file_is_registered_in_the_subsystem_verification_ledger_with_type_refs()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+        var testsDir = Path.Combine(repoRoot, "tests", "CryptDrive.Tests");
+        var productFiles = ProductFiles().ToDictionary(f => f.File, f => f.Code, StringComparer.Ordinal);
+        var actualFiles = productFiles.Keys.ToHashSet(StringComparer.Ordinal);
+
+        var unmapped = actualFiles.Where(f => !SubsystemVerificationLedger.ContainsKey(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        Assert.True(unmapped.Count == 0, "Unmapped src/CryptDrive files in SubsystemVerificationLedger:\n" + string.Join('\n', unmapped));
+        var stale = SubsystemVerificationLedger.Keys.Where(f => !actualFiles.Contains(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        Assert.True(stale.Count == 0, "Stale entries in SubsystemVerificationLedger:\n" + string.Join('\n', stale));
+
+        var testCache = new Dictionary<string, string>(StringComparer.Ordinal);
+        string ReadTest(string name) => testCache.TryGetValue(name, out var cached) ? cached
+            : testCache[name] = WithoutComments(File.ReadAllText(Path.Combine(testsDir, name)));
+
+        var errors = new List<string>();
+        foreach (var (srcFile, testFiles) in SubsystemVerificationLedger)
+        {
+            Assert.NotEmpty(testFiles);
+            var declaredTypes = DeclaredTypeRegex.Matches(productFiles[srcFile]).Select(m => m.Groups["name"].Value).Distinct(StringComparer.Ordinal).ToList();
+            Assert.True(declaredTypes.Count > 0, $"{srcFile} declared no public/internal types.");
+            var anyTypeReferenced = false;
+            foreach (var testFile in testFiles)
+            {
+                var full = Path.Combine(testsDir, testFile);
+                if (!File.Exists(full)) { errors.Add($"{srcFile} -> missing {testFile}"); continue; }
+                var code = ReadTest(testFile);
+                if (!Regex.IsMatch(code, @"\[\s*(Fact|Theory)\b"))
+                    errors.Add($"{srcFile} -> {testFile} has no [Fact]/[Theory]");
+                if (declaredTypes.Any(t => Regex.IsMatch(code, $@"\b{Regex.Escape(t)}\b")))
+                    anyTypeReferenced = true;
+            }
+            if (!anyTypeReferenced)
+                errors.Add($"{srcFile} ({string.Join(", ", declaredTypes)}) -> none of [{string.Join(", ", testFiles)}] references any declared type");
+        }
+        Assert.True(errors.Count == 0, "SubsystemVerificationLedger violations:\n" + string.Join('\n', errors));
+    }
+
+    internal static IReadOnlyList<string> SilentEarlyReturnSkipViolations(string file, string code)
+    {
+        if (file is "StoreScreenshots.cs" or "StoreShowcaseScreenshots.cs" or "WebsiteMediaGeneratorTests.cs")
+            return [];
+        var issues = new List<string>();
+        var stripped = WithoutComments(code);
+        var methodRegex = new Regex(@"\[\s*(?:Fact|Theory)\b[^\]]*\](?:\s*\[[^\]]*\])*\s*(?:public|internal)\s+(?:static\s+)?(?:async\s+)?(?:Task|void)\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\([^)]*\)\s*\{", RegexOptions.CultureInvariant);
+        foreach (Match m in methodRegex.Matches(stripped))
+        {
+            var methodName = m.Groups["name"].Value;
+            var openBrace = m.Index + m.Length - 1;
+            var depth = 0;
+            var closeBrace = -1;
+            for (var i = openBrace; i < stripped.Length; i++)
+            {
+                if (stripped[i] == '{') depth++;
+                else if (stripped[i] == '}' && --depth == 0) { closeBrace = i; break; }
+            }
+            if (closeBrace < 0) continue;
+            var body = stripped[(openBrace + 1)..closeBrace];
+            var firstAssert = body.IndexOf("Assert.", StringComparison.Ordinal);
+            var prefix = firstAssert >= 0 ? body[..firstAssert] : body;
+            static bool InsideLambdaOrLocalFunc(string text, int offset)
+            {
+                var stack = new Stack<bool>();
+                for (var i = 0; i < offset; i++)
+                {
+                    if (text[i] == '{')
+                    {
+                        var before = text[..i].TrimEnd();
+                        var isFunc = before.EndsWith("=>", StringComparison.Ordinal)
+                            || Regex.IsMatch(before, @"(?:^|[;{}])\s*(?:static\s+)?(?:async\s+)?[A-Za-z_][A-Za-z0-9_<>,\.\?\s]*\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^()]*\)\s*$");
+                        stack.Push(isFunc);
+                    }
+                    else if (text[i] == '}' && stack.Count > 0) stack.Pop();
+                }
+                return stack.Contains(true);
+            }
+            foreach (Match ret in Regex.Matches(prefix, @"\bif\s*\((?<cond>[^)]*)\)\s*(?:\{[^{}]*\breturn\s*;[^{}]*\}|\breturn\s*;)"))
+            {
+                if (InsideLambdaOrLocalFunc(prefix, ret.Index)) continue;
+                var cond = ret.Groups["cond"].Value;
+                var allowed =
+                    (file == "DocsCodeTruthInvariantTests.cs" && cond.Contains("Directory.Exists(", StringComparison.Ordinal) && (body.Contains("\"specs\"", StringComparison.Ordinal) || methodName.Contains("PrivateRepository", StringComparison.Ordinal)))
+                    || (file == "DokanUsbDriveTests.cs" && cond.Contains("DokanUsbDriveProvider.IsDriverInstalled", StringComparison.Ordinal))
+                    || (file == "DomainUiAndExplorerTests.cs" && methodName == "Screen_captures_match_windows_11" && cond.Contains("folder", StringComparison.Ordinal))
+                    || cond.Contains("PrivilegeNotHeld", StringComparison.Ordinal)
+                    || cond.Contains("symlink", StringComparison.OrdinalIgnoreCase);
+                if (!allowed)
+                    issues.Add($"{file}:{LineOf(code, openBrace + 1 + ret.Index)} ({methodName}): silent early-return skip 'if ({cond.Trim()}) return;' before first Assert");
+            }
+        }
+        return issues;
+    }
+
     [Fact]
     public void Test_suite_contains_zero_skipped_tests()
     {
@@ -1058,14 +1250,148 @@ public sealed class ArchitectureInvariantTests
         Assert.NotEmpty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Theory(DisplayName = \"a\", Skip = \"flaky\")]\npublic void Y() {}")));
         Assert.Empty(SkippedTestAttributes("SampleTests.cs", WithoutComments("[Fact]\npublic void Ok() { var checkSkip = true; }")));
 
+        // Self-sabotage checks for silent early-return skip detector
+        Assert.NotEmpty(SilentEarlyReturnSkipViolations("ConflictCopyLoopTests.cs", "[Fact]\npublic void Sneaky() { if (!WithCloudFiles) return; Assert.True(true); }"));
+        Assert.NotEmpty(SilentEarlyReturnSkipViolations("SampleTests.cs", "[Fact]\npublic void EnvSkip() { if (Env == \"1\") return; Assert.True(true); }"));
+        Assert.Empty(SilentEarlyReturnSkipViolations("SampleTests.cs", "[Fact]\npublic void Clean() { Assert.True(true); if (done) return; }"));
+
         var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
         var testsDir = Path.Combine(repoRoot, "tests", "CryptDrive.Tests");
-        var skipped = Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories)
+        var testFiles = Directory.EnumerateFiles(testsDir, "*.cs", SearchOption.AllDirectories)
             .Where(path => !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") && !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}"))
+            .ToList();
+        var skipped = testFiles
             .SelectMany(path => SkippedTestAttributes(
                 Path.GetRelativePath(testsDir, path).Replace('\\', '/'),
                 WithoutComments(File.ReadAllText(path), blankStrings: true)))
             .ToList();
         Assert.True(skipped.Count == 0, "Skipped tests (Skip =) are forbidden in tests/CryptDrive.Tests:\n" + string.Join('\n', skipped));
+
+        var earlySkips = testFiles
+            .SelectMany(path => SilentEarlyReturnSkipViolations(
+                Path.GetRelativePath(testsDir, path).Replace('\\', '/'),
+                File.ReadAllText(path)))
+            .ToList();
+        Assert.True(earlySkips.Count == 0, "Silent early-return skips before first Assert are forbidden:\n" + string.Join('\n', earlySkips));
+    }
+
+    internal static IReadOnlyList<string> PublicVerificationViolations(
+        string? verifyYml,
+        string? verifyMd,
+        string? syncScript,
+        bool isExportedPublicTree,
+        int formalLeanCount,
+        bool hasGoldenVectors,
+        bool hasTheoremStatements)
+    {
+        var issues = new List<string>();
+        if (string.IsNullOrWhiteSpace(verifyYml))
+        {
+            issues.Add("missing .github/workflows/verify.yml");
+            return issues;
+        }
+        if (string.IsNullOrWhiteSpace(verifyMd))
+            issues.Add("missing VERIFY.md");
+
+        if (!Regex.IsMatch(verifyYml, @"permissions\s*:\s*\r?\n\s+contents\s*:\s*read\b"))
+            issues.Add("verify.yml must enforce read-only 'permissions: contents: read'");
+        if (Regex.IsMatch(verifyYml, @"(?i)(contents\s*:\s*write|gh\s+release|action-gh-release|upload-artifact|Pack-StoreMsix)"))
+            issues.Add("verify.yml must never contain write permissions or release/artifact upload steps");
+        var longpathsIdx = verifyYml.IndexOf("core.longpaths true", StringComparison.Ordinal);
+        var checkoutIdx = verifyYml.IndexOf("actions/checkout@", StringComparison.Ordinal);
+        if (longpathsIdx < 0 || checkoutIdx < 0 || longpathsIdx > checkoutIdx)
+            issues.Add("verify.yml must configure 'core.longpaths true' BEFORE actions/checkout for 260+ char paths");
+        if (verifyYml.Contains("hashFiles('formal/", StringComparison.Ordinal) || verifyYml.Contains("skipping standalone Lean", StringComparison.Ordinal))
+            issues.Add("verify.yml must be Fail-Closed on formal/ proofs (conditional hashFiles/skip bypass is forbidden)");
+        if (!verifyYml.Contains("MISSING_FORMAL_PROOFS", StringComparison.Ordinal) || !verifyYml.Contains("LEAN_KERNEL_AUDIT_PASS", StringComparison.Ordinal))
+            issues.Add("verify.yml must execute Fail-Closed Lean 4.37.1 kernel audit (MISSING_FORMAL_PROOFS + LEAN_KERNEL_AUDIT_PASS)");
+        if (!verifyYml.Contains("EmitGoldenVectors", StringComparison.Ordinal)
+            || !verifyYml.Contains("GOLDEN_VECTORS_STALE", StringComparison.Ordinal)
+            || !verifyYml.Contains("GOLDEN_VECTORS_PARITY_PASS", StringComparison.Ordinal))
+            issues.Add("verify.yml must run live Lean EmitGoldenVectors parity check (GOLDEN_VECTORS_STALE + GOLDEN_VECTORS_PARITY_PASS)");
+        if (Regex.IsMatch(verifyYml, @"if\s*\(\s*Test-Path[^\r\n]*golden-vectors\.json"))
+            issues.Add("verify.yml must be Fail-Closed on formal/golden-vectors.json (optional if(Test-Path) bypass is forbidden)");
+        if (!verifyYml.Contains("MISSING_PUBLIC_VERIFY_ASSET", StringComparison.Ordinal) || !verifyYml.Contains("AIFACTORY_GOLDEN_VECTORS", StringComparison.Ordinal))
+            issues.Add("verify.yml must require formal/golden-vectors.json, formal/theorem-statements.json, and VERIFY.md");
+        if (!verifyYml.Contains("dotnet test CryptDrive.slnx -c Release", StringComparison.Ordinal)
+            || !verifyYml.Contains("RunConfiguration.TreatNoTestsAsError=true", StringComparison.Ordinal)
+            || !verifyYml.Contains("-lt 800", StringComparison.Ordinal))
+            issues.Add("verify.yml must run full Release dotnet test with RunConfiguration.TreatNoTestsAsError=true and enforce Passed >= 800, Failed == 0, Skipped == 0");
+
+        foreach (var mandatorySuite in new[]
+        {
+            "LeanFormalOptimizationRegressionTests",
+            "UiVisualParityFormalTests",
+            "ZeroGapModelCheckingAndDstTests",
+            "DeterministicStateMachineFuzzTests",
+            "FullStackGuiAndGlueVerificationTests",
+            "DomainVfsAndSyncTests",
+            "ArchitectureInvariantTests",
+            "DocsCodeTruthInvariantTests"
+        })
+        {
+            if (verifyYml.Contains($"!~{mandatorySuite}", StringComparison.Ordinal) || verifyYml.Contains($"!={mandatorySuite}", StringComparison.Ordinal))
+                issues.Add($"verify.yml must never filter out mandatory blind-spot suite '{mandatorySuite}'");
+        }
+
+        if (syncScript is not null)
+        {
+            if (!syncScript.Contains("ai-factory\\formal", StringComparison.Ordinal)
+                || !syncScript.Contains("exportedLeanCount -lt 13", StringComparison.Ordinal)
+                || !syncScript.Contains("formal\\golden-vectors.json", StringComparison.Ordinal)
+                || !syncScript.Contains("gh run watch", StringComparison.Ordinal)
+                || !syncScript.Contains("GOLDEN_VECTORS_PARITY_PASS", StringComparison.Ordinal)
+                || !syncScript.Contains("LEAN_KERNEL_AUDIT_PASS", StringComparison.Ordinal)
+                || !syncScript.Contains("select(.conclusion != \"success\")", StringComparison.Ordinal))
+            {
+                issues.Add("Sync-PublicRepository.ps1 must fail-closed on >=13 formal/*.lean + golden-vectors.json export and verify LEAN_KERNEL_AUDIT_PASS + GOLDEN_VECTORS_PARITY_PASS + CI steps");
+            }
+            var enableActionsIdx = syncScript.IndexOf("actions/permissions", StringComparison.Ordinal);
+            var pushMainIdx = syncScript.IndexOf("push origin main", StringComparison.Ordinal);
+            var watchCiIdx = syncScript.IndexOf("gh run watch", StringComparison.Ordinal);
+            var pushTagIdx = syncScript.IndexOf("push origin \"refs/tags/$Tag\"", StringComparison.Ordinal);
+            if (enableActionsIdx < 0 || pushMainIdx < 0 || enableActionsIdx > pushMainIdx)
+                issues.Add("Sync-PublicRepository.ps1 must enable GitHub Actions permissions BEFORE 'push origin main'");
+            if (watchCiIdx < 0 || pushTagIdx < 0 || watchCiIdx > pushTagIdx)
+                issues.Add("Sync-PublicRepository.ps1 must verify Public CI (gh run watch) BEFORE creating/pushing the release tag");
+        }
+
+        if (isExportedPublicTree)
+        {
+            if (formalLeanCount < 13)
+                issues.Add($"exported public tree must bundle >= 13 formal/*.lean modules (found {formalLeanCount})");
+            if (!hasGoldenVectors)
+                issues.Add("exported public tree is missing formal/golden-vectors.json");
+            if (!hasTheoremStatements)
+                issues.Add("exported public tree is missing formal/theorem-statements.json");
+        }
+
+        return issues;
+    }
+
+    [Fact]
+    public void Public_verification_kit_and_sync_pipeline_are_fail_closed()
+    {
+        var repoRoot = Path.GetFullPath(Path.Combine(Source, "..", ".."));
+        var verifyYmlPath = Path.Combine(repoRoot, ".github", "workflows", "verify.yml");
+        var verifyMdPath = Path.Combine(repoRoot, "VERIFY.md");
+        var syncScriptPath = Path.Combine(repoRoot, "specs", "tools", "Sync-PublicRepository.ps1");
+        var isPublicTree = !Directory.Exists(Path.Combine(repoRoot, "specs"));
+
+        var verifyYml = File.Exists(verifyYmlPath) ? File.ReadAllText(verifyYmlPath) : null;
+        var verifyMd = File.Exists(verifyMdPath) ? File.ReadAllText(verifyMdPath) : null;
+        var syncScript = File.Exists(syncScriptPath) ? File.ReadAllText(syncScriptPath) : null;
+
+        Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 13, true, true));
+        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 13, true, true));
+        Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript, isExportedPublicTree: true, formalLeanCount: 0, hasGoldenVectors: false, hasTheoremStatements: false));
+
+        var formalDir = Path.Combine(repoRoot, "formal");
+        var leanCount = Directory.Exists(formalDir) ? Directory.GetFiles(formalDir, "*.lean").Length : 0;
+        var hasGolden = File.Exists(Path.Combine(formalDir, "golden-vectors.json"));
+        var hasTheorems = File.Exists(Path.Combine(formalDir, "theorem-statements.json"));
+
+        var violations = PublicVerificationViolations(verifyYml, verifyMd, syncScript, isPublicTree, leanCount, hasGolden, hasTheorems);
+        Assert.True(violations.Count == 0, "Public verification Fail-Closed contract violations:\n" + string.Join('\n', violations));
     }
 }

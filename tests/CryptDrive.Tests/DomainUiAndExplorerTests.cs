@@ -3422,4 +3422,183 @@ public sealed class WindowSizingTests
             }
         });
     }
+
+    [Fact]
+    public void ShellIcons_returns_non_empty_type_name_and_frozen_icon()
+    {
+        WindowPagesTests.OnSta(() =>
+        {
+            var prev = ShellIcons.TypeNameForTesting;
+            ShellIcons.TypeNameForTesting = null;
+            try
+            {
+                var fileType = ShellIcons.TypeName("report.txt", isDirectory: false);
+                var folderType = ShellIcons.TypeName("Docs", isDirectory: true);
+                Assert.False(string.IsNullOrWhiteSpace(fileType));
+                Assert.False(string.IsNullOrWhiteSpace(folderType));
+                var folderIcon = ShellIcons.Icon("Docs", isDirectory: true);
+                Assert.NotNull(folderIcon);
+                Assert.True(folderIcon!.IsFrozen);
+            }
+            finally { ShellIcons.TypeNameForTesting = prev; }
+        });
+    }
+
+    private sealed class LateArrivalMergeFs(IVaultFileSystem inner, Func<Task> onBeforeEmptyDelete) : IVaultFileSystem
+    {
+        public string FsId => inner.FsId;
+        public string DisplayName => inner.DisplayName;
+        public event Action<string>? Changed { add => inner.Changed += value; remove => inner.Changed -= value; }
+        public Task<IReadOnlyList<VaultFsItem>> ListAsync(string folder, CancellationToken ct = default) => inner.ListAsync(folder, ct);
+        public Task<(IReadOnlyList<VaultFsItem>? Items, DirectoryKey? Key)> ListVerifiedAsync(string folder, DirectoryKey? expected, CancellationToken ct = default) => inner.ListVerifiedAsync(folder, expected, ct);
+        public Task<VaultFsItem?> FindAsync(string path, CancellationToken ct = default) => inner.FindAsync(path, ct);
+        public Task CreateFolderAsync(string path, CancellationToken ct = default) => inner.CreateFolderAsync(path, ct);
+        public Task DeleteAsync(string path, CancellationToken ct = default) => inner.DeleteAsync(path, ct);
+        public Task MoveAsync(string from, string to, CancellationToken ct = default) => inner.MoveAsync(from, to, ct);
+        public Task MoveAsync(string from, string to, DirectoryKey? into, CancellationToken ct) => inner.MoveAsync(from, to, into, ct);
+        public Task CopyAsync(string from, string to, CancellationToken ct = default) => inner.CopyAsync(from, to, ct);
+        public Task CopyAsync(string from, string to, DirectoryKey? into, CancellationToken ct) => inner.CopyAsync(from, to, into, ct);
+        public Task<Stream> OpenReadAsync(string path, CancellationToken ct = default) => inner.OpenReadAsync(path, ct);
+        public Task WriteAsync(string path, ITransferSource source, CancellationToken ct = default, Action<long>? progress = null) => inner.WriteAsync(path, source, ct, progress);
+        public Task<DirectoryKey?> DirectoryKeyAsync(string folder, CancellationToken ct = default) => inner.DirectoryKeyAsync(folder, ct);
+        public async Task<bool> DeleteEmptyDirectoryAsync(string path, DirectoryKey? expectedKey, CancellationToken ct = default)
+        {
+            await onBeforeEmptyDelete();
+            return await inner.DeleteEmptyDirectoryAsync(path, expectedKey, ct);
+        }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Ported from CryptDrive: verifies <see cref="VaultExplorerWindow.MergeVaultFolderAsync"/> protects numbered
+    /// sibling folders when a file occupies the base name and retains the source folder if a late child arrives
+    /// right before <c>DeleteEmptyDirectoryAsync</c>.
+    /// </summary>
+    [Fact]
+    public async Task VaultExplorerWindow_MergeVaultFolderAsync_protects_siblings_and_retains_late_arrival()
+    {
+        var root = Directory.CreateDirectory(Path.Combine(TestIsolation.Root, "merge-folder-" + Guid.NewGuid().ToString("N")[..8])).FullName;
+        try
+        {
+            await using var backend = new CryptDrive.Vault.LocalFolderPassthroughBackend(root);
+            await using var fs = new CryptDrive.Vault.BackendVaultFileSystem("merge-fs", "MergeDrive", backend, ownsBackend: false);
+
+            static async Task<string> ReadTextAsync(CryptDrive.Vault.IVaultBackend b, string p)
+            {
+                using var ms = new MemoryStream();
+                await b.ReadFileAsync(p, ms);
+                return System.Text.Encoding.UTF8.GetString(ms.ToArray());
+            }
+
+            // 1) Dest/Docs/backup is a FILE; Src/Docs has DIR backup/a.txt ("v1") and DIR backup (2)/a.txt ("v2").
+            await backend.AddDirectoryAsync("Dest");
+            await backend.AddDirectoryAsync("Dest/Docs");
+            await backend.PutFileAsync("Dest/Docs/backup", new MemoryStream("existing-file"u8.ToArray()));
+            await backend.AddDirectoryAsync("Src");
+            await backend.AddDirectoryAsync("Src/Docs");
+            await backend.AddDirectoryAsync("Src/Docs/backup");
+            await backend.PutFileAsync("Src/Docs/backup/a.txt", new MemoryStream("v1"u8.ToArray()));
+            await backend.AddDirectoryAsync("Src/Docs/backup (2)");
+            await backend.PutFileAsync("Src/Docs/backup (2)/a.txt", new MemoryStream("v2"u8.ToArray()));
+
+            var destDocsKey = await fs.DirectoryKeyAsync("Dest/Docs");
+            var movedAll = await VaultExplorerWindow.MergeVaultFolderAsync(
+                fs, fs.FsId, "Src/Docs", "Dest/Docs", destDocsKey, move: true, ExistingFilePolicy.Overwrite, null, CancellationToken.None);
+
+            Assert.True(movedAll);
+            Assert.Equal("existing-file", await ReadTextAsync(backend, "Dest/Docs/backup"));
+            var mergedDirs = (await backend.ListChildrenAsync("Dest/Docs")).Where(e => e.IsDirectory).ToList();
+            var values = new List<string>();
+            foreach (var d in mergedDirs) values.Add(await ReadTextAsync(backend, d.Path + "/a.txt"));
+            values.Sort(StringComparer.Ordinal);
+            Assert.Equal(["v1", "v2"], values);
+
+            // 2) Late child arriving before DeleteEmptyDirectoryAsync must NOT be recursively deleted with Source/Pack!
+            await backend.AddDirectoryAsync("Source");
+            await backend.AddDirectoryAsync("Source/Pack");
+            await backend.PutFileAsync("Source/Pack/first.txt", new MemoryStream("first"u8.ToArray()));
+            await backend.AddDirectoryAsync("Dest2");
+            await backend.AddDirectoryAsync("Dest2/Pack");
+
+            var injected = false;
+            var wrapped = new LateArrivalMergeFs(fs, async () =>
+            {
+                if (!injected)
+                {
+                    injected = true;
+                    await backend.PutFileAsync("Source/Pack/late.txt", new MemoryStream("late-data"u8.ToArray()));
+                }
+            });
+            var destPackKey = await fs.DirectoryKeyAsync("Dest2/Pack");
+            var movedAll2 = await VaultExplorerWindow.MergeVaultFolderAsync(
+                wrapped, fs.FsId, "Source/Pack", "Dest2/Pack", destPackKey, move: true, ExistingFilePolicy.Overwrite, null, CancellationToken.None);
+
+            Assert.False(movedAll2);
+            Assert.Equal("first", await ReadTextAsync(backend, "Dest2/Pack/first.txt"));
+            Assert.Equal("late-data", await ReadTextAsync(backend, "Source/Pack/late.txt"));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    /// <summary>
+    /// Real Win32 HWND message dispatch (<c>WM_QUERYENDSESSION = 0x0011</c>, <c>WM_ENDSESSION = 0x0016</c>) through the
+    /// exact <see cref="HwndSource"/> hook wired by <see cref="TrayApplication"/> (<see cref="TransferShutdownGuard.HandleWindowMessage"/>).
+    /// </summary>
+    [Fact]
+    public void TrayApplication_WmQueryEndSession_And_WmEndSession_Invoke_Actual_Message_Handler_And_Shutdown_Sequence()
+    {
+        WindowPagesTests.OnSta(() =>
+        {
+            var hasTransfers = true;
+            var isExiting = false;
+            var endSessionCalls = 0;
+            var restartCalls = 0;
+            var parameters = new HwndSourceParameters("PlainDriveWmEndSessionTest") { Width = 0, Height = 0, WindowStyle = 0 };
+            using var source = new HwndSource(parameters);
+            var hwnd = source.Handle;
+            Assert.NotEqual(IntPtr.Zero, hwnd);
+
+            using var guard = new TransferShutdownGuard(
+                () => hasTransfers,
+                () => isExiting,
+                () => [hwnd],
+                () => { isExiting = true; endSessionCalls++; },
+                isApplyingUpdate: () => false,
+                onCloseAppRestart: () => restartCalls++);
+            source.AddHook(guard.HandleWindowMessage);
+            try
+            {
+                // 1) Active transfer -> WM_QUERYENDSESSION (0x0011) returns FALSE (0) to block OS shutdown.
+                var blocked = SendMessage(hwnd, 0x0011, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(IntPtr.Zero, blocked);
+                Assert.Equal(0, endSessionCalls);
+
+                // 2) User cancels OS shutdown -> WM_ENDSESSION (0x0016) with wParam == 0 does NOT end session!
+                _ = SendMessage(hwnd, 0x0016, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(0, endSessionCalls);
+                Assert.False(isExiting);
+
+                // 3) Transfers complete -> WM_QUERYENDSESSION returns TRUE (1).
+                hasTransfers = false;
+                var allowed = SendMessage(hwnd, 0x0011, IntPtr.Zero, IntPtr.Zero);
+                Assert.Equal(new IntPtr(1), allowed);
+
+                // 4) Confirmed OS shutdown with ENDSESSION_CLOSEAPP -> WM_ENDSESSION (wParam == 1) invokes EndSession then CloseAppRestart!
+                _ = SendMessage(hwnd, 0x0016, new IntPtr(1), new IntPtr(TransferShutdownGuard.EndSessionCloseApp));
+                Assert.Equal(1, endSessionCalls);
+                Assert.Equal(1, restartCalls);
+            }
+            finally
+            {
+                source.RemoveHook(guard.HandleWindowMessage);
+            }
+        });
+    }
 }

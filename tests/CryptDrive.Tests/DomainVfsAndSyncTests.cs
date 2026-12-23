@@ -1026,7 +1026,11 @@ public sealed class LockedExplorerFolderTests : IDisposable
     [Fact]
     public async Task LockingAndUnlockingWithWindowsCloudFiles()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) || Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS") == "0") return;
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required for real CFAPI tests.");
         var syncRoot = Path.Combine(Path.GetTempPath(), "CryptDriveLockTest-" + Guid.NewGuid().ToString("N")[..8], "Vault");
         LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "marks");
         var vault = new FakeVault();
@@ -1105,7 +1109,11 @@ public sealed class LockedExplorerFolderTests : IDisposable
     [Fact]
     public async Task OpusF2_RealCloudFiles_NonEmptyDelete_RecursiveDelete_And_OutOfRootFolderMove()
     {
-        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) || Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS") == "0") return;
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required for real CFAPI tests.");
         var syncRoot = Path.Combine(Path.GetTempPath(), "PlainDriveCfapiF2-" + Guid.NewGuid().ToString("N")[..8], "Drive");
         var outsideDir = Directory.CreateDirectory(Path.Combine(_root, "f2-outside")).FullName;
         var vault = new FakeVault();
@@ -1418,6 +1426,400 @@ public sealed class LockedExplorerFolderTests : IDisposable
             Task.FromResult(Index.Entries.TryGetValue(vaultPath, out var entry) && !entry.IsDirectory ? entry : null);
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Opus A1 regression: rapidly toggling Virtual USB ON -&gt; OFF while background sync-root cleanup is still delayed
+    /// must wait for the in-flight cleanup before saving <c>UsbDriveMount = false</c> (preventing concurrent cleanup from
+    /// deleting files inside a reconnected Cloud Files sync root and trashing cloud files), and must preserve
+    /// <see cref="SyncState"/> and <see cref="LockedExplorerFolder"/> marks whenever the local sync folder still exists.
+    /// </summary>
+    [Fact]
+    public async Task OpusA1_Rapid_Usb_On_Then_Off_During_Delayed_SyncRoot_Cleanup_Never_Deletes_Cloud_Files()
+    {
+        var syncFolder = Directory.CreateDirectory(Path.Combine(_root, "opus-a1-sync")).FullName;
+        var keptFolder = Directory.CreateDirectory(Path.Combine(_root, "opus-a1-kept")).FullName;
+        var syncedPayload = Encoding.UTF8.GetBytes("cloud-protected-document");
+        var shaHex = Convert.ToHexString(SHA256.HashData(syncedPayload));
+        var syncedFile = Path.Combine(syncFolder, "synced.txt");
+        File.WriteAllBytes(syncedFile, syncedPayload);
+
+        var keptSyncedFile = Path.Combine(keptFolder, "synced.txt");
+        File.WriteAllBytes(keptSyncedFile, syncedPayload);
+
+        var vault = new VaultProfile
+        {
+            Id = "opus-a1-vault",
+            Name = "OpusA1Drive",
+            EncryptedFolder = VaultStorage.GoogleDrivePrefix + "opus-a1-root",
+            DrivePath = "/マイドライブ",
+            ExplorerSync = true,
+            SyncFolder = syncFolder,
+            UsbDriveMount = false
+        };
+        var keptVault = new VaultProfile
+        {
+            Id = "opus-a1-kept-vault",
+            Name = "OpusA1KeptDrive",
+            EncryptedFolder = VaultStorage.GoogleDrivePrefix + "opus-a1-kept-root",
+            DrivePath = "/マイドライブ",
+            ExplorerSync = true,
+            SyncFolder = keptFolder,
+            UsbDriveMount = false
+        };
+
+        var prevMarkFolder = LockedExplorerFolder.MarkFolderForTesting;
+        var prevSyncStateFolder = SyncState.Folder;
+        var prevSettingsPath = AppSettings.PathForTesting.Value;
+        var prevSignedIn = CryptDrive.Google.GoogleAccount.SignedInForTesting.Value;
+        var prevLicensed = StoreLicense.LicensedForTesting.Value;
+        var prevDokan = DokanUsbDriveProvider.DriverInstalledForTesting.Value;
+
+        var markDir = Directory.CreateDirectory(Path.Combine(_root, "opus-a1-marks")).FullName;
+        var syncStateDir = Directory.CreateDirectory(Path.Combine(_root, "opus-a1-syncstate")).FullName;
+        LockedExplorerFolder.MarkFolderForTesting = markDir;
+        SyncState.Folder = syncStateDir;
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "opus-a1-settings.json");
+        new AppSettings { Vaults = [vault, keptVault] }.Save();
+        CryptDrive.Google.GoogleAccount.SignedInForTesting.Value = "opus-a1@example.com";
+        StoreLicense.LicensedForTesting.Value = true;
+        DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+
+        static T FindByAutomationId<T>(System.Windows.DependencyObject root, string id) where T : System.Windows.DependencyObject
+        {
+            var stack = new Stack<System.Windows.DependencyObject>();
+            stack.Push(root);
+            while (stack.Count > 0)
+            {
+                var cur = stack.Pop();
+                if (cur is T typed && System.Windows.Automation.AutomationProperties.GetAutomationId(cur) == id)
+                    return typed;
+                foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(cur).OfType<System.Windows.DependencyObject>())
+                    stack.Push(child);
+            }
+            throw new InvalidOperationException($"AutomationId '{id}' not found.");
+        }
+
+        static void PumpUntil(Func<bool> condition, TimeSpan timeout)
+        {
+            var sw = Stopwatch.StartNew();
+            while (!condition() && sw.Elapsed < timeout)
+            {
+                var frame = new DispatcherFrame();
+                Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
+                Dispatcher.PushFrame(frame);
+                Thread.Sleep(15);
+            }
+        }
+
+        try
+        {
+            foreach (var (v, folder, filePath) in new[] { (vault, syncFolder, syncedFile), (keptVault, keptFolder, keptSyncedFile) })
+            {
+                LockedExplorerFolder.RecordKeptInSync(
+                    folder, v.Name,
+                    isInSync: p => Path.GetFileName(p) == "synced.txt",
+                    attributesOf: info => Path.GetFileName(info.FullName) == "synced.txt"
+                        ? info.Attributes | FileAttributes.ReparsePoint
+                        : info.Attributes,
+                    vaultId: v.Id);
+                var fid = FileHandles.IdentityOf(filePath, directory: false)?.ToString();
+                using var state = new SyncState(SyncState.FileFor(folder, v.Id), v.Id);
+                state.SetBaseline("synced.txt", new SyncBaseline(v.Id, "remote-obj", "rev-1", shaHex, syncedPayload.Length, fid), flushNow: true);
+            }
+
+            var settledGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var cleanupCompletedBeforeOffSave = false;
+            Task? cleanupTask = null;
+            Task? keptCleanupTask = null;
+
+            WindowPagesTests.OnSta(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                Loc.SetForTesting(Loc.Source);
+                var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false };
+                var settleCall = 0;
+                window.BridgesSettled = () =>
+                {
+                    settleCall++;
+                    if (settleCall == 1)
+                        return settledGate.Task;
+                    // For keptVault: simulate a new local file arriving after snapshot so keptFolder stays on disk.
+                    File.WriteAllText(Path.Combine(keptFolder, "unsent-local.txt"), "local-only-keep");
+                    return Task.CompletedTask;
+                };
+                try
+                {
+                    // 1) Toggle Virtual USB ON -> starts delayed background sync-root cleanup.
+                    var onWin = window.BuildVaultSettingsWindow(vault.Id)!;
+                    var onToggle = FindByAutomationId<System.Windows.Controls.Primitives.ToggleButton>(onWin, "UsbDriveMountToggle");
+                    var onApply = FindByAutomationId<System.Windows.Controls.Button>(onWin, "VaultSettingsApplyButton");
+                    onToggle.IsChecked = true;
+                    onToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    onApply.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    PumpUntil(() => window.LastUsbModeCleanup is not null, TimeSpan.FromSeconds(5));
+                    cleanupTask = window.LastUsbModeCleanup;
+                    Assert.NotNull(cleanupTask);
+                    Assert.False(cleanupTask!.IsCompleted);
+
+                    // 2) Rapidly toggle Virtual USB OFF while cleanupTask is STILL in-flight!
+                    var offWin = window.BuildVaultSettingsWindow(vault.Id)!;
+                    var offToggle = FindByAutomationId<System.Windows.Controls.Primitives.ToggleButton>(offWin, "UsbDriveMountToggle");
+                    var offApply = FindByAutomationId<System.Windows.Controls.Button>(offWin, "VaultSettingsApplyButton");
+                    window.SettingsChanged += () =>
+                    {
+                        if (!AppSettings.Load().Vaults.Single(v => v.Id == vault.Id).UsbDriveMount)
+                            cleanupCompletedBeforeOffSave = cleanupTask!.IsCompleted;
+                    };
+                    offToggle.IsChecked = false;
+                    offToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    offApply.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+                    // Release delayed cleanup after 250ms; OFF save MUST wait until cleanupTask finishes.
+                    _ = Task.Run(async () =>
+                    {
+                        await Task.Delay(250);
+                        settledGate.TrySetResult();
+                    });
+                    PumpUntil(() => !AppSettings.Load().Vaults.Single(v => v.Id == vault.Id).UsbDriveMount, TimeSpan.FromSeconds(10));
+
+                    // 3) Second vault: SyncFolder still exists after cleanup -> SyncState & KeptInSync mark must be preserved.
+                    var keptWin = window.BuildVaultSettingsWindow(keptVault.Id)!;
+                    var keptToggle = FindByAutomationId<System.Windows.Controls.Primitives.ToggleButton>(keptWin, "UsbDriveMountToggle");
+                    var keptApply = FindByAutomationId<System.Windows.Controls.Button>(keptWin, "VaultSettingsApplyButton");
+                    keptToggle.IsChecked = true;
+                    keptToggle.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    keptApply.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+                    PumpUntil(() => window.LastUsbModeCleanup is not null && !ReferenceEquals(window.LastUsbModeCleanup, cleanupTask), TimeSpan.FromSeconds(5));
+                    keptCleanupTask = window.LastUsbModeCleanup;
+                }
+                finally
+                {
+                    settledGate.TrySetResult();
+                    window.Close();
+                }
+            });
+
+            Assert.NotNull(cleanupTask);
+            await cleanupTask!.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.NotNull(keptCleanupTask);
+            await keptCleanupTask!.WaitAsync(TimeSpan.FromSeconds(10));
+
+            Assert.True(cleanupCompletedBeforeOffSave,
+                "Opus A1 race: Virtual USB OFF saved UsbDriveMount=false BEFORE the in-flight sync-root cleanup finished!");
+            Assert.True(Directory.Exists(keptFolder), "Kept folder with unsent file must remain on disk.");
+            Assert.True(LockedExplorerFolder.HasKeptNote(keptFolder),
+                "Opus A1: LockedExplorerFolder hidden/kept mark was wiped even though SyncFolder still exists.");
+            var keptSyncFile = SyncState.FileFor(keptFolder, keptVault.Id);
+            Assert.True(File.Exists(keptSyncFile),
+                "Opus A1: SyncState baseline file was deleted even though SyncFolder still exists.");
+            using (var verifyState = new SyncState(keptSyncFile, keptVault.Id))
+                Assert.Equal("rev-1", verifyState.GetBaseline("synced.txt")?.RemoteRevision);
+
+            // 4) TrayApplication.RunExclusiveSyncFolderCleanupCoreAsync blocks cleanup whenever an Explorer bridge owns SyncFolder.
+            using var gate = new SemaphoreSlim(1, 1);
+            using var bridgeStop = new CancellationTokenSource();
+            var activeBridges = new Dictionary<string, TrayApplication.Bridge>(StringComparer.Ordinal)
+            {
+                [keptVault.Id] = new(keptVault, false, bridgeStop, Task.CompletedTask)
+            };
+            var activeProviders = new ConcurrentDictionary<string, CloudFilesProvider>(StringComparer.Ordinal);
+            var cleanupRanWhileOwned = false;
+            await TrayApplication.RunExclusiveSyncFolderCleanupCoreAsync(
+                gate, () => false, CancellationToken.None, activeBridges, new object(), activeProviders,
+                keptVault.Id, keptFolder, _ => cleanupRanWhileOwned = true, isRegistered: _ => false);
+            Assert.False(cleanupRanWhileOwned,
+                "Opus A1: RunExclusiveSyncFolderCleanupCoreAsync must refuse to run cleanup while an Explorer bridge owns SyncFolder.");
+            Assert.True(File.Exists(Path.Combine(keptFolder, "unsent-local.txt")));
+        }
+        finally
+        {
+            LockedExplorerFolder.MarkFolderForTesting = prevMarkFolder;
+            SyncState.Folder = prevSyncStateFolder;
+            AppSettings.PathForTesting.Value = prevSettingsPath;
+            CryptDrive.Google.GoogleAccount.SignedInForTesting.Value = prevSignedIn;
+            StoreLicense.LicensedForTesting.Value = prevLicensed;
+            DokanUsbDriveProvider.DriverInstalledForTesting.Value = prevDokan;
+        }
+    }
+
+    private sealed class RenameCapableVault : IVaultBackend
+    {
+        private readonly ConcurrentDictionary<string, (byte[] Bytes, VaultEntry Entry)> _files = new(StringComparer.OrdinalIgnoreCase);
+        private int _rev;
+        public int Moves;
+        public int Replaces;
+        public VaultIndex Index { get; } = new();
+
+        public VaultEntry Add(string path, byte[] bytes, string? revision = null)
+        {
+            var entry = new VaultEntry(path, false, bytes.Length, DateTimeOffset.UtcNow, revision ?? $"r{Interlocked.Increment(ref _rev)}", $"o:{path}:{_rev}");
+            _files[path] = (bytes, entry);
+            Index.Entries[path] = entry;
+            return entry;
+        }
+
+        public bool Has(string path) => _files.ContainsKey(path);
+        public byte[] Bytes(string path) => _files[path].Bytes;
+
+        private static string Parent(string path) => path.Contains('/') ? path[..path.LastIndexOf('/')] : "";
+
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken cancellationToken = default) =>
+            Task.FromResult<IReadOnlyList<VaultEntry>>(_files.Values.Select(v => v.Entry)
+                .Where(e => Parent(e.Path).Equals(directory.Trim('/'), StringComparison.OrdinalIgnoreCase)).ToList());
+
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default) =>
+            destination.WriteAsync(Bytes(vaultPath), cancellationToken).AsTask();
+
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default)
+        {
+            var data = Bytes(vaultPath);
+            var n = (int)Math.Max(0, Math.Min(destination.Length, data.Length - offset));
+            data.AsMemory((int)offset, n).CopyTo(destination);
+            return Task.FromResult(n);
+        }
+
+        public async Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default)
+        {
+            using var ms = new MemoryStream();
+            await plaintext.CopyToAsync(ms, cancellationToken);
+            Add(vaultPath, ms.ToArray());
+        }
+
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default)
+        {
+            _files.TryRemove(vaultPath, out _);
+            Index.Entries.TryRemove(vaultPath, out _);
+            return Task.CompletedTask;
+        }
+
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default)
+        {
+            if (!_files.TryRemove(oldPath, out var item)) return Task.FromResult(false);
+            var moved = item.Entry with { Path = newPath };
+            _files[newPath] = (item.Bytes, moved);
+            Index.Entries.TryRemove(oldPath, out _);
+            Index.Entries[newPath] = moved;
+            Interlocked.Increment(ref Moves);
+            return Task.FromResult(true);
+        }
+
+        public Task<bool> ReplaceAsync(string sourcePath, string targetPath, string? expectedVersion, CancellationToken cancellationToken = default)
+        {
+            if (!_files.TryGetValue(targetPath, out var existing)) return Task.FromResult(false);
+            if (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(existing.Entry.Revision, expectedVersion, StringComparison.Ordinal))
+                return Task.FromResult(false);
+            if (!_files.TryRemove(sourcePath, out var src)) return Task.FromResult(false);
+            var next = existing.Entry with { PlaintextSize = src.Bytes.Length, Revision = $"r{Interlocked.Increment(ref _rev)}" };
+            _files[targetPath] = (src.Bytes, next);
+            Index.Entries.TryRemove(sourcePath, out _);
+            Index.Entries[targetPath] = next;
+            Interlocked.Increment(ref Replaces);
+            return Task.FromResult(true);
+        }
+
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_files.TryGetValue(vaultPath, out var v) ? v.Entry : null);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Real Windows Cloud Files behavioral test for <c>CloudFilesProvider.RenameAndAcknowledgeAsync</c>
+    /// (in-root rename + Word atomic-save overwrite + stale-revision conflict rejection) and
+    /// <see cref="CloudFilesProvider.DehydrateFile"/> ("空き領域を増やす").
+    /// </summary>
+    [Fact]
+    public async Task RealCloudFiles_InRootRename_WordAtomicOverwrite_And_DehydrateFile()
+    {
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required for real CFAPI rename/dehydrate tests.");
+
+        var syncRoot = Path.Combine(Path.GetTempPath(), "PlainDriveCfapiRename-" + Guid.NewGuid().ToString("N")[..8], "Drive");
+        var vault = new RenameCapableVault();
+        var alphaBytes = Encoding.UTF8.GetBytes("alpha-payload-for-rename-and-dehydrate");
+        vault.Add("alpha.txt", alphaBytes, "r1");
+        var docEntry = vault.Add("doc.txt", Encoding.UTF8.GetBytes("doc-v1"), "r2");
+        vault.Add("doc.new", Encoding.UTF8.GetBytes("doc-v2-atomic"), "r3");
+        vault.Add("doc2.new", Encoding.UTF8.GetBytes("doc-v3-stale"), "r4");
+
+        try
+        {
+            using var provider = new CloudFilesProvider(syncRoot, vault)
+            {
+                DisplayName = "PlainDrive CFAPI Rename Test",
+                VaultId = "v-cfapi-rename",
+                BaselineFile = Path.Combine(_root, "cfapi-rename.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+            provider.SyncState.SetBaseline("doc.txt", new SyncBaseline("v-cfapi-rename", docEntry.ObjectId!, docEntry.Revision!, null, docEntry.PlaintextSize, null), flushNow: true);
+            provider.Start();
+
+            for (var i = 0; i < 150 && Names(syncRoot).Length < 4; i++) await Task.Delay(50);
+            Assert.Contains("alpha.txt", Names(syncRoot));
+            Assert.Contains("doc.txt", Names(syncRoot));
+
+            // 1) In-root rename from external OS process fires real Windows CFAPI NotifyRename -> RenameAndAcknowledgeAsync
+            var alphaPath = Path.Combine(syncRoot, "alpha.txt");
+            var betaPath = Path.Combine(syncRoot, "beta.txt");
+            RunExternalCmd($"move /Y \"{alphaPath}\" \"{betaPath}\"");
+            for (var i = 0; i < 60 && vault.Moves == 0; i++) await Task.Delay(50);
+            Assert.Equal(1, vault.Moves);
+            Assert.False(vault.Has("alpha.txt"));
+            Assert.True(vault.Has("beta.txt"));
+            Assert.True(File.Exists(betaPath));
+
+            // 2) Word atomic-save overwrite (external rename over existing file with matching SyncState baseline -> ReplaceAsync)
+            var docPath = Path.Combine(syncRoot, "doc.txt");
+            RunExternalCmd($"move /Y \"{Path.Combine(syncRoot, "doc.new")}\" \"{docPath}\"");
+            for (var i = 0; i < 60 && vault.Replaces == 0; i++) await Task.Delay(50);
+            Assert.Equal(1, vault.Replaces);
+            Assert.Equal("doc-v2-atomic", Encoding.UTF8.GetString(vault.Bytes("doc.txt")));
+
+            // 3) Stale-baseline atomic overwrite rejected by ReplaceAsync -> STATUS_UNSUCCESSFUL -> remote version preserved
+            provider.SyncState.SetBaseline("doc.txt", new SyncBaseline("v-cfapi-rename", docEntry.ObjectId!, "r-stale-old", null, 6, null), flushNow: true);
+            vault.Add("doc.txt", Encoding.UTF8.GetBytes("remote-edited-v99"), "r99");
+            using (var rejectProc = Process.Start(new ProcessStartInfo("cmd.exe", $"/d /c move /Y \"{Path.Combine(syncRoot, "doc2.new")}\" \"{docPath}\"")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
+            })!)
+            {
+                Assert.True(rejectProc.WaitForExit(30_000));
+                Assert.NotEqual(0, rejectProc.ExitCode);
+            }
+            Assert.Equal("remote-edited-v99", Encoding.UTF8.GetString(vault.Bytes("doc.txt")));
+
+            // 4) CloudFilesProvider.DehydrateFile ("空き領域を増やす") on a hydrated (on-demand) placeholder
+            RunExternalCmd($"type \"{betaPath}\" >nul");
+            for (var i = 0; i < 100 && (File.GetAttributes(betaPath) & RecallOnDataAccess) != 0; i++) await Task.Delay(50);
+            Assert.Equal(0, (int)(File.GetAttributes(betaPath) & RecallOnDataAccess));
+            Assert.Equal(alphaBytes, File.ReadAllBytes(betaPath));
+
+            CloudFilesProvider.DehydrateFile(betaPath, "beta.txt");
+            Assert.True(CloudFilesProvider.IsInSyncPlaceholder(betaPath));
+            Assert.NotEqual(0, (int)(File.GetAttributes(betaPath) & RecallOnDataAccess));
+            Assert.Equal(0, (int)(File.GetAttributes(betaPath) & Pinned));
+        }
+        finally
+        {
+            try { if (ShellSyncRootRegistration.IsRegistered(syncRoot)) ShellSyncRootRegistration.Unregister(syncRoot); }
+            catch (COMException) { }
+            try { Directory.Delete(Path.GetDirectoryName(syncRoot)!, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
+    [Fact]
+    public void SyncRootManager_constants_match_windows_sdk_contract()
+    {
+        Assert.Equal(2, SyncRootManager.HydrationFull);
+        Assert.Equal(4, SyncRootManager.HydrationAutoDehydrationAllowed);
+        Assert.Equal(1, SyncRootManager.PopulationFull);
+        Assert.Equal(0x100, SyncRootManager.InSyncFileLastWriteTime);
     }
 
     public void Dispose()

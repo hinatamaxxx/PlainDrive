@@ -48,7 +48,17 @@ internal static class SyncRootManager
             Check(Method<PutInt>(info, PutPopulationPolicy)(info, population), "PopulationPolicy");
             Check(Method<PutInt>(info, PutInSyncPolicy)(info, InSyncFileLastWriteTime), "InSyncPolicy");
             var manager = Factory(ManagerClass, ManagerStatics);
-            try { Check(Method<PutPointer>(manager, RegisterMethod)(manager, info), "Register"); }
+            try
+            {
+                var register = Method<PutPointer>(manager, RegisterMethod);
+                var hr = register(manager, info);
+                for (var attempt = 0; hr < 0 && attempt < 3; attempt++)
+                {
+                    Thread.Sleep(50 * (attempt + 1));
+                    hr = register(manager, info);
+                }
+                Check(hr, "Register");
+            }
             finally { Marshal.Release(manager); }
         }
         finally

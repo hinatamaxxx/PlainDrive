@@ -2774,6 +2774,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     };
                 }
 
+                long sentLength = -1;
+                string? sentMd5 = null;
                 try
                 {
                     updated = await _api.UploadAsync(
@@ -2783,18 +2785,23 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         liveSrc.ModifiedUtc,
                         async uploadDst =>
                         {
-                            if (liveSrc.Size == 0) return;
-                            using var session = new PassthroughReadSession(_api, liveSrc, src.CanonicalPath);
-                            var buffer = new byte[(int)Math.Min(CopyBufferSize, liveSrc.Size)];
-                            long offset = 0;
-                            while (offset < liveSrc.Size)
+                            using var hashing = new Md5CountingWriteStream(uploadDst);
+                            if (liveSrc.Size > 0)
                             {
-                                var toRead = (int)Math.Min(buffer.Length, liveSrc.Size - offset);
-                                var read = await session.ReadAsync(offset, buffer.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
-                                if (read == 0) throw new StorageFileChangedException(src.CanonicalPath);
-                                await uploadDst.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
-                                offset += read;
+                                using var session = new PassthroughReadSession(_api, liveSrc, src.CanonicalPath);
+                                var buffer = new byte[(int)Math.Min(CopyBufferSize, liveSrc.Size)];
+                                long offset = 0;
+                                while (offset < liveSrc.Size)
+                                {
+                                    var toRead = (int)Math.Min(buffer.Length, liveSrc.Size - offset);
+                                    var read = await session.ReadAsync(offset, buffer.AsMemory(0, toRead), cancellationToken).ConfigureAwait(false);
+                                    if (read == 0) throw new StorageFileChangedException(src.CanonicalPath);
+                                    await hashing.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                                    offset += read;
+                                }
                             }
+                            sentLength = hashing.BytesWritten;
+                            sentMd5 = hashing.ComputeHexHash();
                         },
                         cancellationToken,
                         existingFileId: liveDst.Id,
@@ -2805,6 +2812,17 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 catch (StorageConflictException)
                 {
                     return false;
+                }
+
+                if (sentLength >= 0)
+                {
+                    var sizeMatches = updated.Size == sentLength;
+                    var md5Matches = sentMd5 is not null
+                        && updated.Md5Checksum is { Length: > 0 } remoteMd5
+                        && string.Equals(remoteMd5, sentMd5, StringComparison.OrdinalIgnoreCase);
+                    var parentMatches = string.Equals(updated.ParentId ?? dst.ParentFolderId, dst.ParentFolderId, StringComparison.Ordinal);
+                    if (!sizeMatches || !md5Matches || !parentMatches)
+                        throw new IOException(Loc.T("Google ドライブへのアップロード後の整合性確認に失敗しました（サイズ・チェックサムまたは保存先が一致しません）。"));
                 }
 
                 if (updated.Trashed) return false;

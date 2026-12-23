@@ -284,6 +284,7 @@ public sealed class TrayApplication : IDisposable
         _window.SettingsChanged += () => _ = ApplyVaultsAsync();
         // (what waits for a vault's bridge to stop before its folder is emptied: the settings applied, on this thread)
         _window.BridgesSettled = () => _app.Dispatcher.InvokeAsync(() => ApplyVaultsAsync(failWhenUnread: true)).Task.Unwrap();
+        _window.RunExclusiveSyncFolderCleanup = RunExclusiveSyncFolderCleanupAsync;
         _window.ExitRequested += () => _ = ExitAsync(ask: false);
         _tray.BalloonTipClicked += (_, _) => OnBalloonTipClicked();
         // Register Windows Restart Manager ("tray") and PackageCatalog.PackageUpdating 0x80073D02 listener on Store packages.
@@ -1030,6 +1031,55 @@ public sealed class TrayApplication : IDisposable
             if (!IsExitingOrDisposed)
                 _deferredUsbRetry.ScheduleIfNeeded();
         }
+    }
+
+    private static string NormalizeFolderPath(string path) =>
+        Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+
+    internal Task RunExclusiveSyncFolderCleanupAsync(string? vaultId, string folder, Action<CancellationToken> cleanup)
+    {
+        if (IsExitingOrDisposed || folder.Length == 0) return Task.CompletedTask;
+        CancellationToken stop;
+        try { stop = _exitCts.Token; }
+        catch (ObjectDisposedException) { return Task.CompletedTask; }
+        return RunExclusiveSyncFolderCleanupCoreAsync(_applying, () => IsExitingOrDisposed, stop, _bridges, _providersGate, _providers, vaultId, folder, cleanup);
+    }
+
+    internal static async Task RunExclusiveSyncFolderCleanupCoreAsync(
+        SemaphoreSlim applyGate,
+        Func<bool> isExiting,
+        CancellationToken stop,
+        Dictionary<string, Bridge> bridges,
+        object providersGate,
+        System.Collections.Concurrent.ConcurrentDictionary<string, CloudFilesProvider> providers,
+        string? vaultId,
+        string folder,
+        Action<CancellationToken> cleanup,
+        Func<string, bool>? isRegistered = null)
+    {
+        if (isExiting() || stop.IsCancellationRequested || folder.Length == 0) return;
+        try { await applyGate.WaitAsync(stop).ConfigureAwait(false); }
+        catch (Exception error) when (error is OperationCanceledException or ObjectDisposedException) { return; }
+        try
+        {
+            if (isExiting() || stop.IsCancellationRequested) return;
+            var fullFolder = NormalizeFolderPath(folder);
+            lock (bridges)
+            {
+                if (bridges.Values.Any(b => BridgeOwnsExplorerSyncRoot(b.Vault, b.VirtualUsb)
+                        && NormalizeFolderPath(b.Vault.SyncFolder).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
+                    return;
+            }
+            lock (providersGate)
+            {
+                if ((vaultId is not null && providers.ContainsKey(vaultId))
+                    || providers.Values.Any(active => NormalizeFolderPath(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
+                    return;
+            }
+            if ((isRegistered ?? ShellSyncRootRegistration.IsRegistered)(folder)) return;
+            await Task.Run(() => cleanup(stop)).ConfigureAwait(false);
+        }
+        finally { applyGate.Release(); }
     }
 
     internal static bool HasDeferredVirtualUsbBridge(IEnumerable<Bridge> bridges) =>

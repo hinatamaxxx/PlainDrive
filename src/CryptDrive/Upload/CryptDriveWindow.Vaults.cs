@@ -672,8 +672,16 @@ public sealed partial class CryptDriveWindow
     /// changed from it shows at once (a new name at the top of the sheet and in the window's title, and its delete
     /// buttons greyed out while the vault's files are being transferred); taking the vault off the list closes it.
     /// </summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Task> _usbModeCleanups = new(StringComparer.Ordinal);
     /// <summary>For the tests: the last local sync folder cleanup triggered when switching a vault to virtual USB mode.</summary>
     internal Task? LastUsbModeCleanup { get; private set; }
+    /// <summary>Set by the tray: serializes local SyncFolder leftover cleanup against bridge reconciliation so no CloudFilesProvider reconnects mid-deletion.</summary>
+    internal Func<string?, string, Action<CancellationToken>, Task>? RunExclusiveSyncFolderCleanup { get; set; }
+
+    private Task RunSyncFolderCleanupExclusivelyAsync(string? vaultId, string folder, Action<CancellationToken> cleanup) =>
+        RunExclusiveSyncFolderCleanup is { } gate
+            ? gate(vaultId, folder, cleanup)
+            : Task.Run(() => cleanup(CancellationToken.None));
 
     private static bool UsesVirtualUsb(VaultProfile vault) =>
         TrayApplication.UsesVirtualUsb(vault);
@@ -737,7 +745,7 @@ public sealed partial class CryptDriveWindow
                 if (folder.Length > 0 && snapshot is not null)
                 {
                     var settled = BridgesSettled?.Invoke() ?? Task.CompletedTask;
-                    LastUsbModeCleanup = Task.Run(async () =>
+                    var cleanupTask = Task.Run(async () =>
                     {
                         try { await settled.WaitAsync(TimeSpan.FromMinutes(1)); }
                         catch (Exception error)
@@ -750,32 +758,41 @@ public sealed partial class CryptDriveWindow
                             Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: Explorer still holds sync folder; skipping virtual USB cleanup.");
                             return;
                         }
-                        var latest = AppSettings.Load();
-                        if (latest.Unread) return;
-                        var latestVault = latest.Vaults.FirstOrDefault(item => item.Id == vault.Id);
-                        if (latestVault is null || !latestVault.UsbDriveMount) return;
-                        var fullFolder = Normalize(folder);
-                        var claimedByOther = latest.Vaults.Any(other =>
-                            other.Id != vault.Id && other.SyncFolder.Length > 0
-                            && Normalize(other.SyncFolder).Equals(fullFolder, StringComparison.OrdinalIgnoreCase));
-                        if (!claimedByOther
-                            && !Windows.ShellSyncRootRegistration.IsRegistered(folder)
-                            && _providerFor(vault.Id) is null
-                            && !_providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
-                            && Windows.VaultFilesInUse.FindInDirectory(folder, localOnly) is null)
+                        await RunSyncFolderCleanupExclusivelyAsync(vault.Id, folder, ct =>
                         {
-                            try
+                            var latest = AppSettings.Load();
+                            if (latest.Unread) return;
+                            var latestVault = latest.Vaults.FirstOrDefault(item => item.Id == vault.Id);
+                            if (latestVault is null || !latestVault.UsbDriveMount) return;
+                            var fullFolder = Normalize(folder);
+                            var claimedByOther = latest.Vaults.Any(other =>
+                                other.Id != vault.Id && other.SyncFolder.Length > 0
+                                && Normalize(other.SyncFolder).Equals(fullFolder, StringComparison.OrdinalIgnoreCase));
+                            if (!claimedByOther
+                                && !Windows.ShellSyncRootRegistration.IsRegistered(folder)
+                                && _providerFor(vault.Id) is null
+                                && !_providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
+                                && Windows.VaultFilesInUse.FindInDirectory(folder, localOnly) is null
+                                && !ct.IsCancellationRequested)
                             {
-                                VaultCatalog.RemoveRenamedLeftover(folder, snapshot);
-                                Windows.LockedExplorerFolder.TakeHiddenMark(folder);
-                                Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
+                                try
+                                {
+                                    VaultCatalog.RemoveRenamedLeftover(folder, snapshot);
+                                    if (!ct.IsCancellationRequested && !Directory.Exists(folder))
+                                    {
+                                        Windows.LockedExplorerFolder.TakeHiddenMark(folder);
+                                        Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
+                                    }
+                                }
+                                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                                {
+                                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local sync folder for virtual USB mode: {AppLog.Describe(error)}");
+                                }
                             }
-                            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                            {
-                                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local sync folder for virtual USB mode: {AppLog.Describe(error)}");
-                            }
-                        }
+                        });
                     });
+                    _usbModeCleanups[vault.Id] = cleanupTask;
+                    LastUsbModeCleanup = cleanupTask;
                 }
                 return true;
             }
@@ -784,6 +801,11 @@ public sealed partial class CryptDriveWindow
             {
                 if (!await IdleOrToldAsync(vault, owner, checkUnsentSyncFolder: false))
                     return false;
+                if (_usbModeCleanups.TryGetValue(vault.Id, out var pendingCleanup))
+                {
+                    try { await pendingCleanup.WaitAsync(TimeSpan.FromMinutes(1)); }
+                    catch (Exception) { }
+                }
                 return Save(current => current with
                 {
                     Vaults = current.Vaults.Select(item => item.Id == vault.Id
@@ -1632,27 +1654,34 @@ public sealed partial class CryptDriveWindow
                 for (var wait = 0; wait < 60 && (_providerFor(vault.Id) is { } running && Normalize(running.Root).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase)
                                                  || Windows.ShellSyncRootRegistration.IsRegistered(oldFolder)); wait++)
                     await Task.Delay(TimeSpan.FromSeconds(1));
-                var currentSettings = AppSettings.Load();
-                var oldClaimed = currentSettings.Unread || currentSettings.Vaults.Any(other =>
-                    other.SyncFolder.Length > 0 && Normalize(other.SyncFolder).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase));
-                if (!oldClaimed
-                    && !Windows.ShellSyncRootRegistration.IsRegistered(oldFolder)
-                    && !(_providerFor(vault.Id) is { } still && Normalize(still.Root).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase))
-                    && !_providers().Any(active => Normalize(active.Root).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase))
-                    && Windows.VaultFilesInUse.FindInDirectory(oldFolder, localOnly) is null)
+                await RunSyncFolderCleanupExclusivelyAsync(null, oldFolder, ct =>
                 {
-                    try
+                    var currentSettings = AppSettings.Load();
+                    var oldClaimed = currentSettings.Unread || currentSettings.Vaults.Any(other =>
+                        other.SyncFolder.Length > 0 && Normalize(other.SyncFolder).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase));
+                    if (!oldClaimed
+                        && !Windows.ShellSyncRootRegistration.IsRegistered(oldFolder)
+                        && !(_providerFor(vault.Id) is { } still && Normalize(still.Root).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase))
+                        && !_providers().Any(active => Normalize(active.Root).Equals(fullOldFolder, StringComparison.OrdinalIgnoreCase))
+                        && Windows.VaultFilesInUse.FindInDirectory(oldFolder, localOnly) is null
+                        && !ct.IsCancellationRequested)
                     {
-                        VaultCatalog.RemoveRenamedLeftover(oldFolder, snapshot);
-                        // (the old folder's marks of a lock, if any: not this vault's folder any more)
-                        Windows.LockedExplorerFolder.TakeHiddenMark(oldFolder);
-                        Windows.SyncState.ForgetRecordsOf(oldFolder, vault.Id);
+                        try
+                        {
+                            VaultCatalog.RemoveRenamedLeftover(oldFolder, snapshot);
+                            if (!ct.IsCancellationRequested && !Directory.Exists(oldFolder))
+                            {
+                                // (the old folder's marks of a lock, if any: not this vault's folder any more)
+                                Windows.LockedExplorerFolder.TakeHiddenMark(oldFolder);
+                                Windows.SyncState.ForgetRecordsOf(oldFolder, vault.Id);
+                            }
+                        }
+                        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                        {
+                            Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not remove renamed leftover folder: {AppLog.Describe(error)}");
+                        }
                     }
-                    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-                    {
-                        Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not remove renamed leftover folder: {AppLog.Describe(error)}");
-                    }
-                }
+                });
                 if (snapshot.Pinned.Count > 0) await PinAgainAsync(vault.Id, newFolder, snapshot.Pinned);
             });
     }

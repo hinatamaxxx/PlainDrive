@@ -1198,38 +1198,30 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
 
     // ---------------------------------------------------------------- 12. Live Lean #eval golden-vectors.json Differential Conformance
 
-    private static string? FindGoldenVectorsPath()
+    private static string FindGoldenVectorsPath()
     {
         if (Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { Length: > 0 } envPath)
             return envPath;
 
         for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
         {
-            var aiFactoryDir = Path.Combine(dir.FullName, "ai-factory");
-            if (Directory.Exists(aiFactoryDir))
-                return Path.Combine(aiFactoryDir, "formal", "golden-vectors.json");
+            if (File.Exists(Path.Combine(dir.FullName, "CryptDrive.slnx")))
+            {
+                var bundled = Path.Combine(dir.FullName, "formal", "golden-vectors.json");
+                if (File.Exists(bundled)) return bundled;
+                var sibling = Path.Combine(dir.FullName, "..", "ai-factory", "formal", "golden-vectors.json");
+                if (File.Exists(sibling)) return Path.GetFullPath(sibling);
+                return bundled;
+            }
         }
-        return null;
+        throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
     }
 
     [Fact]
     public void Differential_LeanGoldenVectorsJson_LiveConformance_AllSections()
     {
-        var envVectors = Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS");
-        string vectorsPath;
-        if (envVectors is not null)
-        {
-            if (string.IsNullOrWhiteSpace(envVectors) || !File.Exists(envVectors))
-                Assert.Fail($"AIFACTORY_GOLDEN_VECTORS was set to '{envVectors}' but the golden vectors file does not exist.");
-            vectorsPath = envVectors;
-        }
-        else
-        {
-            if (FindGoldenVectorsPath() is not { } discoveredPath)
-                return; // Isolated public clone outside monorepo workspace
-            Assert.True(File.Exists(discoveredPath), $"Lean golden-vectors.json must exist at '{discoveredPath}' when ai-factory is present.");
-            vectorsPath = discoveredPath;
-        }
+        var vectorsPath = FindGoldenVectorsPath();
+        Assert.True(File.Exists(vectorsPath), $"Lean golden-vectors.json must exist at '{vectorsPath}' (Fail-Closed).");
 
         var root = JsonNode.Parse(File.ReadAllText(vectorsPath))?.AsObject();
         Assert.NotNull(root);

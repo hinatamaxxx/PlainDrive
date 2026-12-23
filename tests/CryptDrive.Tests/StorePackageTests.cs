@@ -1828,6 +1828,21 @@ public sealed class StorePackageTests
         }
     }
 
+    [Fact]
+    public void PackageStartupTask_and_WinRt_HString_roundtrip_and_unpackaged_fallbacks()
+    {
+        Assert.Equal(5, Enum.GetValues<StartupTaskState>().Length);
+        Assert.False(PackageStartupTask.LaunchedAtSignIn());
+        Assert.Null(PackageStartupTask.State);
+
+        using (new WinRt.ComScope())
+        {
+            var hs = WinRt.HString("PlainDrive-WinRT-Roundtrip");
+            Assert.Equal("PlainDrive-WinRT-Roundtrip", WinRt.TakeString(hs));
+            Assert.Equal("", WinRt.TakeString(0));
+        }
+    }
+
     private static DependencyObject? FindByAutomationId(DependencyObject root, string automationId)
     {
         if (System.Windows.Automation.AutomationProperties.GetAutomationId(root) == automationId) return root;

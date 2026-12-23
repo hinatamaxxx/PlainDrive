@@ -28,10 +28,12 @@ jobs:
           dotnet-version: '10.0.x'
 
       - name: Verify Lean 4.37.1 formal proofs (0 sorry, 0 custom axioms)
-        if: ${{ hashFiles('formal/VerifyAll.lean') != '' }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if (-not (Test-Path -LiteralPath 'formal/VerifyAll.lean')) {
+            throw 'MISSING_FORMAL_PROOFS: formal/VerifyAll.lean is absent from the public repository (Fail-Closed).'
+          }
           $elanDir = Join-Path $env:RUNNER_TEMP 'elan'
           $env:ELAN_HOME = $elanDir
           Invoke-WebRequest -Uri 'https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip' -OutFile (Join-Path $env:RUNNER_TEMP 'elan.zip')
@@ -69,9 +71,12 @@ jobs:
           }
 
           $auditLean = Join-Path $oleanDir '__KernelAudit.lean'
+          $goldenOut = Join-Path $oleanDir '__GoldenOut.json'
+          $env:GOLDEN_OUT_PATH = $goldenOut
           $auditLines = @(
             'import Lean'
             'import VerifyAll'
+            'import EmitGoldenVectors'
             ''
             'open Lean in'
             '#eval show Elab.Command.CommandElabM Unit from do'
@@ -121,10 +126,20 @@ jobs:
             '  if localModIdxs.size < 13 then'
             '    throwError s!"AUDIT_UNDERFLOW:modules={localModIdxs.size}<13"'
             '  IO.println s!"LEAN_KERNEL_AUDIT_PASS modules={localModIdxs.size} theorems={thmCount} sorry=0 customAxioms=0"'
+            '  match (← IO.getEnv "GOLDEN_OUT_PATH") with'
+            '  | some outPath => IO.FS.writeFile outPath AiFactory.Formal.EmitGoldenVectors.renderGoldenVectorsJson'
+            '  | none => throwError "MISSING_GOLDEN_OUT_PATH"'
           )
           [System.IO.File]::WriteAllLines($auditLean, $auditLines, [System.Text.UTF8Encoding]::new($false))
           & $leanExe $auditLean
           if ($LASTEXITCODE -ne 0) { throw "Lean kernel audit failed ($LASTEXITCODE)" }
+          if (-not (Test-Path -LiteralPath $goldenOut)) { throw 'GOLDEN_VECTORS_STALE: __GoldenOut.json was not produced.' }
+          $expectedGolden = [System.IO.File]::ReadAllText((Resolve-Path 'formal/golden-vectors.json').Path).Replace("`r`n", "`n").TrimEnd()
+          $actualGolden = [System.IO.File]::ReadAllText($goldenOut).Replace("`r`n", "`n").TrimEnd()
+          if ($actualGolden -cne $expectedGolden) {
+            throw 'GOLDEN_VECTORS_STALE: formal/golden-vectors.json does not match live Lean 4.37.1 EmitGoldenVectors output (Fail-Closed).'
+          }
+          Write-Host 'GOLDEN_VECTORS_PARITY_PASS'
 
       - name: Build PlainDrive (Release, 0 warnings)
         shell: pwsh
@@ -136,7 +151,23 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          if (Test-Path -LiteralPath 'formal/golden-vectors.json') {
-            $env:AIFACTORY_GOLDEN_VECTORS = (Resolve-Path 'formal/golden-vectors.json').Path
+          foreach ($required in @('formal/golden-vectors.json', 'formal/theorem-statements.json', 'VERIFY.md')) {
+            if (-not (Test-Path -LiteralPath $required)) {
+              throw "MISSING_PUBLIC_VERIFY_ASSET: '$required' is absent from the public repository (Fail-Closed)."
+            }
           }
-          dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_"
+          $env:AIFACTORY_GOLDEN_VECTORS = (Resolve-Path 'formal/golden-vectors.json').Path
+          $testLog = Join-Path $env:RUNNER_TEMP 'plaindrive-test-output.log'
+          dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_" -- RunConfiguration.TreatNoTestsAsError=true 2>&1 | Tee-Object -FilePath $testLog
+          $exitCode = $LASTEXITCODE
+          if ($exitCode -ne 0) { throw "dotnet test failed with exit code $exitCode" }
+          $raw = [System.IO.File]::ReadAllText($testLog)
+          $m = [regex]::Match($raw, '(?:Failed|失敗):\s*(\d+)[,、]\s*(?:Passed|合格):\s*(\d+)[,、]\s*(?:Skipped|スキップ):\s*(\d+)')
+          if (-not $m.Success) { throw 'TEST_SUMMARY_MISSING: could not parse dotnet test pass/fail/skip counts (Fail-Closed).' }
+          $failed = [int]$m.Groups[1].Value
+          $passed = [int]$m.Groups[2].Value
+          $skipped = [int]$m.Groups[3].Value
+          Write-Host "TEST_COUNTS_VERIFIED failed=$failed passed=$passed skipped=$skipped"
+          if ($failed -ne 0 -or $skipped -ne 0 -or $passed -lt 800) {
+            throw "TEST_FLOOR_VIOLATION: expected failed=0, skipped=0, passed>=800; got failed=$failed passed=$passed skipped=$skipped (Fail-Closed)."
+          }

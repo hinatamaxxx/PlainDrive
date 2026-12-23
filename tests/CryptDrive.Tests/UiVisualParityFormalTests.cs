@@ -39,20 +39,19 @@ public sealed class UiVisualParityFormalTests : IDisposable
         throw new InvalidOperationException("Repository root (CryptDrive.slnx) not found.");
     }
 
-    private static JsonObject? LoadGoldenRoot()
+    private static JsonObject LoadGoldenRoot()
     {
-        var isDevRepo = Directory.Exists(Path.Combine(FindRepoRoot(), "specs"));
-        string? path = Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { Length: > 0 } envPath ? envPath : null;
-        if (path is null)
-            for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-                if (Directory.Exists(Path.Combine(dir.FullName, "ai-factory")))
-                { path = Path.Combine(dir.FullName, "ai-factory", "formal", "golden-vectors.json"); break; }
-        if (path is null)
+        var repoRoot = FindRepoRoot();
+        string path;
+        if (Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { Length: > 0 } envPath)
+            path = envPath;
+        else
         {
-            if (isDevRepo) Assert.Fail("Dev monorepo (specs/ present) requires ai-factory/formal/golden-vectors.json (Fail-Closed).");
-            return null;
+            var bundled = Path.Combine(repoRoot, "formal", "golden-vectors.json");
+            var sibling = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal", "golden-vectors.json"));
+            path = File.Exists(bundled) ? bundled : File.Exists(sibling) ? sibling : bundled;
         }
-        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}'.");
+        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}' (Fail-Closed).");
         var root = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(path)));
         Assert.NotNull(root["uiVisualParity"]);
         Assert.NotNull(root["explorerInteraction"]);
@@ -117,8 +116,8 @@ public sealed class UiVisualParityFormalTests : IDisposable
         StoreLicense.LicensedForTesting.Value = true;
         new AppSettings().Save();
 
-        if (LoadGoldenRoot() is { } root)
         {
+            var root = LoadGoldenRoot();
             var ui = Assert.IsType<JsonObject>(root["uiVisualParity"]);
             var shell = Assert.IsType<JsonObject>(ui["canonicalShell"]);
             var spacing = Assert.IsType<JsonObject>(shell["fluentSpacing"]);
@@ -285,7 +284,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
     [Fact]
     public void GoldenVectors_explorerInteraction_all_71_vectors_bound_to_real_VaultExplorerWindow_and_ExplorerPane()
     {
-        if (LoadGoldenRoot() is not { } root) return;
+        var root = LoadGoldenRoot();
         var ei = Assert.IsType<JsonObject>(root["explorerInteraction"]);
         Assert.Equal(2, ei["dragThresholdDip"]!.GetValue<int>());
         var stageVectors = Assert.IsType<JsonArray>(ei["bandStageTransitions"]);
@@ -703,6 +702,67 @@ public sealed class UiVisualParityFormalTests : IDisposable
             Google.GoogleAuth.ClientFileForTesting.Value = null;
             StoreLicense.LicensedForTesting.Value = null;
         }
+    }
+
+    [Fact]
+    public void Public_Lean_AST_Bindings_And_Formal_Mirror_Are_Exact()
+    {
+        var repoRoot = FindRepoRoot();
+        var formalDir = Path.Combine(repoRoot, "formal");
+        Assert.True(Directory.Exists(formalDir), $"Bundled formal/ directory must exist at '{formalDir}'.");
+        var expectedFiles = new[]
+        {
+            "CryptomatorChunkArithmetic.lean", "DokanIntervalAndEpoch.lean", "DokanSafetyContract.lean",
+            "DriveNameCodecAndDeleteSafety.lean", "EmitGoldenVectors.lean", "LicenseAndSisterKeyContract.lean",
+            "ResumableUploadAndSessionSafety.lean", "SyncReplayAndDecisionQuotient.lean",
+            "UiStateQuotientAndAntiBloat.lean", "UiVisualParityAndLayoutContract.lean",
+            "VaultDeleteSafety.lean", "VerifyAll.lean", "VfsStateMinimization.lean",
+            "golden-vectors.json", "theorem-statements.json"
+        };
+        var actualFiles = Directory.GetFiles(formalDir).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Assert.Equal(expectedFiles.OrderBy(n => n, StringComparer.Ordinal).ToArray(), actualFiles);
+        Assert.False(File.Exists(Path.Combine(formalDir, "bindings.json")), "bindings.json must not be bundled into formal/.");
+
+        var siblingFormal = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal"));
+        if (Directory.Exists(siblingFormal))
+        {
+            static string Norm(string path) => File.ReadAllText(path).Replace("\r\n", "\n", StringComparison.Ordinal);
+            foreach (var name in expectedFiles)
+                Assert.Equal(Norm(Path.Combine(siblingFormal, name)), Norm(Path.Combine(formalDir, name)));
+        }
+
+        // Direct C# reflection / AST verification of all PlainDrive Lean <-> C# enum bindings (zero CodeAtlas.exe dependency)
+        var asmTypes = typeof(CryptDriveWindow).Assembly.GetTypes();
+        Type FindEnum(string name) => Assert.Single(asmTypes, t => t.IsEnum && t.Name == name);
+        Assert.Equal(["Queued", "Sending", "RetiredWhileSending", "Wiped"], Enum.GetNames(FindEnum("SaveStage")));
+        Assert.Equal(["Unread", "Active", "NeedsReauth", "SigningOut", "Removed"], Enum.GetNames(FindEnum("GoogleAccountState")));
+        Assert.Equal(["Idle", "PickingJson", "VerifyingClient", "SigningIn", "SignInRetryable"], Enum.GetNames(FindEnum("AuthFlowStage")));
+        Assert.Equal(["Idle", "Checking", "Installing"], Enum.GetNames(FindEnum("StoreUpdateStage")));
+        Assert.Equal(["Eligible", "Shown", "DeferredToDemo"], Enum.GetNames(FindEnum("SetupPromptStage")));
+        Assert.Equal(["Idle", "ClickPending", "Dragging"], Enum.GetNames(FindEnum("BandSelectionStage")));
+
+        var pathMark = FindEnum("PathMark");
+        Assert.NotNull(pathMark.GetCustomAttribute<FlagsAttribute>());
+        var baseBits = Enum.GetValues(pathMark).Cast<object>().Select(Convert.ToUInt64).Distinct().Count(v => v != 0 && (v & (v - 1)) == 0);
+        Assert.Equal(9, baseBits);
+
+        // Deleted bloat symbols must stay absent across all src/CryptDrive/**/*.cs
+        var srcDir = Path.Combine(repoRoot, "src", "CryptDrive");
+        var forbiddenSymbols = new[]
+        {
+            "IsVaultDirectory", "_reorderBufferedBytes", "_ramWrittenEnd",
+            "_bandAdditive", "_setupWizardOpen", "_vaultSettingsBusy", "_deferredBackgroundRefresh"
+        };
+        var forbiddenPattern = new System.Text.RegularExpressions.Regex(@"\b(" + string.Join('|', forbiddenSymbols) + @")\b");
+        var hits = new List<string>();
+        foreach (var file in Directory.EnumerateFiles(srcDir, "*.cs", SearchOption.AllDirectories))
+        {
+            if (file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}") || file.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}")) continue;
+            var stripped = ArchitectureInvariantTests.WithoutComments(File.ReadAllText(file), blankStrings: true);
+            foreach (System.Text.RegularExpressions.Match m in forbiddenPattern.Matches(stripped))
+                hits.Add($"{Path.GetRelativePath(srcDir, file)}:{m.Value}");
+        }
+        Assert.True(hits.Count == 0, "Deleted bloat symbols reappeared in src/CryptDrive:\n" + string.Join('\n', hits));
     }
 
     private sealed class FakePresentationSource(Visual root) : PresentationSource

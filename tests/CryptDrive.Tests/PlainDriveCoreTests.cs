@@ -4352,6 +4352,48 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         Assert.False(doc.Trashed);
     }
 
+    /// <summary>
+    /// Opus A2: When replacing a file that has a duplicate-named sibling (forcing content upload onto <c>liveDst.Id</c>
+    /// before trashing <c>liveSrc.Id</c>), a corrupted/mismatched upload receipt (MD5 or size mismatch) must abort with
+    /// <see cref="IOException"/> BEFORE trashing the original source file.
+    /// </summary>
+    [Fact]
+    public async Task OpusA2_DuplicateSiblingReplace_AbortsBeforeTrashingSourceWhenUploadReceiptCorrupt()
+    {
+        var drive = new FakePassthroughDrive();
+        var dst1 = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "old-version-1"u8.ToArray(), new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), id: "f-dst-1");
+        _ = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "sibling-dup-2"u8.ToArray(), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), id: "f-dst-2");
+        var src = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "draft.tmp", "new-precious-payload"u8.ToArray(), new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc), id: "f-src-1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+        var entries = await backend.ListChildrenAsync("");
+        var dstEntry = Assert.Single(entries, e => e.ObjectId == dst1.Id);
+        Assert.Contains(entries, e => e.ObjectId == src.Id);
+
+        var corruptUploads = true;
+        drive.BeforeRequest = req =>
+        {
+            drive.CorruptUploadedMd5 = corruptUploads && req.RequestUri!.AbsolutePath.Contains("/upload/", StringComparison.Ordinal);
+            return Task.CompletedTask;
+        };
+        await Assert.ThrowsAsync<IOException>(() =>
+            backend.ReplaceAsync("draft.tmp", dstEntry.Path, dstEntry.Revision!));
+
+        // Original source file MUST remain untrashed when upload receipt verification fails!
+        Assert.False(src.Trashed);
+        Assert.DoesNotContain(src.Id, drive.TrashedIds);
+
+        // Once receipt is valid, replacement succeeds and trashes source cleanly.
+        corruptUploads = false;
+        drive.CorruptUploadedMd5 = false;
+        var refreshedDst = await backend.CurrentFileAsync(dstEntry.Path);
+        Assert.NotNull(refreshedDst);
+        var ok = await backend.ReplaceAsync("draft.tmp", refreshedDst!.Path, refreshedDst.Revision!);
+        Assert.True(ok);
+        Assert.True(src.Trashed);
+        Assert.Equal("new-precious-payload", Encoding.UTF8.GetString(dst1.Content));
+    }
+
     private sealed class DelayedListHandler(Func<Task> onList) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

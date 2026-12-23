@@ -1585,72 +1585,152 @@ public sealed class CloudFilesProvider : IDisposable
                 return false;
             }
             // (exclusive: no one else may open the file, nor write to it, until the update is made; a file another program
-            // holds open is refused here, and looked at again later)
-            var opened = CfOpenFileWithOplock(localPath, CF_OPEN_FILE_FLAGS.CF_OPEN_FILE_FLAG_EXCLUSIVE | CF_OPEN_FILE_FLAGS.CF_OPEN_FILE_FLAG_WRITE_ACCESS, out var handle);
-            if (opened.Failed)
+            // holds open is refused here, and looked at again later. Bounded micro-retry absorbs brief AV/minifilter
+            // handles right after creation/conversion while genuinely held-open files still return false quickly.)
+            static bool IsTransientOplockOrSharing(HRESULT hr) =>
+                hr == HRESULT.HRESULT_FROM_WIN32(32)   // ERROR_SHARING_VIOLATION
+                || hr == HRESULT.HRESULT_FROM_WIN32(33) // ERROR_LOCK_VIOLATION
+                || hr == HRESULT.HRESULT_FROM_WIN32(300) // ERROR_OPLOCK_NOT_GRANTED
+                || hr == HRESULT.HRESULT_FROM_WIN32(302) // ERROR_OPLOCK_BREAK_IN_PROGRESS
+                || hr == HRESULT.HRESULT_FROM_WIN32(380) // ERROR_CLOUD_FILE_IN_USE
+                || hr == HRESULT.HRESULT_FROM_WIN32(803); // ERROR_OPLOCK_HANDLE_CLOSED
+            static bool IsInvalidHandleAfterMutation(bool mutatedThisHandle, HRESULT hr) =>
+                mutatedThisHandle && hr == HRESULT.HRESULT_FROM_WIN32(6); // ERROR_INVALID_HANDLE (Windows Server 2025 closes oplock handle on CfConvertToPlaceholder / CfSetPinState)
+            ReadOnlySpan<int> retryDelaysMs = [25, 50, 100];
+            var pinCleared = false;
+            for (var attempt = 0; ; )
             {
-                handle?.Dispose();
-                Console.Error.WriteLine($"Could not hold {label} to give it the vault's version (open elsewhere, or gone; kept as it is): {opened}");
-                return false;
-            }
-            using (handle)
-            using (var identity = new SafeCoTaskMemString(entry.Path))
-            {
-                if (!HoldsEvidence(handle, expected, label)) return false;
-                if (!isPlaceholder)
+                var opened = CfOpenFileWithOplock(localPath, CF_OPEN_FILE_FLAGS.CF_OPEN_FILE_FLAG_EXCLUSIVE | CF_OPEN_FILE_FLAGS.CF_OPEN_FILE_FLAG_WRITE_ACCESS, out var handle);
+                if (opened.Failed)
                 {
-                    // (made a placeholder, not in sync, on the handle that was checked: the update below gives it the vault's version)
-                    var converted = CfConvertToPlaceholder(handle, identity, identity.Size, CF_CONVERT_FLAGS.CF_CONVERT_FLAG_NONE, out _);
-                    if (converted.Failed)
+                    handle?.Dispose();
+                    if (attempt < retryDelaysMs.Length && IsTransientOplockOrSharing(opened))
                     {
-                        Console.Error.WriteLine($"Could not make {label} a placeholder to give it the vault's version (kept as it is): {converted}");
-                        return false;
+                        Thread.Sleep(retryDelaysMs[attempt++]);
+                        continue;
                     }
-                }
-                if (wasPinned && CfSetPinState(handle, CF_PIN_STATE.CF_PIN_STATE_UNSPECIFIED, CF_SET_PIN_FLAGS.CF_SET_PIN_FLAG_NONE) is { Failed: true } unpinned)
-                {
-                    Console.Error.WriteLine($"Could not unpin {label} to give it the vault's version (kept as it is): {unpinned}");
+                    Console.Error.WriteLine($"Could not hold {label} to give it the vault's version (open elsewhere, or gone; kept as it is): {opened}");
                     return false;
                 }
-                // (the pin taken off goes back on every way out of here, a failure or an exception too, MS/OSS P0-5)
-                var pinGivenBack = !wasPinned;
-                try
+                var reopenAfterMutation = false;
+                var retryTransientUpdate = false;
+                var sizeVerified = false;
+                FileIdentity? verifiedId = null;
+                using (handle)
+                using (var identity = new SafeCoTaskMemString(entry.Path))
                 {
-                    var metadata = MetadataOf(entry, PlaceholderAttributes(entry) | (readOnly ? FileFlagsAndAttributes.FILE_ATTRIBUTE_READONLY : 0));
-                    var usn = 0L;
-                    var flags = CF_UPDATE_FLAGS.CF_UPDATE_FLAG_MARK_IN_SYNC | CF_UPDATE_FLAGS.CF_UPDATE_FLAG_DEHYDRATE;
-                    if (expected.Kind is LocalKind.NoData or LocalKind.InSync) flags |= CF_UPDATE_FLAGS.CF_UPDATE_FLAG_VERIFY_IN_SYNC;
-                    var updated = CfUpdatePlaceholder(handle, metadata, identity, identity.Size, null, 0, flags, ref usn);
-                    if (updated.Failed)
+                    if (!HoldsEvidence(handle, expected, label, out verifiedId)) return false;
+                    var mutatedThisHandle = false;
+                    if (!isPlaceholder)
                     {
-                        // (no longer in sync: written to since. Windows refused the update; what the file holds stays, and so does its pin)
-                        Console.Error.WriteLine(expected.Kind is LocalKind.NoData or LocalKind.InSync
-                            ? $"Not given the vault's version (written to since it was in sync; kept): {label}"
-                            : $"Windows refused to give {label} the vault's version (its bytes kept as they are): {updated}");
-                        return false;
+                        // (made a placeholder, not in sync, on the handle that was checked: the update below gives it the vault's version)
+                        var converted = CfConvertToPlaceholder(handle, identity, identity.Size, CF_CONVERT_FLAGS.CF_CONVERT_FLAG_NONE, out _);
+                        if (converted.Failed)
+                        {
+                            if (attempt < retryDelaysMs.Length && IsTransientOplockOrSharing(converted))
+                            {
+                                retryTransientUpdate = true;
+                            }
+                            else
+                            {
+                                Console.Error.WriteLine($"Could not make {label} a placeholder to give it the vault's version (kept as it is): {converted}");
+                                return false;
+                            }
+                        }
+                        else
+                        {
+                            isPlaceholder = true;
+                            mutatedThisHandle = true;
+                            if (expected.FileId is null && verifiedId is { } vid)
+                                expected = expected with { FileId = vid.ToString() };
+                        }
                     }
-                    markGivenBack = true;
-                    // (Windows said yes; the size it now has is looked at on the same handle as well: a yes is no proof that the
-                    // vault's version is in place. Not taken: not done, and looked at again, three-valued)
-                    if (!SizeTook(handle, entry.PlaintextSize))
+                    if (!retryTransientUpdate)
                     {
-                        Console.Error.WriteLine($"Windows took the update of {label} without its new size; looked at again: {label}");
-                        return false;
-                    }
-                    if (wasPinned)
-                    {
-                        if (CfSetPinState(handle, CF_PIN_STATE.CF_PIN_STATE_PINNED, CF_SET_PIN_FLAGS.CF_SET_PIN_FLAG_NONE) is { Failed: true } repinned)
-                            Console.Error.WriteLine($"{label} has the vault's version; its pin is put back on another handle ({repinned}).");
-                        else pinGivenBack = true;
+                        if (wasPinned && !pinCleared)
+                        {
+                            var unpinned = CfSetPinState(handle, CF_PIN_STATE.CF_PIN_STATE_UNSPECIFIED, CF_SET_PIN_FLAGS.CF_SET_PIN_FLAG_NONE);
+                            if (unpinned.Failed)
+                            {
+                                if (IsInvalidHandleAfterMutation(mutatedThisHandle, unpinned))
+                                {
+                                    reopenAfterMutation = true;
+                                }
+                                else
+                                {
+                                    Console.Error.WriteLine($"Could not unpin {label} to give it the vault's version (kept as it is): {unpinned}");
+                                    return false;
+                                }
+                            }
+                            else
+                            {
+                                // (the pin taken off goes back on every way out of here via outer finally PinAgain, MS/OSS P0-5)
+                                pinCleared = true;
+                                pinLeftOff = true;
+                                mutatedThisHandle = true;
+                                if (expected.FileId is null && verifiedId is { } vid)
+                                    expected = expected with { FileId = vid.ToString() };
+                            }
+                        }
+                        if (!reopenAfterMutation)
+                        {
+                            var metadata = MetadataOf(entry, PlaceholderAttributes(entry) | (readOnly ? FileFlagsAndAttributes.FILE_ATTRIBUTE_READONLY : 0));
+                            var usn = 0L;
+                            var flags = CF_UPDATE_FLAGS.CF_UPDATE_FLAG_MARK_IN_SYNC | CF_UPDATE_FLAGS.CF_UPDATE_FLAG_DEHYDRATE;
+                            if (expected.Kind is LocalKind.NoData or LocalKind.InSync) flags |= CF_UPDATE_FLAGS.CF_UPDATE_FLAG_VERIFY_IN_SYNC;
+                            var updated = CfUpdatePlaceholder(handle, metadata, identity, identity.Size, null, 0, flags, ref usn);
+                            if (updated.Failed)
+                            {
+                                if (IsInvalidHandleAfterMutation(mutatedThisHandle, updated))
+                                {
+                                    reopenAfterMutation = true;
+                                }
+                                else if (attempt < retryDelaysMs.Length && IsTransientOplockOrSharing(updated))
+                                {
+                                    retryTransientUpdate = true;
+                                }
+                                else
+                                {
+                                    // (no longer in sync: written to since. Windows refused the update; what the file holds stays, and so does its pin)
+                                    Console.Error.WriteLine(expected.Kind is LocalKind.NoData or LocalKind.InSync
+                                        ? $"Not given the vault's version (written to since it was in sync; kept): {label}"
+                                        : $"Windows refused to give {label} the vault's version (its bytes kept as they are): {updated}");
+                                    return false;
+                                }
+                            }
+                            else
+                            {
+                                markGivenBack = true;
+                                // (Windows said yes; check the new size on the protected handle first, and if CF_UPDATE_FLAG_DEHYDRATE
+                                // already invalidated the oplock handle — as on Windows Server 2025 — verify on a fresh handle after closing.)
+                                sizeVerified = SizeTook(handle, entry.PlaintextSize);
+                                if (wasPinned)
+                                {
+                                    if (CfSetPinState(handle, CF_PIN_STATE.CF_PIN_STATE_PINNED, CF_SET_PIN_FLAGS.CF_SET_PIN_FLAG_NONE) is { Failed: true } repinned)
+                                        Console.Error.WriteLine($"{label} has the vault's version; its pin is put back on another handle ({repinned}).");
+                                    else pinLeftOff = false;
+                                }
+                            }
+                        }
                     }
                 }
-                finally
+                if (reopenAfterMutation)
                 {
-                    if (!pinGivenBack && CfSetPinState(handle, CF_PIN_STATE.CF_PIN_STATE_PINNED, CF_SET_PIN_FLAGS.CF_SET_PIN_FLAG_NONE).Succeeded) pinGivenBack = true;
-                    if (!pinGivenBack) pinLeftOff = true;
+                    continue;
                 }
+                if (retryTransientUpdate)
+                {
+                    Thread.Sleep(retryDelaysMs[attempt++]);
+                    continue;
+                }
+                if (!sizeVerified && !SizeTookOnFreshHandle(localPath, entry.PlaintextSize, verifiedId, expected.FileId))
+                {
+                    markGivenBack = false;
+                    Console.Error.WriteLine($"Windows took the update of {label} without its new size; looked at again: {label}");
+                    return false;
+                }
+                return true;
             }
-            return true;
         }
         finally
         {
@@ -1679,10 +1759,27 @@ public sealed class CloudFilesProvider : IDisposable
         try
         {
             using var file = new Microsoft.Win32.SafeHandles.SafeFileHandle(CfGetWin32HandleFromProtectedHandle(handle).DangerousGetHandle(), ownsHandle: false);
-            return RandomAccess.GetLength(file) == size;
+            return FileHandles.CaptureStamp(file, overlapped: true).Length == size;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
         finally { CfReleaseProtectedHandle(handle); }
+    }
+
+    /// <summary>
+    /// Fallback size check on a fresh handle right after closing a protected handle invalidated by
+    /// <c>CF_UPDATE_FLAG_DEHYDRATE</c> (Windows Server 2025), bound to the exact <see cref="FileIdentity"/> verified before update.
+    /// </summary>
+    private static bool SizeTookOnFreshHandle(string fullPath, long size, FileIdentity? verifiedId, string? expectedFileId)
+    {
+        try
+        {
+            using var fresh = FileHandles.Open(fullPath, FileHandles.ReadAttributes, FileShare.ReadWrite | FileShare.Delete);
+            var stamp = FileHandles.CaptureStamp(fresh);
+            if (verifiedId is { } id && stamp.FileId != id) return false;
+            if (expectedFileId is { Length: > 0 } expId && stamp.FileId?.ToString() != expId) return false;
+            return stamp.Length == size;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
     }
 
     /// <summary>Puts a file's "常に保持する" pin back on a handle of its own (the one the update was made through refused it); false when it could not.</summary>
@@ -1705,8 +1802,9 @@ public sealed class CloudFilesProvider : IDisposable
     /// ThreadPool failed"), which made every check of content fail, silently, and a conflict copy was sent again and again
     /// (live check 2026-12-05). Each "no" says why in the log, with the item's name redacted (<paramref name="label"/>).
     /// </summary>
-    private static bool HoldsEvidence(SafeHCFFILE handle, LocalEvidence expected, string label)
+    private static bool HoldsEvidence(SafeHCFFILE handle, LocalEvidence expected, string label, out FileIdentity? verifiedId)
     {
+        verifiedId = null;
         if (!CfReferenceProtectedHandle(handle))
         {
             Console.Error.WriteLine($"Could not check {label} before giving it the vault's version (its handle was broken by another program).");
@@ -1716,6 +1814,7 @@ public sealed class CloudFilesProvider : IDisposable
         {
             using var file = new Microsoft.Win32.SafeHandles.SafeFileHandle(CfGetWin32HandleFromProtectedHandle(handle).DangerousGetHandle(), ownsHandle: false);
             var nowStamp = FileHandles.CaptureStamp(file, overlapped: true);
+            verifiedId = nowStamp.FileId;
             if (expected.FileId is { } id && nowStamp.FileId?.ToString() != id)
             {
                 Console.Error.WriteLine($"Not given the vault's version (another file has its name now; kept): {label}");

@@ -3237,6 +3237,30 @@ public sealed class UploadChecksTests : IDisposable
         Assert.Equal("b", UploadChecks.Combine("", "b"));
     }
 
+    [Fact]
+    public async Task HashingReadStream_and_HashingSource_compute_exact_sha256_and_byte_count()
+    {
+        var payload = "plaindrive-hashing-receipt-verification"u8.ToArray();
+        var expectedSha = System.Security.Cryptography.SHA256.HashData(payload);
+        var path = Path.Combine(_root, "sent-content.bin");
+        File.WriteAllBytes(path, payload);
+
+        var source = new HashingSource(new CryptDrive.Explorer.LocalTransferSource(path));
+        Assert.Null(source.Sent);
+        await using (var stream = await source.OpenReadAsync(CancellationToken.None))
+        {
+            var hs = Assert.IsType<HashingReadStream>(stream);
+            var buf = new byte[11];
+            var total = 0;
+            while (await hs.ReadAsync(buf) is > 0 and var n) total += n;
+            Assert.Equal(payload.Length, total);
+            Assert.Equal(payload.Length, hs.Count);
+        }
+        Assert.NotNull(source.Sent);
+        Assert.Equal(payload.Length, source.Sent!.Value.Count);
+        Assert.Equal(expectedSha, source.Sent.Value.Sha256);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_root, recursive: true); }
