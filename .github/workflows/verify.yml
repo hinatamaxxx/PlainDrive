@@ -1,4 +1,4 @@
-name: Verify PlainDrive
+name: Verify Proofs and Tests
 
 on:
   push:
@@ -13,6 +13,12 @@ jobs:
   verify:
     runs-on: windows-latest
     steps:
+      - name: Enable Windows Git long paths
+        shell: pwsh
+        run: |
+          git config --system core.longpaths true
+          git config --global core.longpaths true
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
@@ -21,32 +27,116 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
-      - name: Verify Lean 4.37.1 formal proofs (when formal/ is present)
+      - name: Verify Lean 4.37.1 formal proofs (0 sorry, 0 custom axioms)
+        if: ${{ hashFiles('formal/VerifyAll.lean') != '' }}
         shell: pwsh
         run: |
-          if (Test-Path -LiteralPath "formal" -PathType Container) {
-            $leanFiles = @(Get-ChildItem -LiteralPath "formal" -Filter "*.lean" -File)
-            if ($leanFiles.Count -gt 0) {
-              Write-Host "Found $($leanFiles.Count) Lean formal modules under formal/."
-              if (-not (Get-Command lean -ErrorAction SilentlyContinue)) {
-                curl.exe -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -o elan-init.sh
-                bash elan-init.sh -y --default-toolchain leanprover/lean4:v4.37.1
-                $env:PATH = "$env:USERPROFILE\.elan\bin;$env:PATH"
-              }
-              foreach ($file in $leanFiles) {
-                Write-Host "Checking $($file.Name)..."
-                lean $file.FullName
-                if ($LASTEXITCODE -ne 0) { throw "Lean proof check failed for $($file.Name)." }
-              }
+          $ErrorActionPreference = 'Stop'
+          $elanDir = Join-Path $env:RUNNER_TEMP 'elan'
+          $env:ELAN_HOME = $elanDir
+          Invoke-WebRequest -Uri 'https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip' -OutFile (Join-Path $env:RUNNER_TEMP 'elan.zip')
+          Expand-Archive -Path (Join-Path $env:RUNNER_TEMP 'elan.zip') -DestinationPath $env:RUNNER_TEMP -Force
+          & (Join-Path $env:RUNNER_TEMP 'elan-init.exe') -y --default-toolchain leanprover/lean4:v4.37.1 --no-modify-path
+          if ($LASTEXITCODE -ne 0) { throw "elan-init failed ($LASTEXITCODE)" }
+          $leanExe = Join-Path $elanDir 'toolchains\leanprover--lean4---v4.37.1\bin\lean.exe'
+          if (-not (Test-Path -LiteralPath $leanExe)) { $leanExe = Join-Path $elanDir 'bin\lean.exe' }
+          & $leanExe --version
+          if ($LASTEXITCODE -ne 0) { throw "lean --version failed" }
+
+          $formalDir = (Resolve-Path 'formal').Path
+          $oleanDir = Join-Path $env:RUNNER_TEMP ('lean-olean-' + [Guid]::NewGuid().ToString('N'))
+          New-Item -ItemType Directory -Force -Path $oleanDir | Out-Null
+          $env:LEAN_PATH = $oleanDir
+
+          $allFiles = @(Get-ChildItem -LiteralPath $formalDir -Filter '*.lean' -File | Sort-Object Name)
+          $byName = @{}
+          foreach ($f in $allFiles) { $byName[$f.BaseName] = $f }
+          $deps = @{}
+          foreach ($f in $allFiles) {
+            $imports = @([regex]::Matches((Get-Content -LiteralPath $f.FullName -Raw), '(?m)^\s*import\s+([A-Za-z0-9_.]+)') | ForEach-Object { $_.Groups[1].Value } | Where-Object { $byName.ContainsKey($_) })
+            $deps[$f.BaseName] = $imports
+          }
+          $compiled = [System.Collections.Generic.HashSet[string]]::new()
+          while ($compiled.Count -lt $allFiles.Count) {
+            $ready = @($allFiles | Where-Object { (-not $compiled.Contains($_.BaseName)) -and (@($deps[$_.BaseName] | Where-Object { -not $compiled.Contains($_) }).Count -eq 0) })
+            if ($ready.Count -eq 0) { throw 'Cyclic import detected in formal/*.lean' }
+            foreach ($f in $ready) {
+              $outOlean = Join-Path $oleanDir ($f.BaseName + '.olean')
+              & $leanExe -R $formalDir -o $outOlean $f.FullName
+              if ($LASTEXITCODE -ne 0) { throw "Lean compilation failed for $($f.Name)" }
+              [void]$compiled.Add($f.BaseName)
             }
-          } else {
-            Write-Host "No formal/ directory in this snapshot; skipping standalone Lean check."
           }
 
-      - name: Build Release
-        shell: pwsh
-        run: dotnet build CryptDrive.slnx -c Release --nologo
+          $auditLean = Join-Path $oleanDir '__KernelAudit.lean'
+          $auditLines = @(
+            'import Lean'
+            'import VerifyAll'
+            ''
+            'open Lean in'
+            '#eval show Elab.Command.CommandElabM Unit from do'
+            '  let env ← getEnv'
+            '  let isStdMod (m : Name) : Bool :='
+            '    match m.getRoot with'
+            '    | `Init | `Std | `Lean | `Lake => true'
+            '    | _ => false'
+            '  let allowedAxioms : Array Name := #[`propext, `Quot.sound, `Classical.choice]'
+            '  let mut localModIdxs : Array (Nat × Name) := #[]'
+            '  for idx in [:env.header.moduleNames.size] do'
+            '    let modName := env.header.moduleNames[idx]!'
+            '    if !isStdMod modName then'
+            '      localModIdxs := localModIdxs.push (idx, modName)'
+            '  let isCompilerCtorIdxImpl (name : Name) : Bool :='
+            '    match name with'
+            '    | .str (.str parent "ctorIdx") "_impl" =>'
+            '      match env.find? parent with'
+            '      | some (.inductInfo _) => true'
+            '      | _ => false'
+            '    | _ => false'
+            '  let thmCountRef ← IO.mkRef (0 : Nat)'
+            '  let auditConstant (name : Name) (cinfo : ConstantInfo) : Elab.Command.CommandElabM Unit := do'
+            '    if cinfo.isUnsafe && !isCompilerCtorIdxImpl name then'
+            '      throwError s!"FORBIDDEN_DECL:unsafe:{name}"'
+            '    match cinfo with'
+            '    | .axiomInfo _ =>'
+            '      throwError s!"FORBIDDEN_DECL:axiom:{name}"'
+            '    | .thmInfo _ =>'
+            '      let axioms ← collectAxioms name'
+            '      for ax in axioms do'
+            '        if ax == `sorryAx || !allowedAxioms.contains ax then'
+            '          throwError s!"FORBIDDEN_AXIOM:{name}:{axioms.toList}"'
+            '      thmCountRef.modify (· + 1)'
+            '    | .defnInfo _ | .opaqueInfo _ =>'
+            '      if !isCompilerCtorIdxImpl name then'
+            '        let axioms ← collectAxioms name'
+            '        for ax in axioms do'
+            '          if ax == `sorryAx || !allowedAxioms.contains ax then'
+            '            throwError s!"FORBIDDEN_AXIOM:{name}:{axioms.toList}"'
+            '    | _ => pure ()'
+            '  for (idx, _) in localModIdxs do'
+            '    let modData := env.header.moduleData[idx]!'
+            '    for cinfo in modData.constants do'
+            '      auditConstant cinfo.name cinfo'
+            '  let thmCount ← thmCountRef.get'
+            '  if localModIdxs.size < 13 then'
+            '    throwError s!"AUDIT_UNDERFLOW:modules={localModIdxs.size}<13"'
+            '  IO.println s!"LEAN_KERNEL_AUDIT_PASS modules={localModIdxs.size} theorems={thmCount} sorry=0 customAxioms=0"'
+          )
+          [System.IO.File]::WriteAllLines($auditLean, $auditLines, [System.Text.UTF8Encoding]::new($false))
+          & $leanExe $auditLean
+          if ($LASTEXITCODE -ne 0) { throw "Lean kernel audit failed ($LASTEXITCODE)" }
 
-      - name: Run headless verification suite
+      - name: Build PlainDrive (Release, 0 warnings)
         shell: pwsh
-        run: dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_"
+        run: |
+          $ErrorActionPreference = 'Stop'
+          dotnet build CryptDrive.slnx -c Release /warnaserror --nologo
+
+      - name: Run automated test suite (headless)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path -LiteralPath 'formal/golden-vectors.json') {
+            $env:AIFACTORY_GOLDEN_VECTORS = (Resolve-Path 'formal/golden-vectors.json').Path
+          }
+          dotnet test CryptDrive.slnx -c Release --no-build --nologo --filter "FullyQualifiedName!~OutOfProcess_"
