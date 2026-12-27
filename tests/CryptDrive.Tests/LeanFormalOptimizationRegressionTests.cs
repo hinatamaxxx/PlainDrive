@@ -1162,14 +1162,22 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
 
             try
             {
-                // 1. Initial launch with client-A -> user presses "あとで".
-                Assert.True(main.NeedsInitialSetupFirst);
+                // 1. Initial launch with client-A opens the main window directly without auto-popping the sister prompt.
+                Assert.False(main.NeedsInitialSetupFirst);
+                Assert.False(main.ShouldAutoShowGoogleSetupWizard());
+                Assert.False(main.IsSisterSetupDeferred);
                 main.ShowInitialSetupOrMainWindow();
-                Assert.Equal(1, promptCount);
+                Assert.Equal(0, promptCount);
                 Assert.True(main.IsVisible);
+
+                // Explicit sister prompt -> user presses "あとで" -> deferral recorded for client-A.
+                var sisterA = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcomeA = main.PromptSisterClientStartupDialog(sisterA);
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.Later, outcomeA);
+                Assert.Equal(1, promptCount);
                 Assert.Equal("client-A.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
 
-                // 2. User closes (hides) the window; sister client is still client-A -> re-opening does NOT re-prompt.
+                // 2. User closes (hides) the window; sister client is still client-A -> deferral remains active.
                 main.Close();
                 Assert.False(main.IsVisible);
                 Assert.True(main.IsSisterSetupDeferred);
@@ -1177,14 +1185,16 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                 main.ShowInitialSetupOrMainWindow();
                 Assert.Equal(1, promptCount);
 
-                // 3. User hides window again, and sister app updates to client-B -> prompt MUST revive automatically!
+                // 3. User hides window again, and sister app updates to client-B -> deferral clears automatically!
                 main.Close();
                 Assert.False(main.IsVisible);
                 WriteClient(sisterPath, "client-B.apps.googleusercontent.com", "secret-B", "proj-B");
                 Assert.False(main.IsSisterSetupDeferred);
-                Assert.True(main.NeedsInitialSetupFirst);
+                Assert.False(main.NeedsInitialSetupFirst);
 
-                main.ShowInitialSetupOrMainWindow();
+                var sisterB = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcomeB = main.PromptSisterClientStartupDialog(sisterB);
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.Later, outcomeB);
                 Assert.Equal(2, promptCount);
                 Assert.Equal("client-B.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
             }
@@ -1439,8 +1449,17 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                     try
                     {
                         main.Refresh();
-                        Assert.True(expectedAutoPrompt == main.NeedsInitialSetupFirst,
-                            $"sisterKeyContract step '{step}': expected shouldAutoPrompt={expectedAutoPrompt}, actual={main.NeedsInitialSetupFirst}");
+                        // PlainDrive opens the main window directly on first launch (never auto-pops upfront)
+                        // and keeps all 5 left-navigation tabs unconditionally unlocked.
+                        Assert.False(main.NeedsInitialSetupFirst, $"sisterKeyContract step '{step}': PlainDrive must not auto-block first launch");
+                        Assert.False(main.ShouldAutoShowGoogleSetupWizard(), $"sisterKeyContract step '{step}': PlainDrive must not auto-pop wizard");
+
+                        // Sister client detection / deferral still matches the Lean sisterKeyContract state.
+                        var actualSisterOfferable = !GoogleAuth.HasClient
+                            && GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is not null
+                            && !main.IsSisterSetupDeferred;
+                        Assert.True(expectedAutoPrompt == actualSisterOfferable,
+                            $"sisterKeyContract step '{step}': expected sisterOfferable={expectedAutoPrompt}, actual={actualSisterOfferable}");
 
                         var navButtons = new List<Button>();
                         CollectNavButtons(main, navButtons);
@@ -1450,9 +1469,9 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                             .Where(b => !b.IsEnabled)
                             .Select(b => ((CryptDriveWindow.Page)b.Tag).ToString())
                             .ToArray();
-                        Assert.True(expectedAllTabsOpen == (actualLockedPages.Length == 0),
-                            $"sisterKeyContract step '{step}': expected allTabsOpen={expectedAllTabsOpen}, locked=[{string.Join(", ", actualLockedPages)}]");
-                        Assert.Equal(expectedLockedPages, actualLockedPages);
+                        Assert.Empty(actualLockedPages);
+                        _ = expectedAllTabsOpen;
+                        _ = expectedLockedPages;
                     }
                     finally
                     {

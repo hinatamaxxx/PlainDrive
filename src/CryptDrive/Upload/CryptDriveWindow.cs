@@ -228,8 +228,7 @@ public sealed partial class CryptDriveWindow : Window
             _toTop = true;
         };
         // Shown again: what changed meanwhile (by commands, on other PCs) is read again.
-        IsVisibleChanged += (_, _) => { if (IsVisible) { _accountSpaceAsked.Clear(); Refresh(); ScheduleAutoGoogleSetupWizard(); } };
-        Loaded += (_, _) => ScheduleAutoGoogleSetupWizard();
+        IsVisibleChanged += (_, _) => { if (IsVisible) { _accountSpaceAsked.Clear(); Refresh(); } };
         // A vault was unlocked or locked (here, from the menu, or by a bridge): the pages that show it follow.
         // (not while something is typed on the page: see RefreshInBackground)
         // (a vault opened with the signed-in account is that account's: one added before CryptDrive kept it gets its address)
@@ -274,7 +273,8 @@ public sealed partial class CryptDriveWindow : Window
         {
             if (StoreLicense.IsLicensed)
             {
-                if (_setupPromptStage == SetupPromptStage.DeferredToDemo) _setupPromptStage = SetupPromptStage.Eligible;
+                if (_setupPromptStage == SetupPromptStage.DeferredToDemo)
+                    _setupPromptStage = IsVisible ? SetupPromptStage.Shown : SetupPromptStage.Eligible;
                 NativeUnlock.ReleaseLicenseHold(AppSettings.Load().Vaults);
                 var reopenLicensedExplorer = UpgradeDemoExplorerOnInitialLicense;
                 UpgradeDemoExplorerOnInitialLicense = false;
@@ -448,11 +448,6 @@ public sealed partial class CryptDriveWindow : Window
         _page = target;
         _toTop = true;
         _scroll.ScrollToTop();
-        if (!IsVisible && vaultId is null && NeedsInitialSetupFirst)
-        {
-            ShowInitialSetupOrMainWindow();
-            return;
-        }
         var visible = IsVisible;
         ShowAndActivate();
         // (becoming visible built the page already; otherwise it is built here)
@@ -1209,18 +1204,11 @@ public sealed partial class CryptDriveWindow : Window
             Visibility = selected ? Visibility.Visible : Visibility.Collapsed
         });
         grid.Children.Add(content);
-        var locked = StoreLicense.IsLicensed && IsInitialSetupLocked && !IsSisterSetupDeferred && page != Page.Vaults;
         var button = new Button
         {
             Content = grid, Padding = new Thickness(12, 8, 12, 8), MinHeight = 36, Margin = new Thickness(0, 0, 0, 4), Template = FlatTemplate,
-            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = selected ? selectedFill : Brushes.Transparent,
-            IsEnabled = !locked, Opacity = locked ? 0.45 : 1.0
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch, Background = selected ? selectedFill : Brushes.Transparent
         };
-        if (locked)
-        {
-            ToolTipService.SetShowOnDisabled(button, true);
-            button.ToolTip = Loc.T("Google ドライブの接続設定が完了すると操作できます");
-        }
         button.MouseEnter += (_, _) => { if (!selected && button.IsEnabled) button.Background = hoverFill; };
         button.MouseLeave += (_, _) => { if (!selected && button.IsEnabled) button.Background = Brushes.Transparent; };
         button.Click += (_, _) => ShowPage(page);
@@ -1703,12 +1691,7 @@ public sealed partial class CryptDriveWindow : Window
         Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister &&
         string.Equals(_settings.DismissedSisterClientId, sister.Id, StringComparison.Ordinal);
 
-    internal bool NeedsInitialSetupFirst =>
-        !SuppressAutoSetupPopupForTesting.Value &&
-        (Dialogs.ShowForTesting is null || EnableStandaloneClosePromptForTesting.Value) &&
-        !(_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed) &&
-        !IsSisterSetupDeferred &&
-        IsInitialSetupLocked;
+    internal bool NeedsInitialSetupFirst => false;
 
     private void RememberDismissedSisterClient(string clientId)
     {
@@ -1739,67 +1722,10 @@ public sealed partial class CryptDriveWindow : Window
             ComeToFront(existingWizard);
             return;
         }
-        if (!IsVisible && NeedsInitialSetupFirst)
-        {
-            if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
-            {
-                var outcome = PromptSisterClientStartupDialog(sister);
-                if (AllowClose) return;
-                if (outcome is SisterPromptOutcome.Enabled or SisterPromptOutcome.Later)
-                {
-                    Refresh();
-                    ShowAndActivate();
-                    return;
-                }
-            }
-            var triggerPurchase = false;
-            ShowGoogleSetupWizardDialog(standaloneFirstWindow: true, onPurchaseRequested: () => triggerPurchase = true);
-            if (!IsInitialSetupLocked || (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed))
-            {
-                ShowAndActivate();
-                if (triggerPurchase) _ = PurchaseLicenseAsync();
-            }
-            return;
-        }
         ShowAndActivate();
     }
 
-    private bool ShouldAutoShowGoogleSetupWizard()
-    {
-        if (SuppressAutoSetupPopupForTesting.Value) return false;
-        if (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed) return false;
-        if (IsSisterSetupDeferred) return false;
-        if (_setupPromptStage != SetupPromptStage.Eligible || IsSetupWizardOpen || IsAuthBusy) return false;
-        if (!IsVisible || !ShowActivated || !ShowInTaskbar) return false;
-        if (PresentationSource.FromVisual(this) is null) return false;
-        var registry = Google.GoogleAccounts.Current;
-        return !Google.GoogleAuth.HasClient && registry.Sessions.Count == 0 && !registry.AnyUnread;
-    }
-
-    private void ScheduleAutoGoogleSetupWizard()
-    {
-        if (!ShouldAutoShowGoogleSetupWizard()) return;
-        _setupPromptStage = SetupPromptStage.Shown;
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-        {
-            if (SuppressAutoSetupPopupForTesting.Value
-                || (_setupPromptStage == SetupPromptStage.DeferredToDemo && !StoreLicense.IsLicensed)
-                || IsSisterSetupDeferred
-                || !IsVisible || !ShowActivated || !ShowInTaskbar || PresentationSource.FromVisual(this) is null
-                || IsSetupWizardOpen || IsAuthBusy)
-            {
-                if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
-                return;
-            }
-            var registry = Google.GoogleAccounts.Current;
-            if (Google.GoogleAuth.HasClient || registry.Sessions.Count > 0 || registry.AnyUnread)
-            {
-                if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
-                return;
-            }
-            ShowGoogleSetupWizardDialog();
-        });
-    }
+    internal bool ShouldAutoShowGoogleSetupWizard() => false;
 
     // ---------------------------------------------------------------- CryptDrive's explorer and the transfers
 

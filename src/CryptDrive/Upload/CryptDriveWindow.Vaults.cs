@@ -194,8 +194,8 @@ public sealed partial class CryptDriveWindow
     }
 
     /// <summary>
-    /// "保管庫" while signed out: offers direct "Google にログイン" when a JSON key is already registered,
-    /// otherwise "アカウント設定を開く".
+    /// "ドライブ" while signed out: offers direct "Google にログイン" when a JSON key is already registered,
+    /// otherwise opens the OAuth setup wizard directly ("接続設定ウィザードを開く…").
     /// </summary>
     private Border SignedOutPrompt()
     {
@@ -208,15 +208,17 @@ public sealed partial class CryptDriveWindow
         icon.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
         grid.Children.Add(icon);
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-        text.Children.Add(Strong(Loc.T("クラウド アカウントにログインしていません")));
+        text.Children.Add(Strong(hasClient
+            ? Loc.T("クラウド アカウントにログインしていません")
+            : Loc.T("Google ドライブの接続設定が必要です")));
         text.Children.Add(Caption(hasClient
             ? Loc.T("Google ドライブを追加してマウントするには、Google にログインしてください。")
-            : Loc.T("Google ドライブを追加してマウントするには、「アカウント」ページで Google にログインしてください。")));
+            : Loc.T("Google ドライブを追加してマウントするには、Google ドライブ接続用のキー（JSON・無料）を設定してログインしてください。")));
         Grid.SetColumn(text, 1);
         grid.Children.Add(text);
         var open = hasClient
             ? ActionButton(Loc.T("Google にログイン"), () => _ = SignInToGoogleAsync(new Google.GoogleSignInRequest()), accent: true, glyph: "\uE77B")
-            : ActionButton(Loc.T("アカウント設定を開く"), () => ShowPage(Page.Account), accent: true, glyph: "\uE77B");
+            : ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: true, glyph: "\uE8E5");
         open.Margin = new Thickness(16, 0, 0, 0);
         open.VerticalAlignment = VerticalAlignment.Center;
         System.Windows.Automation.AutomationProperties.SetAutomationId(open, "OpenAccountSettings");
@@ -2082,9 +2084,8 @@ public sealed partial class CryptDriveWindow
             }
             else
             {
-                var setupFirst = !IsVisible && NeedsInitialSetupFirst;
                 Show(Page.Account);
-                if (!setupFirst) ShowGoogleSetupWizardDialog();
+                ShowGoogleSetupWizardDialog();
             }
             return;
         }
@@ -2901,7 +2902,7 @@ public sealed partial class CryptDriveWindow
         {
             var layout = new Grid { Margin = new Thickness(12, 2, 12, 6) };
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(30) });
-            layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(106) });
+            layout.RowDefinitions.Add(new RowDefinition { MinHeight = 106, Height = GridLength.Auto });
             layout.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
             System.Windows.Automation.AutomationProperties.SetAutomationId(layout, viewAutomationId);
 
@@ -2931,11 +2932,11 @@ public sealed partial class CryptDriveWindow
             Grid.SetRow(topBar, 0);
             layout.Children.Add(topBar);
 
-            // Row 1: Fixed Heading + 1-Line Description + Fixed Action Band (always reserved for uniform stage Y)
+            // Row 1: Heading + Description + Action Band (reserved minimum heights keep stage Y steady across steps while allowing WrapPanel expansion)
             var infoGrid = new Grid { Margin = new Thickness(10, 0, 10, 6) };
             infoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(28) });
-            infoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(26) });
-            infoGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(42) });
+            infoGrid.RowDefinitions.Add(new RowDefinition { MinHeight = 26, Height = GridLength.Auto });
+            infoGrid.RowDefinitions.Add(new RowDefinition { MinHeight = 42, Height = GridLength.Auto });
 
             var headingBlock = new TextBlock
             {
@@ -2969,7 +2970,7 @@ public sealed partial class CryptDriveWindow
                 var actionBandHost = new Border
                 {
                     Child = actionBandContent,
-                    Margin = new Thickness(0, 6, 0, 2),
+                    Margin = new Thickness(0, 6, 0, 0),
                     VerticalAlignment = VerticalAlignment.Center
                 };
                 Grid.SetRow(actionBandHost, 2);
@@ -2991,9 +2992,94 @@ public sealed partial class CryptDriveWindow
 
         Action? showChoiceView = null;
         Action<int>? showMuseView = null;
-        Action? showDirectInputView = null;
+        Action<Action>? showDirectInputView = null;
         Action<string, Action, Func<(string Id, string Secret, string? Project)>, string?>? showVerifyView = null;
         Action? showDoneView = null;
+
+        UIElement BuildMuseTopActionBand(UIElement? extraAction = null)
+        {
+            var band = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
+
+            var storeBtn = ActionButton(
+                Loc.T("Chrome ウェブストアで Muse を開く"),
+                () => TryOpenBrowser(Google.GoogleApiSetupGuide.MuseStoreUrl),
+                accent: false,
+                glyph: "\uE8A7");
+            storeBtn.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(storeBtn, "OpenMuseStoreButton");
+            band.Children.Add(storeBtn);
+
+            var copyFeedback = new TextBlock
+            {
+                Text = promptCopied ? Loc.T("✓ コピーしました") : "",
+                Foreground = greenAccentBrush,
+                FontSize = 12.5,
+                FontWeight = FontWeights.SemiBold,
+                MaxWidth = 280,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(4, 0, 8, 4),
+                Visibility = promptCopied ? Visibility.Visible : Visibility.Collapsed
+            };
+            System.Windows.Automation.AutomationProperties.SetAutomationId(copyFeedback, "CopyMusePromptFeedback");
+
+            var copyBtn = ActionButton(Loc.T("プロンプトをコピー"), async () =>
+            {
+                var promptText = await Google.GoogleApiSetupGuide.FetchLatestPromptAsync(Loc.EffectiveLanguage);
+                if (closed) return;
+                try
+                {
+                    Clipboard.SetText(promptText);
+                    promptCopied = true;
+                    copyFeedback.Foreground = greenAccentBrush;
+                    copyFeedback.Text = Loc.T("✓ コピーしました");
+                    copyFeedback.Visibility = Visibility.Visible;
+                }
+                catch (System.Runtime.InteropServices.ExternalException error)
+                {
+                    copyFeedback.Foreground = Brushes.IndianRed;
+                    copyFeedback.Text = Loc.F("コピーできませんでした：{0}", error.Message);
+                    copyFeedback.Visibility = Visibility.Visible;
+                }
+            }, accent: false, glyph: "\uE8C8");
+            copyBtn.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(copyBtn, "CopyMusePromptButton");
+            band.Children.Add(copyBtn);
+            band.Children.Add(copyFeedback);
+
+            if (extraAction is not null)
+            {
+                if (extraAction is FrameworkElement extraFe)
+                    extraFe.Margin = new Thickness(0, 0, 0, 4);
+                band.Children.Add(extraAction);
+            }
+
+            return band;
+        }
+
+        (Button DirectLink, Button SelectJsonBtn) BuildFooterJsonActions(
+            string sourceKind,
+            Action returnHere,
+            bool accentJson = false,
+            string selectAutomationId = "WizardChoiceSelectJson")
+        {
+            var directLink = Dialogs.Link(Loc.T("ID を直接入力"), maxWidth: 160, margin: new Thickness(0, 0, 4, 0));
+            directLink.VerticalAlignment = VerticalAlignment.Center;
+            System.Windows.Automation.AutomationProperties.SetAutomationId(directLink, "WizardDirectInputLink");
+            directLink.Click += (_, _) => showDirectInputView!(returnHere);
+
+            var selectJsonBtn = FooterAsyncButton(
+                Loc.T("JSON ファイルを選択…"),
+                () => PickAndConfirmJsonAsync(sourceKind, returnHere),
+                accent: accentJson,
+                glyph: "\uE8E5",
+                automationId: selectAutomationId);
+            selectJsonBtn.ToolTip = StoreLicense.IsLicensed
+                ? Loc.T("ダウンロード済みの client_secret_….json を選択して Google にログインします")
+                : Loc.T("ダウンロード済みの client_secret_….json を選択して OAuth 接続キーを簡易確認します");
+
+            return (directLink, selectJsonBtn);
+        }
 
         string? ConfirmPickedJsonFilePopup(string initialFile)
         {
@@ -3758,19 +3844,10 @@ public sealed partial class CryptDriveWindow
             var heroImage = LoadApiGuideImage("muse", 0);
             Action onNext = () => showMuseView!(1);
             var stage = BuildScreenshotStage(heroImage, "WizardChoicePreviewFrame", onPrev: null, onNext: onNext);
-            var demo = standaloneFirstWindow && !StoreLicense.IsLicensed
-                ? FooterNavButton(Loc.T("設定せずにデモドライブを試す"), () =>
-                {
-                    _setupPromptStage = SetupPromptStage.DeferredToDemo;
-                    closingProgrammatically = true;
-                    dialog.Close();
-                    ShowAndActivate();
-                }, automationId: "WizardTryDemoButton")
-                : null;
-            UIElement? choiceActionBand = null;
+            UIElement? importSisterBtn = null;
             if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is { } sister)
             {
-                var importSisterBtn = ActionButton(
+                var sisterBtn = ActionButton(
                     Loc.F("CryptDrive の設定済み接続キーを使う（プロジェクト: {0}）", sister.Project ?? Loc.T("設定済み")),
                     async () =>
                     {
@@ -3796,10 +3873,9 @@ public sealed partial class CryptDriveWindow
                     },
                     accent: false,
                     glyph: "\uE73E");
-                importSisterBtn.Margin = new Thickness(0);
-                importSisterBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                System.Windows.Automation.AutomationProperties.SetAutomationId(importSisterBtn, "WizardChoiceImportSisterJson");
-                choiceActionBand = importSisterBtn;
+                sisterBtn.HorizontalAlignment = HorizontalAlignment.Left;
+                System.Windows.Automation.AutomationProperties.SetAutomationId(sisterBtn, "WizardChoiceImportSisterJson");
+                importSisterBtn = sisterBtn;
             }
             var layout = BuildFixedGuideView(
                 "GoogleSetupWizardChoiceView",
@@ -3807,39 +3883,26 @@ public sealed partial class CryptDriveWindow
                 title,
                 description,
                 descriptionAutomationId: null,
-                actionBandContent: choiceActionBand,
+                actionBandContent: BuildMuseTopActionBand(importSisterBtn),
                 stage);
 
-            var selectJsonBtn = ActionButton(
-                Loc.T("JSON ファイルを選択…"),
-                () => PickAndConfirmJsonAsync("choice", () => showChoiceView!()),
-                accent: false,
-                glyph: "\uE8E5");
-            selectJsonBtn.Height = 32;
-            selectJsonBtn.VerticalContentAlignment = VerticalAlignment.Center;
-            selectJsonBtn.Margin = new Thickness(0);
-            selectJsonBtn.ToolTip = StoreLicense.IsLicensed
-                ? Loc.T("ダウンロード済みの client_secret_….json を選択して Google にログインします")
-                : Loc.T("ダウンロード済みの client_secret_….json を選択して OAuth 接続キーを簡易確認します");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(selectJsonBtn, "WizardChoiceSelectJson");
+            var cancelBtn = FooterNavButton(
+                Loc.T("やめる"),
+                () => { closingProgrammatically = true; dialog.Close(); },
+                automationId: "WizardCancelButton",
+                left: true);
+            cancelBtn.IsCancel = true;
 
-            var directLink = Dialogs.Link(Loc.T("ID を直接入力"), maxWidth: 160, margin: new Thickness(12, 0, 0, 0));
-            directLink.VerticalAlignment = VerticalAlignment.Center;
-            System.Windows.Automation.AutomationProperties.SetAutomationId(directLink, "WizardDirectInputLink");
-            directLink.Click += (_, _) => showDirectInputView!();
-
-            var leftActions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            leftActions.Children.Add(selectJsonBtn);
-            leftActions.Children.Add(directLink);
+            var (directLink, selectJsonBtn) = BuildFooterJsonActions("choice", () => showChoiceView!());
 
             var proceedBtn = FooterNavButton(Loc.T("次へ"), onNext, accent: true, automationId: "WizardChoiceCreateApiKey");
             proceedBtn.IsDefault = true;
-            SetView(layout, WizardFooter(leftActions, demo is null ? [proceedBtn] : [demo, proceedBtn]), onPrev: null, onNext: onNext);
+            SetView(layout, WizardFooter(cancelBtn, directLink, selectJsonBtn, proceedBtn), onPrev: null, onNext: onNext);
         };
 
-        showDirectInputView = () =>
+        showDirectInputView = onBack =>
         {
-            rebuildCurrentWizardView = () => showDirectInputView!();
+            rebuildCurrentWizardView = () => showDirectInputView!(onBack);
             static TextBlock Label(string text) => new() { Text = text, Margin = new Thickness(0, 10, 0, 4), FontWeight = FontWeights.SemiBold, FontSize = 12.5 };
             var panel = new StackPanel();
             System.Windows.Automation.AutomationProperties.SetAutomationId(panel, "GoogleSetupWizardDirectInputView");
@@ -3899,7 +3962,7 @@ public sealed partial class CryptDriveWindow
                 missing.Visibility = Visibility.Collapsed;
                 if (!StoreLicense.IsLicensed)
                 {
-                    showVerifyView!("direct", () => showDirectInputView!(), () => (id, secret, (string?)null), null);
+                    showVerifyView!("direct", () => showDirectInputView!(onBack), () => (id, secret, (string?)null), null);
                     return;
                 }
                 var activeAccounts = Google.GoogleAccounts.Current.Sessions.Count(session => session.State is not (Google.GoogleAccountState.Removed or Google.GoogleAccountState.Unread));
@@ -3914,7 +3977,18 @@ public sealed partial class CryptDriveWindow
                     FlushPendingLicenseRebuild();
                     return;
                 }
-                if (await SignInToGoogleAsync(new Google.GoogleSignInRequest(), () => Google.GoogleAuth.RegisterClient(id, secret, null)) && !closed)
+                try
+                {
+                    Google.GoogleAuth.RegisterClient(id, secret, null);
+                }
+                catch (Exception error) when (error is InvalidOperationException or ArgumentException or IOException or UnauthorizedAccessException)
+                {
+                    Dialogs.Message(DialogOwner, Loc.T("登録できませんでした"), error.Message);
+                    return;
+                }
+                ClearDismissedSisterClient();
+                if (IsVisible) Refresh();
+                if (await SignInToGoogleAsync(new Google.GoogleSignInRequest()) && !closed)
                 {
                     pendingLicenseRebuild = false;
                     showDoneView!();
@@ -3923,7 +3997,7 @@ public sealed partial class CryptDriveWindow
                 FlushPendingLicenseRebuild();
             }
 
-            var backBtn = FooterNavButton(Loc.T("戻る"), () => showChoiceView!(), automationId: "WizardBackButton", left: true);
+            var backBtn = FooterNavButton(Loc.T("戻る"), onBack, automationId: "WizardBackButton", left: true);
             var signInBtn = FooterAsyncButton(
                 StoreLicense.IsLicensed ? Loc.T("登録して Google にログイン") : Loc.T("登録して接続キーを確認"),
                 SignInManuallyAsync, accent: true, automationId: "WizardDirectSignInButton");
@@ -3970,7 +4044,7 @@ public sealed partial class CryptDriveWindow
             else if (clamped == 4)
             {
                 heading = Loc.T("4. JSON ファイルがダウンロードされるまで待つ");
-                description = Loc.T("完了して右上にダウンロード表示が出たら、右下の「次へ」を押します。");
+                description = Loc.T("完了して右上にダウンロード表示が出たら、右下の「JSON ファイルを選択…」を押します。");
             }
             else
             {
@@ -3980,90 +4054,29 @@ public sealed partial class CryptDriveWindow
 
             var stage = BuildScreenshotStage(image, "MusePreviewFrame", onPrev, onNext);
 
-            UIElement? actionBandContent = null;
-            if (clamped == 1)
-            {
-                var storeBtn = ActionButton(Loc.T("Chrome ウェブストアで Muse を開く"), () => TryOpenBrowser(Google.GoogleApiSetupGuide.MuseStoreUrl), accent: false, glyph: "\uE8A7");
-                storeBtn.Margin = new Thickness(0);
-                storeBtn.HorizontalAlignment = HorizontalAlignment.Left;
-                System.Windows.Automation.AutomationProperties.SetAutomationId(storeBtn, "OpenMuseStoreButton");
-                actionBandContent = storeBtn;
-            }
-            else if (clamped == 2)
-            {
-                var copyFeedback = new TextBlock
-                {
-                    Text = promptCopied ? Loc.T("✓ コピーしました") : "",
-                    Foreground = greenAccentBrush,
-                    FontSize = 12.5,
-                    FontWeight = FontWeights.SemiBold,
-                    MaxWidth = 280,
-                    TextTrimming = TextTrimming.CharacterEllipsis,
-                    VerticalAlignment = VerticalAlignment.Center,
-                    Margin = new Thickness(12, 0, 0, 0),
-                    Visibility = promptCopied ? Visibility.Visible : Visibility.Collapsed
-                };
-                System.Windows.Automation.AutomationProperties.SetAutomationId(copyFeedback, "CopyMusePromptFeedback");
-
-                var copyBtn = ActionButton(Loc.T("プロンプトをコピー"), async () =>
-                {
-                    var promptText = await Google.GoogleApiSetupGuide.FetchLatestPromptAsync(Loc.EffectiveLanguage);
-                    if (closed) return;
-                    try
-                    {
-                        Clipboard.SetText(promptText);
-                        promptCopied = true;
-                        copyFeedback.Foreground = greenAccentBrush;
-                        copyFeedback.Text = Loc.T("✓ コピーしました");
-                        copyFeedback.Visibility = Visibility.Visible;
-                    }
-                    catch (System.Runtime.InteropServices.ExternalException error)
-                    {
-                        copyFeedback.Foreground = Brushes.IndianRed;
-                        copyFeedback.Text = Loc.F("コピーできませんでした：{0}", error.Message);
-                        copyFeedback.Visibility = Visibility.Visible;
-                    }
-                }, accent: false, glyph: "\uE8C8");
-                copyBtn.Margin = new Thickness(0);
-                System.Windows.Automation.AutomationProperties.SetAutomationId(copyBtn, "CopyMusePromptButton");
-
-                var copyBand = new StackPanel
-                {
-                    Orientation = Orientation.Horizontal,
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                copyBand.Children.Add(copyBtn);
-                copyBand.Children.Add(copyFeedback);
-                actionBandContent = copyBand;
-            }
-
             var layout = BuildFixedGuideView(
                 "ApiSetupMusePanel",
                 Loc.F("かんたん自動設定（Muse） — {0} / 6", clamped),
                 heading,
                 description,
                 clamped == 3 ? "MuseTabGroupTip" : null,
-                actionBandContent,
+                BuildMuseTopActionBand(),
                 stage);
 
             var backBtn = FooterNavButton(Loc.T("戻る"), onPrev, automationId: "WizardBackButton", left: true);
             if (clamped < 5)
             {
+                var (directLink, selectJsonBtn) = BuildFooterJsonActions("muse", () => showMuseView!(clamped));
                 var nextBtn = FooterNavButton(Loc.T("次へ"), onNext!, accent: true, automationId: "WizardNextButton");
                 nextBtn.IsDefault = true;
-                SetView(layout, WizardFooter(backBtn, nextBtn), onPrev, onNext);
+                SetView(layout, WizardFooter(backBtn, directLink, selectJsonBtn, nextBtn), onPrev, onNext);
             }
             else
             {
-                var selectJsonBtn = FooterAsyncButton(
-                    Loc.T("JSON ファイルを選択…"),
-                    () => PickAndConfirmJsonAsync("muse", () => showMuseView!(5)),
-                    accent: true,
-                    glyph: "\uE8E5",
-                    automationId: "SelectJsonSignInButton");
+                var (directLink, selectJsonBtn) = BuildFooterJsonActions("muse", () => showMuseView!(5), accentJson: true, selectAutomationId: "SelectJsonSignInButton");
                 selectJsonBtn.IsDefault = true;
 
-                SetView(layout, WizardFooter(backBtn, selectJsonBtn), onPrev, onNext: null);
+                SetView(layout, WizardFooter(backBtn, directLink, selectJsonBtn), onPrev, onNext: null);
             }
         };
 
@@ -4191,8 +4204,16 @@ public sealed partial class CryptDriveWindow
         }
         if (!replacing)
         {
+            try { Google.GoogleAuth.RegisterClient(file); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+            {
+                Dialogs.Message(DialogOwner, Loc.T("登録できませんでした"), error.Message);
+                return false;
+            }
+            ClearDismissedSisterClient();
+            if (IsVisible) Refresh();
             // (offered only when this sign-in worked: one that failed or was called off may need the file again, neon H-11)
-            var ok = await SignInToGoogleAsync(new Google.GoogleSignInRequest(), () => Google.GoogleAuth.RegisterClient(file));
+            var ok = await SignInToGoogleAsync(new Google.GoogleSignInRequest());
             if (ok) OfferToDeleteClientJson(file);
             return ok;
         }

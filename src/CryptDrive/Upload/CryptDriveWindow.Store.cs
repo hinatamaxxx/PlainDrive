@@ -27,36 +27,28 @@ public sealed partial class CryptDriveWindow
     // ---------------------------------------------------------------- slim pre-purchase InfoBar & contextual upgrade dialog
 
     /// <summary>
-    /// Compact 1-row Fluent InfoBar displayed at the top of "保管庫" and "アカウント" whenever
-    /// <see cref="StoreLicense.IsLicensed"/> is false: guides first-time users to verify free Google Drive API
-    /// connectivity first (to prevent accidental purchases), then offers "製品版を購入…" and "購入を復元".
+    /// Compact Fluent InfoBar displayed at the top of "ドライブ" and "アカウント" whenever
+    /// <see cref="StoreLicense.IsLicensed"/> is false: always offers "製品版を購入…" and "購入を復元"
+    /// (with a 1-cushion confirmation when OAuth is not configured yet), alongside free OAuth setup actions.
     /// </summary>
     private Border LicenseOnboardingCard()
     {
         var apiVerified = Google.GoogleAuth.HasClient;
-        var sister = !apiVerified ? Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) : null;
 
         var grid = new Grid();
         grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new ColumnDefinition());
-        if (sister is null)
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-        else
-        {
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-            grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        }
+        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
         var icon = new TextBlock
         {
-            Text = apiVerified ? "\uE719" : "\uE8E5",
+            Text = "\uE719",
             FontFamily = IconFont,
             FontSize = 20,
             Margin = new Thickness(0, 0, 14, 0),
             VerticalAlignment = VerticalAlignment.Center
         };
         icon.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
-        if (sister is not null) Grid.SetRowSpan(icon, 2);
         grid.Children.Add(icon);
 
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
@@ -64,34 +56,19 @@ public sealed partial class CryptDriveWindow
         text.Children.Add(Strong(
             apiVerified
                 ? Loc.T("体験版（OAuth 接続キー確認済み）")
-                : Loc.T("Google ドライブの接続設定が必要です（無料）"),
+                : Loc.T("体験版（デモドライブをお試しいただけます）"),
             14));
         var notice = Caption(
             apiVerified
                 ? Loc.T("製品版（買い切り）を購入すると、Google ログインや Google ドライブの仮想 USB マウント・エクスプローラー統合がすべて解放されます。")
-                : Loc.T("誤購入防止のため、OAuth 接続キーの簡易確認が完了すると製品版を購入できます（Google ログイン・Drive 読み書きは購入後）。"));
+                : Loc.T("製品版（買い切り）を購入すると、Google ドライブの仮想 USB マウント・エクスプローラー統合がすべて解放されます（接続には無料の OAuth 設定が必要です）。"));
         System.Windows.Automation.AutomationProperties.SetAutomationId(notice, "LicenseOnboardingNotice");
         text.Children.Add(notice);
-        grid.Children.Add(text);
 
-        if (sister is not null)
+        if (apiVerified)
         {
-            var sisterActions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
-            Grid.SetRow(sisterActions, 1);
-            Grid.SetColumn(sisterActions, 1);
-            var importSister = ActionButton(Loc.T("CryptDrive のキーを有効にする"), () => ActivateSisterClientAsync(), accent: true, glyph: "\uE73E");
-            importSister.Margin = new Thickness(0, 0, 8, 4);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(importSister, "OnboardingImportSisterClientButton");
-            sisterActions.Children.Add(importSister);
+            grid.Children.Add(text);
 
-            var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: false, glyph: "\uE8E5");
-            openWizard.Margin = new Thickness(0, 0, 0, 4);
-            System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
-            sisterActions.Children.Add(openWizard);
-            grid.Children.Add(sisterActions);
-        }
-        else
-        {
             var actions = new StackPanel
             {
                 Orientation = Orientation.Horizontal,
@@ -99,34 +76,144 @@ public sealed partial class CryptDriveWindow
                 Margin = new Thickness(16, 0, 0, 0)
             };
             Grid.SetColumn(actions, 2);
-            if (apiVerified)
-            {
-                var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0, 0, 14, 0));
-                restoreLink.VerticalAlignment = VerticalAlignment.Center;
-                restoreLink.ToolTip = Loc.T("すでに購入済みのライセンス状態を再確認します");
-                System.Windows.Automation.AutomationProperties.SetAutomationId(restoreLink, "RefreshLicenseButton");
-                restoreLink.Click += (_, _) => _ = RefreshLicenseStatusAsync();
-                actions.Children.Add(restoreLink);
 
-                var purchase = ActionButton(Loc.T("製品版を購入…"), PurchaseLicenseAsync, accent: true, glyph: "\uE7BF");
-                purchase.Margin = new Thickness(0);
-                System.Windows.Automation.AutomationProperties.SetAutomationId(purchase, "PurchaseLicenseButton");
-                actions.Children.Add(purchase);
-            }
-            else
-            {
-                var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: true, glyph: "\uE8E5");
-                openWizard.Margin = new Thickness(0);
-                System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
-                actions.Children.Add(openWizard);
-            }
+            var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0, 0, 14, 0));
+            restoreLink.VerticalAlignment = VerticalAlignment.Center;
+            restoreLink.ToolTip = Loc.T("すでに購入済みのライセンス状態を再確認します");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(restoreLink, "RefreshLicenseButton");
+            restoreLink.Click += (_, _) => _ = RefreshLicenseStatusAsync();
+            actions.Children.Add(restoreLink);
+
+            var purchase = ActionButton(Loc.T("製品版を購入…"), () => StartPurchaseFlow(), accent: true, glyph: "\uE7BF");
+            purchase.Margin = new Thickness(0);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(purchase, "PurchaseLicenseButton");
+            actions.Children.Add(purchase);
+
             grid.Children.Add(actions);
+        }
+        else
+        {
+            Grid.SetColumnSpan(text, 2);
+            var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+
+            var purchase = ActionButton(Loc.T("製品版を購入…"), () => StartPurchaseFlow(), accent: true, glyph: "\uE7BF");
+            purchase.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(purchase, "PurchaseLicenseButton");
+            actions.Children.Add(purchase);
+
+            var sisterClient = Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true);
+            if (sisterClient is not null)
+            {
+                var importSister = ActionButton(
+                    Loc.T("CryptDrive のキーを有効にする"),
+                    () => ActivateSisterClientAsync(),
+                    accent: false,
+                    glyph: "\uE73E");
+                importSister.Margin = new Thickness(0, 0, 8, 4);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(importSister, "OnboardingImportSisterClientButton");
+                actions.Children.Add(importSister);
+            }
+
+            var openWizard = ActionButton(Loc.T("接続設定ウィザードを開く…"), ShowGoogleSetupWizardDialog, accent: false, glyph: "\uE8E5");
+            openWizard.Margin = new Thickness(0, 0, 12, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(openWizard, "OnboardingOpenSetupWizardButton");
+            actions.Children.Add(openWizard);
+
+            var restoreLink = Dialogs.Link(Loc.T("購入を復元"), maxWidth: 150, margin: new Thickness(0, 0, 0, 4));
+            restoreLink.MinHeight = 32;
+            restoreLink.VerticalAlignment = VerticalAlignment.Center;
+            restoreLink.ToolTip = Loc.T("すでに購入済みのライセンス状態を再確認します");
+            System.Windows.Automation.AutomationProperties.SetAutomationId(restoreLink, "RefreshLicenseButton");
+            restoreLink.Click += (_, _) => _ = RefreshLicenseStatusAsync();
+            actions.Children.Add(restoreLink);
+
+            text.Children.Add(actions);
+            grid.Children.Add(text);
         }
 
         var card = Card(grid, 12);
         card.Padding = new Thickness(16, 12, 16, 12);
         System.Windows.Automation.AutomationProperties.SetAutomationId(card, "LicenseOnboardingCard");
         return card;
+    }
+
+    internal enum PrePurchaseOAuthChoice { Cancel, TrySetupFirst, ProceedToPurchase }
+
+    /// <summary>
+    /// 1-cushion confirmation shown before starting Microsoft Store purchase while no OAuth client key is configured yet.
+    /// Users can cancel, try the free OAuth setup wizard first, or proceed straight to purchase.
+    /// </summary>
+    internal PrePurchaseOAuthChoice PromptUnconfiguredPurchaseChoice(Window? owner = null)
+    {
+        var targetOwner = owner is { IsLoaded: true, IsVisible: true } ? owner : DialogOwner;
+        var dlg = Dialogs.Create(targetOwner, Loc.T("購入前のご確認"), 600);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(dlg, "PrePurchaseOAuthConfirmDialog");
+
+        var choice = PrePurchaseOAuthChoice.Cancel;
+
+        var cancelBtn = Dialogs.Action(Loc.T("キャンセル"), resourceHost: this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(cancelBtn, "PrePurchaseCancelButton");
+        cancelBtn.Click += (_, _) =>
+        {
+            choice = PrePurchaseOAuthChoice.Cancel;
+            dlg.Close();
+        };
+
+        var setupFirstBtn = Dialogs.Action(Loc.T("先に接続設定を試す（無料）"), resourceHost: this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(setupFirstBtn, "PrePurchaseTrySetupButton");
+        setupFirstBtn.Click += (_, _) =>
+        {
+            choice = PrePurchaseOAuthChoice.TrySetupFirst;
+            dlg.Close();
+        };
+
+        var proceedBtn = Dialogs.Action(Loc.T("理解して購入へ進む"), accent: true, resourceHost: this);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(proceedBtn, "PrePurchaseProceedButton");
+        proceedBtn.Click += (_, _) =>
+        {
+            choice = PrePurchaseOAuthChoice.ProceedToPurchase;
+            dlg.Close();
+        };
+
+        var body = Dialogs.Content(dlg, Dialogs.RoleFooter(dlg, back: cancelBtn, accept: proceedBtn, harm: DialogHarm.None, middle: setupFirstBtn));
+        body.Children.Add(Dialogs.Heading(Loc.T("Google ドライブの接続には OAuth 設定（無料）が必要です")));
+        body.Children.Add(Dialogs.Body(Loc.T("PlainDrive は外部サーバーを介さず直接通信するため、Google ドライブとの接続時に Google Cloud（無料）でご自身の OAuth 接続キーを作成していただく必要があります（ガイド付き・約5〜10分）。\n\n設定は購入後でも行えますが、購入前に無料で接続設定を試すこともできます。")));
+
+        dlg.Loaded += (_, _) => proceedBtn.Focus();
+        Dialogs.Show(dlg);
+        return choice;
+    }
+
+    /// <summary>
+    /// Shared purchase entry point for <see cref="LicenseOnboardingCard"/> and <see cref="PromptLicenseUpgradeDialog"/>:
+    /// starts purchase immediately when OAuth is already configured, or shows <see cref="PromptUnconfiguredPurchaseChoice"/>
+    /// once when <see cref="Google.GoogleAuth.HasClient"/> is false.
+    /// </summary>
+    internal void StartPurchaseFlow(Window? owner = null)
+    {
+        var targetOwner = owner is { IsLoaded: true, IsVisible: true } ? owner : DialogOwner;
+        if (!Google.GoogleAuth.HasClient)
+        {
+            switch (PromptUnconfiguredPurchaseChoice(targetOwner))
+            {
+                case PrePurchaseOAuthChoice.Cancel:
+                    return;
+                case PrePurchaseOAuthChoice.TrySetupFirst:
+                {
+                    var triggerPurchase = false;
+                    ShowGoogleSetupWizardDialog(
+                        standaloneFirstWindow: false,
+                        owner: targetOwner,
+                        onPurchaseRequested: () => triggerPurchase = true);
+                    Refresh();
+                    if (!Google.GoogleAuth.HasClient || StoreLicense.IsLicensed || !triggerPurchase) return;
+                    break;
+                }
+                case PrePurchaseOAuthChoice.ProceedToPurchase:
+                    break;
+            }
+        }
+        _ = PurchaseLicenseAsync(targetOwner);
     }
 
     /// <summary>
@@ -197,14 +284,7 @@ public sealed partial class CryptDriveWindow
         dlg.Loaded += (_, _) => buyBtn.Focus();
         Dialogs.Show(dlg);
         if (!wantsBuy) return;
-        if (!Google.GoogleAuth.HasClient)
-        {
-            var triggerPurchase = false;
-            ShowGoogleSetupWizardDialog(standaloneFirstWindow: false, owner: targetOwner, onPurchaseRequested: () => triggerPurchase = true);
-            Refresh();
-            if (!Google.GoogleAuth.HasClient || StoreLicense.IsLicensed || !triggerPurchase) return;
-        }
-        _ = PurchaseLicenseAsync(targetOwner);
+        StartPurchaseFlow(targetOwner);
     }
 
     private readonly SemaphoreSlim _purchasingLicense = new(1, 1);
@@ -213,7 +293,7 @@ public sealed partial class CryptDriveWindow
 
     private async Task PurchaseLicenseAsync(Window? ownerWindow)
     {
-        if (!Google.GoogleAuth.HasClient || !_purchasingLicense.Wait(0)) return;
+        if (StoreLicense.IsLicensed || !_purchasingLicense.Wait(0)) return;
         try
         {
             var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
@@ -534,7 +614,7 @@ public sealed partial class CryptDriveWindow
 
         var licenseLine = Caption(StoreLicense.IsLicensed
             ? Loc.T("製品版ライセンス：有効")
-            : Loc.T("製品版ライセンス：未購入（OAuth 接続キー確認後に購入できます）"));
+            : Loc.T("製品版ライセンス：未購入"));
         licenseLine.Margin = new Thickness(0, 4, 0, 0);
         System.Windows.Automation.AutomationProperties.SetAutomationId(licenseLine, "StoreUpdateLicenseStatus");
         text.Children.Add(licenseLine);

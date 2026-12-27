@@ -448,7 +448,7 @@ public sealed class DocsCodeTruthInvariantTests
         var jsonFiles = Directory.EnumerateFiles(listingsDir, "*.json", SearchOption.TopDirectoryOnly)
             .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        Assert.NotEmpty(jsonFiles);
+        Assert.Equal(12, jsonFiles.Count);
 
         var violations = new List<string>();
         foreach (var path in jsonFiles)
@@ -478,7 +478,13 @@ public sealed class DocsCodeTruthInvariantTests
             CheckLimit("short", root.GetProperty("short").GetString(), 270);
             CheckLimit("description", root.GetProperty("description").GetString(), 10000);
             CheckLimit("whatsNew", root.GetProperty("whatsNew").GetString(), 1500, allowEmpty: true);
-            CheckLimit("developer", root.GetProperty("developer").GetString(), 255);
+            var dev = root.GetProperty("developer").GetString();
+            CheckLimit("developer", dev, 255);
+            var expectedDev = Path.GetFileName(path).Equals("ja-jp.json", StringComparison.OrdinalIgnoreCase)
+                ? "ひなたMAX@hinatamaxxx"
+                : "hinatamaxxx";
+            if (!string.Equals(dev, expectedDev, StringComparison.Ordinal))
+                violations.Add($"{rel}: 'developer' must be '{expectedDev}' (actual: '{dev}')");
             CheckLimit("copyright", root.GetProperty("copyright").GetString(), 200);
             CheckLimit("addonTitle", root.GetProperty("addonTitle").GetString(), 100);
             CheckLimit("addonDescription", root.GetProperty("addonDescription").GetString(), 200);
@@ -497,7 +503,7 @@ public sealed class DocsCodeTruthInvariantTests
             {
                 CheckLimit($"keywords[{i}]", keywords[i], 40);
                 if (keywords[i] is { } kw)
-                    totalWords += kw.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+                    totalWords += Regex.Split(kw.Trim(), @"[\s-]+").Count(w => w.Length > 0);
             }
             if (totalWords > 21)
                 violations.Add($"{rel}: total keyword words {totalWords} > 21");

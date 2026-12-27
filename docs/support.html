@@ -568,7 +568,7 @@
           </tr>
           <tr>
             <th scope="row">Microsoft アカウントの注文履歴からアドオン（<code>FullLicense</code>）を押すと「ページが存在しない」と表示される</th>
-            <td><strong>Microsoft Store の正常な仕様です（ライセンス異常ではありません）。</strong>アプリ内課金専用の買い切りライセンス（Durable アドオン）は、アプリ内での購入前 OAuth 接続キー確認を経ずに Web 上から誤購入されることを防ぐため、単体のストア詳細 Web ページを持たない設計になっています。注文履歴画面の商品リンクを開くとページなしと表示されますが、購入したライセンス自体は正常に有効です（再インストール時や複数台の Windows 11 PC でもアプリ内の<strong>「購入を復元」</strong>からそのまま有効化できます）。なお、同じ開発者の姉妹アプリ向けに作成済みの Google Cloud デスクトップ OAuth 接続キー（JSON）をお持ちの場合は、Google Cloud の新規作成は不要で同じ JSON をそのまま登録して利用できます。</td>
+            <td><strong>Microsoft Store の正常な仕様です（ライセンス異常ではありません）。</strong>アプリ内課金専用の買い切りライセンス（Durable アドオン）は、アプリ本体から購入前確認・無料デモ体験を経たうえで購入いただくため、単体のストア詳細 Web ページを持たない設計になっています。注文履歴画面の商品リンクを開くとページなしと表示されますが、購入したライセンス自体は正常に有効です（再インストール時や複数台の Windows 11 PC でもアプリ内の<strong>「購入を復元」</strong>からそのまま有効化できます）。なお、同じ開発者の姉妹アプリ向けに作成済みの Google Cloud デスクトップ OAuth 接続キー（JSON）をお持ちの場合は、Google Cloud の新規作成は不要で同じ JSON をそのまま登録して利用できます。</td>
           </tr>
         </tbody>
       </table>
@@ -670,7 +670,7 @@
             </tr>
             <tr>
               <th scope="row">Clicking the add-on (<code>FullLicense</code>) in Microsoft Account Order History shows “Page not found”</th>
-              <td><strong>This is expected Microsoft Store behavior (your license is completely valid).</strong> Durable in-app license add-ons intentionally have no standalone Microsoft Store web page so customers cannot accidentally purchase before verifying their OAuth client key (JSON) inside the app. Although the order-history link leads to a missing page, your purchased license remains active and can be restored anytime on any Windows 11 PC via <strong>Restore Purchase</strong> inside the app. In addition, if you already created a Google Cloud Desktop OAuth client JSON for our sibling app, you can register and reuse that same JSON file directly without creating a new Google Cloud project.</td>
+              <td><strong>This is expected Microsoft Store behavior (your license is completely valid).</strong> Durable in-app license add-ons intentionally have no standalone Microsoft Store web page so customers purchase inside the app after reviewing the pre-purchase notice or trying the free Demo Drive. Although the order-history link leads to a missing page, your purchased license remains active and can be restored anytime on any Windows 11 PC via <strong>Restore Purchase</strong> inside the app. In addition, if you already created a Google Cloud Desktop OAuth client JSON for our sibling app, you can register and reuse that same JSON file directly without creating a new Google Cloud project.</td>
             </tr>
           </tbody>
         </table>

@@ -634,6 +634,23 @@ public sealed class UiVisualParityFormalTests : IDisposable
                     Assert.Same(cancel, FocusManager.GetFocusedElement(dlg));
                 });
 
+                // 5) PrePurchaseOAuthConfirmDialog: cancel (far left) < trySetup (middle) < proceed (far right, IsDefault)
+                Window? prePurchaseDlg = null;
+                Dialogs.ShowForTesting = d => prePurchaseDlg = d;
+                main.PromptUnconfiguredPurchaseChoice(main);
+                Dialogs.ShowForTesting = null;
+                Assert.NotNull(prePurchaseDlg);
+                MeasureOffscreen(prePurchaseDlg!, dlg =>
+                {
+                    var btns = Descendants(dlg).OfType<Button>().ToList();
+                    var cancel = btns.Single(b => AutomationProperties.GetAutomationId(b) == "PrePurchaseCancelButton");
+                    var trySetup = btns.Single(b => AutomationProperties.GetAutomationId(b) == "PrePurchaseTrySetupButton");
+                    var proceed = btns.Single(b => AutomationProperties.GetAutomationId(b) == "PrePurchaseProceedButton");
+                    var (cx, tx, px) = (cancel.TranslatePoint(new Point(0, 0), dlg).X, trySetup.TranslatePoint(new Point(0, 0), dlg).X, proceed.TranslatePoint(new Point(0, 0), dlg).X);
+                    Assert.True(cx < tx && tx < px, $"PrePurchaseOAuthConfirm expected cancel({cx}) < trySetup({tx}) < proceed({px})");
+                    Assert.True(cancel.IsCancel && !cancel.IsDefault && proceed.IsDefault);
+                });
+
                 // UX-4: All 13 language entries ("" + 12 languages), LanguagePicker & Wizard header labels
                 Assert.Equal(13, Loc.Languages.Count);
                 var generalPage = main.BuildPageForTesting(CryptDriveWindow.Page.General, CryptDriveWindow.DefaultWidth);

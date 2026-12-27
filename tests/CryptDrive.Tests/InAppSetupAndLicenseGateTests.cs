@@ -90,11 +90,12 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
 
                 Dialogs.ShowForTesting = dialog =>
                 {
-                    // Choice view starts in trial mode with "WizardTryDemoButton".
-                    Assert.NotNull(ById<Button>(dialog, "WizardTryDemoButton"));
+                    // Choice view starts in trial mode with "WizardCancelButton" and trial tooltip on WizardChoiceSelectJson.
+                    Assert.NotNull(ById<Button>(dialog, "WizardCancelButton"));
+                    Assert.Contains("簡易確認", ById<Button>(dialog, "WizardChoiceSelectJson").ToolTip?.ToString() ?? "");
                     StoreLicense.ApplyPurchase(PurchaseOutcome.Purchased, 0);
                     Pump(dialog.Dispatcher);
-                    Assert.DoesNotContain(All<Button>(dialog), b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "WizardTryDemoButton");
+                    Assert.Contains("ログイン", ById<Button>(dialog, "WizardChoiceSelectJson").ToolTip?.ToString() ?? "");
 
                     // Direct input view switches from trial verification text to full Google login text when licensed.
                     StoreLicense.ResetForTesting(LicenseState.Unlicensed);
@@ -298,11 +299,12 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                 StoreLicense.LicensedForTesting.Value = null;
 
                 // 1. StoreLicense flips to licensed while JSON picker is open (_pickingJson == true) and user cancels picker:
-                //    pending rebuild flushes immediately on picker return so trial-only button disappears.
+                //    pending rebuild flushes immediately on picker return so select-JSON tooltip updates to licensed wording.
                 StoreLicense.ResetForTesting(LicenseState.Unlicensed);
                 Dialogs.ShowForTesting = dialog =>
                 {
-                    Assert.NotNull(ById<Button>(dialog, "WizardTryDemoButton"));
+                    Assert.NotNull(ById<Button>(dialog, "WizardCancelButton"));
+                    Assert.Contains("簡易確認", ById<Button>(dialog, "WizardChoiceSelectJson").ToolTip?.ToString() ?? "");
                     CryptDriveWindow.PickClientJsonForTesting = _ =>
                     {
                         StoreLicense.ApplyPurchase(PurchaseOutcome.Purchased, 0);
@@ -311,7 +313,7 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                     };
                     Press(ById<Button>(dialog, "WizardChoiceSelectJson"));
                     Pump(dialog.Dispatcher);
-                    Assert.DoesNotContain(All<Button>(dialog), b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "WizardTryDemoButton");
+                    Assert.Contains("ログイン", ById<Button>(dialog, "WizardChoiceSelectJson").ToolTip?.ToString() ?? "");
                     dialog.Close();
                 };
                 main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: true);
@@ -335,9 +337,9 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                         };
                         Press(ById<Button>(dialog, "WizardChoiceSelectJson"));
                         Pump(dialog.Dispatcher);
-                        // Licensed error dialog was shown (not trial verify view) and choice view rebuilt without trial button.
+                        // Licensed error dialog was shown (not trial verify view) and choice view rebuilt with licensed wording.
                         Assert.Contains(Loc.T("登録できませんでした"), dialogsShown);
-                        Assert.DoesNotContain(All<Button>(dialog), b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "WizardTryDemoButton");
+                        Assert.Contains("ログイン", ById<Button>(dialog, "WizardChoiceSelectJson").ToolTip?.ToString() ?? "");
                         Assert.DoesNotContain(All<Border>(dialog), b => System.Windows.Automation.AutomationProperties.GetAutomationId(b) == "ApiSetupVerifyStageCard");
                         dialog.Close();
                     }
@@ -409,6 +411,617 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
                 CryptDriveWindow.PickClientJsonForTesting = null;
                 GoogleAuth.VerifyClientForTesting.Value = null;
                 StoreLicense.ResetForTesting();
+                Dialogs.ShowForTesting = prevShow;
+                main.AllowClose = true;
+                main.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void FirstLaunch_opens_main_window_directly_with_all_tabs_unlocked_and_PrePurchaseOAuthConfirmDialog_handles_all_three_choices()
+    {
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "first-launch-prepurchase.json");
+        new AppSettings().Save();
+        GoogleAuth.ClientFileForTesting.Value = Path.Combine(_root, "missing-client.json");
+        GoogleAccount.SignedInForTesting.Value = null;
+        GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
+
+        var prevMode = Environment.GetEnvironmentVariable(StoreLicense.ModeVariable);
+        var prevShow = Dialogs.ShowForTesting;
+        try
+        {
+            Environment.SetEnvironmentVariable(StoreLicense.ModeVariable, "unlicensed");
+            StoreLicense.LicensedForTesting.Value = null;
+            StoreLicense.ResetForTesting();
+
+            WindowPagesTests.OnSta(() =>
+            {
+                SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                var main = new CryptDriveWindow(_ => null, () => [])
+                {
+                    ThemeMode = ThemeMode.Light,
+                    ShowActivated = false,
+                    ShowInTaskbar = false,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -20000,
+                    Top = -20000
+                };
+                try
+                {
+                    // 1) First launch opens main window directly on Page.Vaults with ZERO modal popups and all 5 nav tabs unlocked.
+                    var startupPopups = 0;
+                    Dialogs.ShowForTesting = dlg => { startupPopups++; dlg.Close(); };
+                    Assert.False(main.NeedsInitialSetupFirst);
+                    Assert.False(main.ShouldAutoShowGoogleSetupWizard());
+                    main.ShowInitialSetupOrMainWindow();
+                    Assert.Equal(0, startupPopups);
+                    Assert.True(main.IsVisible);
+                    Assert.Equal(CryptDriveWindow.Page.Vaults, main.CurrentPageForTesting);
+                    var navButtons = All<Button>(main).Where(b => b.Tag is CryptDriveWindow.Page).ToList();
+                    Assert.Equal(5, navButtons.Count);
+                    Assert.All(navButtons, b => Assert.True(b.IsEnabled));
+
+                    // Updates page displays simplified unlicensed label.
+                    var updatesPage = main.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                    Assert.Equal("製品版ライセンス：未購入", ById<TextBlock>(updatesPage, "StoreUpdateLicenseStatus").Text);
+
+                    // 2) LicenseOnboardingCard fits at both 924 and 680 DIP with PurchaseLicenseButton, RefreshLicenseButton, OnboardingOpenSetupWizardButton.
+                    foreach (var width in new[] { CryptDriveWindow.DefaultWidth, 680.0 })
+                    {
+                        var page = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, width);
+                        var card = ById<Border>(page, "LicenseOnboardingCard");
+                        Assert.Contains(All<TextBlock>(card), t => t.Text == "体験版（デモドライブをお試しいただけます）");
+                        Assert.Contains("無料の OAuth 設定が必要です", ById<TextBlock>(card, "LicenseOnboardingNotice").Text);
+                        var host = new Window
+                        {
+                            Width = width,
+                            Height = 620,
+                            ThemeMode = ThemeMode.Light,
+                            ShowActivated = false,
+                            ShowInTaskbar = false,
+                            WindowStartupLocation = WindowStartupLocation.Manual,
+                            Left = -20000,
+                            Top = -20000,
+                            Content = page
+                        };
+                        host.Show();
+                        try
+                        {
+                            host.UpdateLayout();
+                            foreach (var id in new[] { "PurchaseLicenseButton", "RefreshLicenseButton", "OnboardingOpenSetupWizardButton" })
+                            {
+                                var btn = ById<Button>(page, id);
+                                Assert.True(btn.ActualWidth > 40, $"{width} DIP: {id} width={btn.ActualWidth}");
+                                var rightEdge = btn.TranslatePoint(new Point(btn.ActualWidth, 0), page).X;
+                                Assert.True(rightEdge <= page.ActualWidth + 1, $"{width} DIP: {id} overflows ({rightEdge:0.0} > {page.ActualWidth:0.0})");
+                            }
+                        }
+                        finally { host.Close(); }
+                    }
+
+                    // 3a) PrePurchaseOAuthConfirmDialog -> Cancel does nothing.
+                    var vaults = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                    var sequence = new List<string>();
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        var id = System.Windows.Automation.AutomationProperties.GetAutomationId(dlg);
+                        sequence.Add(string.IsNullOrEmpty(id) ? dlg.Title : id);
+                        if (id == "PrePurchaseOAuthConfirmDialog")
+                            Press(ById<Button>(dlg, "PrePurchaseCancelButton"));
+                        else
+                            dlg.Close();
+                    };
+                    Press(ById<Button>(vaults, "PurchaseLicenseButton"));
+                    Assert.Equal(["PrePurchaseOAuthConfirmDialog"], sequence);
+                    Assert.False(StoreLicense.IsLicensed);
+
+                    // 3b) PrePurchaseOAuthConfirmDialog -> Try Setup opens GoogleSetupWizardChoiceView without purchasing.
+                    sequence.Clear();
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        var id = System.Windows.Automation.AutomationProperties.GetAutomationId(dlg);
+                        if (id == "PrePurchaseOAuthConfirmDialog")
+                        {
+                            sequence.Add(id);
+                            Press(ById<Button>(dlg, "PrePurchaseTrySetupButton"));
+                        }
+                        else
+                        {
+                            ById<Grid>(dlg, "GoogleSetupWizardChoiceView");
+                            sequence.Add("GoogleSetupWizardChoiceView");
+                            dlg.Close();
+                        }
+                    };
+                    Press(ById<Button>(vaults, "PurchaseLicenseButton"));
+                    Assert.Equal(["PrePurchaseOAuthConfirmDialog", "GoogleSetupWizardChoiceView"], sequence);
+                    Assert.False(StoreLicense.IsLicensed);
+
+                    // 3c) PrePurchaseOAuthConfirmDialog -> Proceed completes purchase even while !GoogleAuth.HasClient,
+                    //     all 5 left-navigation tabs stay unlocked, and SignedOutPrompt opens setup wizard directly!
+                    sequence.Clear();
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        var id = System.Windows.Automation.AutomationProperties.GetAutomationId(dlg);
+                        if (id == "PrePurchaseOAuthConfirmDialog")
+                        {
+                            sequence.Add(id);
+                            Press(ById<Button>(dlg, "PrePurchaseProceedButton"));
+                        }
+                        else if (dlg.Title == Loc.T("製品版ライセンスの購入（テストモード）"))
+                        {
+                            sequence.Add("TestModeConfirm");
+                            Press(ById<Button>(dlg, "ConfirmOkButton"));
+                        }
+                        else
+                        {
+                            sequence.Add(dlg.Title);
+                            dlg.Close();
+                        }
+                    };
+                    Press(ById<Button>(vaults, "PurchaseLicenseButton"));
+                    var deadline = DateTime.UtcNow.AddSeconds(5);
+                    while (!StoreLicense.IsLicensed && DateTime.UtcNow < deadline)
+                    {
+                        var frame = new DispatcherFrame();
+                        Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Background, () => frame.Continue = false);
+                        Dispatcher.PushFrame(frame);
+                    }
+                    Assert.True(StoreLicense.IsLicensed);
+                    Assert.False(GoogleAuth.HasClient);
+                    Assert.Contains("PrePurchaseOAuthConfirmDialog", sequence);
+                    Assert.Contains("TestModeConfirm", sequence);
+
+                    main.Refresh();
+                    var licensedNavButtons = All<Button>(main).Where(b => b.Tag is CryptDriveWindow.Page).ToList();
+                    Assert.Equal(5, licensedNavButtons.Count);
+                    Assert.All(licensedNavButtons, b => Assert.True(b.IsEnabled));
+
+                    // 4) SignedOutPrompt while licensed & !GoogleAuth.HasClient shows setup heading & opens setup wizard directly.
+                    var signedOutPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                    var signedOutCard = ById<Border>(signedOutPage, "SignedOutPrompt");
+                    Assert.Contains(All<TextBlock>(signedOutCard), t => t.Text == "Google ドライブの接続設定が必要です");
+                    var openWizardBtn = ById<Button>(signedOutCard, "OpenAccountSettings");
+                    Assert.Equal("接続設定ウィザードを開く…", Words(openWizardBtn));
+                    var openedWizardFromSignedOut = false;
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        ById<Grid>(dlg, "GoogleSetupWizardChoiceView");
+                        openedWizardFromSignedOut = true;
+                        dlg.Close();
+                    };
+                    Press(openWizardBtn);
+                    Assert.True(openedWizardFromSignedOut);
+
+                    // Once client key exists, SignedOutPrompt switches to direct Google sign-in button.
+                    var clientJson = Path.Combine(_root, "signed-out-client.json");
+                    File.WriteAllText(clientJson, """{"installed":{"client_id":"123.apps.googleusercontent.com","project_id":"p","client_secret":"s"}}""");
+                    GoogleAuth.ClientFileForTesting.Value = clientJson;
+                    var signedOutWithKey = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                    var signedOutCardWithKey = ById<Border>(signedOutWithKey, "SignedOutPrompt");
+                    Assert.Contains(All<TextBlock>(signedOutCardWithKey), t => t.Text == "クラウド アカウントにログインしていません");
+                    Assert.Equal("Google にログイン", Words(ById<Button>(signedOutCardWithKey, "OpenAccountSettings")));
+                }
+                finally
+                {
+                    main.AllowClose = true;
+                    main.Close();
+                }
+            });
+        }
+        finally
+        {
+            Dialogs.ShowForTesting = prevShow;
+            Environment.SetEnvironmentVariable(StoreLicense.ModeVariable, prevMode);
+            StoreLicense.LicensedForTesting.Value = null;
+            StoreLicense.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void PrePurchaseDialog_Wizard_and_OnboardingCard_fit_without_clipping_in_all_12_languages()
+    {
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "all12-layout.json");
+        new AppSettings().Save();
+        GoogleAuth.ClientFileForTesting.Value = Path.Combine(_root, "missing-client.json");
+        GoogleAccount.SignedInForTesting.Value = null;
+        GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
+        StoreLicense.LicensedForTesting.Value = false;
+
+        WindowPagesTests.OnSta(() =>
+        {
+            var prevShow = Dialogs.ShowForTesting;
+            var main = new CryptDriveWindow(_ => null, () => [])
+            {
+                ThemeMode = ThemeMode.Light,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20000,
+                Top = -20000
+            };
+            try
+            {
+                static Rect BoundsIn(FrameworkElement element, System.Windows.Media.Visual root) =>
+                    element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+                foreach (var (code, _) in Loc.Languages.Where(l => l.Code.Length > 0))
+                {
+                    Loc.SetForTesting(code);
+                    UiFonts.Apply(main);
+
+                    // 1) LicenseOnboardingCard at 924 & 680 DIP
+                    foreach (var width in new[] { CryptDriveWindow.DefaultWidth, 680.0 })
+                    {
+                        var page = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, width);
+                        var host = new Window
+                        {
+                            Width = width,
+                            Height = 620,
+                            ThemeMode = ThemeMode.Light,
+                            ShowActivated = false,
+                            ShowInTaskbar = false,
+                            WindowStartupLocation = WindowStartupLocation.Manual,
+                            Left = -20000,
+                            Top = -20000,
+                            Content = page
+                        };
+                        UiFonts.Apply(host);
+                        host.Show();
+                        try
+                        {
+                            host.UpdateLayout();
+                            foreach (var id in new[] { "PurchaseLicenseButton", "RefreshLicenseButton", "OnboardingOpenSetupWizardButton" })
+                            {
+                                var btn = ById<Button>(page, id);
+                                Assert.True(btn.ActualWidth > 40, $"[{code}] {width} DIP: {id} width={btn.ActualWidth}");
+                                var rightEdge = btn.TranslatePoint(new Point(btn.ActualWidth, 0), page).X;
+                                Assert.True(rightEdge <= page.ActualWidth + 1, $"[{code}] {width} DIP: {id} overflows ({rightEdge:0.0} > {page.ActualWidth:0.0})");
+                            }
+                        }
+                        finally { host.Close(); }
+                    }
+
+                    // 2) PrePurchaseOAuthConfirmDialog footer: all 3 buttons fit on a single row with uniform ~32px height and zero overlap/overflow.
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        dlg.ShowActivated = false;
+                        dlg.ShowInTaskbar = false;
+                        dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                        dlg.Left = -20000;
+                        dlg.Top = -20000;
+                        dlg.Show();
+                        try
+                        {
+                            dlg.UpdateLayout();
+                            var cancel = ById<Button>(dlg, "PrePurchaseCancelButton");
+                            var trySetup = ById<Button>(dlg, "PrePurchaseTrySetupButton");
+                            var proceed = ById<Button>(dlg, "PrePurchaseProceedButton");
+                            var cRect = BoundsIn(cancel, dlg);
+                            var tRect = BoundsIn(trySetup, dlg);
+                            var pRect = BoundsIn(proceed, dlg);
+
+                            Assert.True(cRect.Left >= 12, $"[{code}] Cancel left={cRect.Left:0.0}");
+                            Assert.True(cRect.Right + 6 <= tRect.Left, $"[{code}] Cancel({cRect.Right:0.0}) overlaps TrySetup({tRect.Left:0.0})");
+                            Assert.True(tRect.Right + 6 <= pRect.Left, $"[{code}] TrySetup({tRect.Right:0.0}) overlaps Proceed({pRect.Left:0.0})");
+                            Assert.True(pRect.Right <= dlg.ActualWidth - 12, $"[{code}] Proceed overflows ({pRect.Right:0.0} > {dlg.ActualWidth - 12:0.0})");
+                            Assert.True(Math.Abs(cRect.Top - tRect.Top) <= 1.5 && Math.Abs(tRect.Top - pRect.Top) <= 1.5,
+                                $"[{code}] Footer buttons not aligned on one row: cancelY={cRect.Top:0.0}, tryY={tRect.Top:0.0}, proceedY={pRect.Top:0.0}");
+                            Assert.True(cRect.Height is >= 30 and <= 36 && tRect.Height is >= 30 and <= 36 && pRect.Height is >= 30 and <= 36,
+                                $"[{code}] Footer button heights not uniform ~32px: {cRect.Height:0.0}, {tRect.Height:0.0}, {pRect.Height:0.0}");
+                        }
+                        finally { dlg.Close(); }
+                    };
+                    main.PromptUnconfiguredPurchaseChoice();
+
+                    // 3) ShowGoogleSetupWizardDialog at MinWidth (660) & default (780) DIP
+                    Dialogs.ShowForTesting = dlg =>
+                    {
+                        dlg.ShowActivated = false;
+                        dlg.ShowInTaskbar = false;
+                        dlg.WindowStartupLocation = WindowStartupLocation.Manual;
+                        dlg.Left = -20000;
+                        dlg.Top = -20000;
+                        dlg.Show();
+                        try
+                        {
+                            foreach (var width in new[] { dlg.MinWidth, 780.0 })
+                            {
+                                dlg.Width = width;
+                                dlg.UpdateLayout();
+                                var prevRight = BoundsIn(ById<Button>(dlg, "WizardCancelButton"), dlg).Right;
+                                foreach (var id in new[] { "WizardDirectInputLink", "WizardChoiceSelectJson", "WizardChoiceCreateApiKey" })
+                                {
+                                    var bRect = BoundsIn(ById<Button>(dlg, id), dlg);
+                                    Assert.True(bRect.Left >= prevRight - 0.5, $"[{code}] w={width}: {id} left({bRect.Left:0.0}) overlaps prev({prevRight:0.0})");
+                                    Assert.True(bRect.Right <= dlg.ActualWidth - 12, $"[{code}] w={width}: {id} overflows ({bRect.Right:0.0} > {dlg.ActualWidth - 12:0.0})");
+                                    prevRight = bRect.Right;
+                                }
+                            }
+                        }
+                        finally { dlg.Close(); }
+                    };
+                    main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: false);
+                }
+            }
+            finally
+            {
+                Dialogs.ShowForTesting = prevShow;
+                Loc.SetForTesting(Loc.Source);
+                main.AllowClose = true;
+                main.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Wizard_top_band_and_footer_layout_are_consistent_and_fit_without_overflow()
+    {
+        StoreLicense.LicensedForTesting.Value = false;
+        GoogleAuth.ClientFileForTesting.Value = Path.Combine(_root, "missing.json");
+        WindowPagesTests.OnSta(() =>
+        {
+            Loc.SetForTesting(Loc.Source);
+            var previous = Dialogs.ShowForTesting;
+            var main = new CryptDriveWindow(_ => null, () => []) { ThemeMode = ThemeMode.Light, ShowActivated = false };
+            try
+            {
+                static Rect BoundsIn(FrameworkElement element, System.Windows.Media.Visual root) =>
+                    element.TransformToAncestor(root).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
+
+                static void AssertFooterOrderAndFit(Window dlg, string leftId, params string[] rightIds)
+                {
+                    foreach (var width in new[] { dlg.MinWidth, 780.0 })
+                    {
+                        dlg.Width = width;
+                        dlg.UpdateLayout();
+
+                        var leftBtn = ById<Button>(dlg, leftId);
+                        Assert.True(leftBtn.ActualWidth > 40, $"width={width}: {leftId} width={leftBtn.ActualWidth}");
+                        var leftBounds = BoundsIn(leftBtn, dlg);
+                        Assert.True(leftBounds.Left <= 40, $"width={width}: {leftId} not at far left (X={leftBounds.Left:0.0})");
+
+                        var prevRight = leftBounds.Right;
+                        foreach (var id in rightIds)
+                        {
+                            var btn = ById<Button>(dlg, id);
+                            Assert.True(btn.ActualWidth > 40, $"width={width}: {id} width={btn.ActualWidth}");
+                            var bounds = BoundsIn(btn, dlg);
+                            Assert.True(bounds.Left >= prevRight - 0.5, $"width={width}: {id} left ({bounds.Left:0.0}) overlaps previous right ({prevRight:0.0})");
+                            Assert.True(bounds.Right <= dlg.ActualWidth - 16, $"width={width}: {id} overflows right edge ({bounds.Right:0.0} > {dlg.ActualWidth - 16:0.0})");
+                            prevRight = bounds.Right;
+                        }
+                    }
+                    dlg.Width = 780;
+                    dlg.UpdateLayout();
+                }
+
+                static void AssertTopActionBandPresentAndFits(Window dlg)
+                {
+                    foreach (var width in new[] { dlg.MinWidth, 780.0 })
+                    {
+                        dlg.Width = width;
+                        dlg.UpdateLayout();
+                        foreach (var id in new[] { "OpenMuseStoreButton", "CopyMusePromptButton" })
+                        {
+                            var btn = ById<Button>(dlg, id);
+                            Assert.True(btn.ActualWidth > 60, $"width={width}: {id} width={btn.ActualWidth}");
+                            var bounds = BoundsIn(btn, dlg);
+                            Assert.True(bounds.Right <= dlg.ActualWidth - 16, $"width={width}: {id} overflows ({bounds.Right:0.0} > {dlg.ActualWidth - 16:0.0})");
+                        }
+                    }
+                    dlg.Width = 780;
+                    dlg.UpdateLayout();
+                }
+
+                Dialogs.ShowForTesting = dialog =>
+                {
+                    dialog.ShowActivated = false;
+                    dialog.ShowInTaskbar = false;
+                    dialog.WindowStartupLocation = WindowStartupLocation.Manual;
+                    dialog.Left = -20000;
+                    dialog.Top = -20000;
+                    if (Application.Current is null) dialog.FontSize = 14;
+                    dialog.Show();
+                    try
+                    {
+                        // Page 1 (Choice view): top Muse buttons + bottom-left "やめる" + bottom-right "ID を直接入力" < "JSON ファイルを選択…" < "次へ".
+                        ById<Grid>(dialog, "GoogleSetupWizardChoiceView");
+                        var cancelBtn = ById<Button>(dialog, "WizardCancelButton");
+                        Assert.Equal("やめる", Words(cancelBtn));
+                        Assert.True(cancelBtn.IsCancel);
+                        Assert.True(ById<Button>(dialog, "WizardChoiceCreateApiKey").IsDefault);
+                        AssertTopActionBandPresentAndFits(dialog);
+                        AssertFooterOrderAndFit(dialog, "WizardCancelButton", "WizardDirectInputLink", "WizardChoiceSelectJson", "WizardChoiceCreateApiKey");
+
+                        // Muse steps 1..4: top Muse buttons + bottom-left "戻る" + bottom-right "ID を直接入力" < "JSON ファイルを選択…" < "次へ".
+                        Press(ById<Button>(dialog, "WizardChoiceCreateApiKey"));
+                        for (var step = 1; step <= 4; step++)
+                        {
+                            var musePanel = ById<Grid>(dialog, "ApiSetupMusePanel");
+                            Assert.Contains($"{step} / 6", ById<TextBlock>(musePanel, "WizardStepIndicator").Text);
+                            Assert.Equal("戻る", Words(ById<Button>(dialog, "WizardBackButton")));
+                            Assert.True(ById<Button>(dialog, "WizardNextButton").IsDefault);
+                            AssertTopActionBandPresentAndFits(dialog);
+                            AssertFooterOrderAndFit(dialog, "WizardBackButton", "WizardDirectInputLink", "WizardChoiceSelectJson", "WizardNextButton");
+
+                            if (step == 3)
+                            {
+                                // Opening Direct Input from Muse step 3 and pressing Back must return to Muse step 3.
+                                Press(ById<Button>(dialog, "WizardDirectInputLink"));
+                                ById<StackPanel>(dialog, "GoogleSetupWizardDirectInputView");
+                                Press(ById<Button>(dialog, "WizardBackButton"));
+                                var returnedPanel = ById<Grid>(dialog, "ApiSetupMusePanel");
+                                Assert.Contains("3 / 6", ById<TextBlock>(returnedPanel, "WizardStepIndicator").Text);
+                            }
+
+                            if (step == 4)
+                            {
+                                Assert.Contains(All<TextBlock>(musePanel), t => t.Text.Contains("JSON ファイルを選択…", StringComparison.Ordinal));
+                            }
+
+                            Press(ById<Button>(dialog, "WizardNextButton"));
+                        }
+
+                        // Muse step 5: top Muse buttons + bottom-left "戻る" + bottom-right "ID を直接入力" < "JSON ファイルを選択…" (SelectJsonSignInButton).
+                        var musePanel5 = ById<Grid>(dialog, "ApiSetupMusePanel");
+                        Assert.Contains("5 / 6", ById<TextBlock>(musePanel5, "WizardStepIndicator").Text);
+                        Assert.True(ById<Button>(dialog, "SelectJsonSignInButton").IsDefault);
+                        AssertTopActionBandPresentAndFits(dialog);
+                        AssertFooterOrderAndFit(dialog, "WizardBackButton", "WizardDirectInputLink", "SelectJsonSignInButton");
+
+                        // Return to Page 1 and verify clicking "やめる" closes the wizard cleanly.
+                        for (var i = 0; i < 5; i++)
+                            Press(ById<Button>(dialog, "WizardBackButton"));
+                        ById<Grid>(dialog, "GoogleSetupWizardChoiceView");
+                        Assert.True(dialog.IsVisible);
+                        Press(ById<Button>(dialog, "WizardCancelButton"));
+                        Assert.False(dialog.IsVisible);
+                    }
+                    finally
+                    {
+                        if (dialog.IsVisible) dialog.Close();
+                    }
+                };
+                main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: false);
+            }
+            finally
+            {
+                Loc.SetForTesting(Loc.Source);
+                Dialogs.ShowForTesting = previous;
+                main.AllowClose = true;
+                main.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void Licensed_setup_wizard_registers_OAuth_client_immediately_so_SignedOutPrompt_shows_Google_sign_in_even_if_sign_in_dialog_is_cancelled()
+    {
+        AppSettings.PathForTesting.Value = Path.Combine(_root, "settings-immediate-oauth.json");
+        new AppSettings().Save();
+        GoogleAccount.SignedInForTesting.Value = null;
+        GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
+        StoreLicense.LicensedForTesting.Value = true;
+
+        var validJsonPath = Path.Combine(_root, "downloaded-oauth-client.json");
+        File.WriteAllText(validJsonPath, """{"installed":{"client_id":"1234567890-immediate.apps.googleusercontent.com","project_id":"test-proj","client_secret":"test-client-secret"}}""");
+
+        WindowPagesTests.OnSta(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            static void Pump(Dispatcher dispatcher)
+            {
+                var frame = new DispatcherFrame();
+                dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => frame.Continue = false));
+                Dispatcher.PushFrame(frame);
+            }
+
+            var prevShow = Dialogs.ShowForTesting;
+            var main = new CryptDriveWindow(_ => null, () => [])
+            {
+                ThemeMode = ThemeMode.Light,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -20000,
+                Top = -20000
+            };
+
+            try
+            {
+                main.Show();
+
+                // Case 1: Licensed user without OAuth opens wizard from SignedOutPrompt, picks a valid JSON,
+                // cancels/closes the OAuth sign-in dialog before launching the browser, and closes the wizard.
+                var clientStore1 = Path.Combine(_root, "registered-client-1.json");
+                GoogleAuth.ClientFileForTesting.Value = clientStore1;
+                Assert.False(GoogleAuth.HasClient);
+
+                var initialPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                var initialCard = ById<Border>(initialPage, "SignedOutPrompt");
+                Assert.Contains(All<TextBlock>(initialCard), t => t.Text == "Google ドライブの接続設定が必要です");
+                var openWizardBtn = ById<Button>(initialCard, "OpenAccountSettings");
+                Assert.Equal("接続設定ウィザードを開く…", Words(openWizardBtn));
+
+                CryptDriveWindow.PickClientJsonForTesting = _ => validJsonPath;
+                var signInDialogShown = false;
+                Dialogs.ShowForTesting = dlg =>
+                {
+                    if (dlg.Title == Loc.T("Google ドライブの接続設定"))
+                    {
+                        Press(ById<Button>(dlg, "WizardChoiceSelectJson"));
+                        Pump(dlg.Dispatcher);
+                        dlg.Close();
+                    }
+                    else if (dlg.Title == Loc.T("Google アカウントにログイン"))
+                    {
+                        signInDialogShown = true;
+                        // Cancel/close the sign-in guide dialog without clicking browser sign-in.
+                        dlg.Close();
+                    }
+                    else
+                    {
+                        dlg.Close();
+                    }
+                };
+
+                Press(openWizardBtn);
+                Pump(main.Dispatcher);
+
+                Assert.True(signInDialogShown);
+                Assert.True(GoogleAuth.HasClient);
+                var afterJsonPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                var afterJsonCard = ById<Border>(afterJsonPage, "SignedOutPrompt");
+                Assert.Contains(All<TextBlock>(afterJsonCard), t => t.Text == "クラウド アカウントにログインしていません");
+                Assert.Equal("Google にログイン", Words(ById<Button>(afterJsonCard, "OpenAccountSettings")));
+
+                // Case 2: Licensed user without OAuth enters Client ID + Secret directly in the wizard,
+                // cancels/closes the OAuth sign-in dialog, and closes the wizard.
+                var clientStore2 = Path.Combine(_root, "registered-client-2.json");
+                GoogleAuth.ClientFileForTesting.Value = clientStore2;
+                Assert.False(GoogleAuth.HasClient);
+
+                var beforeDirectPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                var openWizardBtn2 = ById<Button>(ById<Border>(beforeDirectPage, "SignedOutPrompt"), "OpenAccountSettings");
+                Assert.Equal("接続設定ウィザードを開く…", Words(openWizardBtn2));
+
+                signInDialogShown = false;
+                Dialogs.ShowForTesting = dlg =>
+                {
+                    if (dlg.Title == Loc.T("Google ドライブの接続設定"))
+                    {
+                        Press(ById<Button>(dlg, "WizardDirectInputLink"));
+                        ById<TextBox>(dlg, "WizardClientIdBox").Text = "9876543210-direct.apps.googleusercontent.com";
+                        ById<SecretBox>(dlg, "WizardClientSecretBox").Password = "direct-client-secret";
+                        Press(ById<Button>(dlg, "WizardDirectSignInButton"));
+                        Pump(dlg.Dispatcher);
+                        dlg.Close();
+                    }
+                    else if (dlg.Title == Loc.T("Google アカウントにログイン"))
+                    {
+                        signInDialogShown = true;
+                        dlg.Close();
+                    }
+                    else
+                    {
+                        dlg.Close();
+                    }
+                };
+
+                Press(openWizardBtn2);
+                Pump(main.Dispatcher);
+
+                Assert.True(signInDialogShown);
+                Assert.True(GoogleAuth.HasClient);
+                var afterDirectPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                var afterDirectCard = ById<Border>(afterDirectPage, "SignedOutPrompt");
+                Assert.Contains(All<TextBlock>(afterDirectCard), t => t.Text == "クラウド アカウントにログインしていません");
+                Assert.Equal("Google にログイン", Words(ById<Button>(afterDirectCard, "OpenAccountSettings")));
+            }
+            finally
+            {
+                CryptDriveWindow.PickClientJsonForTesting = null;
                 Dialogs.ShowForTesting = prevShow;
                 main.AllowClose = true;
                 main.Close();

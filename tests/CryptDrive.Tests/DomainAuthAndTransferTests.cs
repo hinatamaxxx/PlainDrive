@@ -1917,9 +1917,17 @@ public sealed class SisterClientSharingTests : IDisposable
 
             try
             {
-                Assert.True(main.NeedsInitialSetupFirst);
+                // First launch opens the main window directly without auto-popping the sister prompt.
+                Assert.False(main.NeedsInitialSetupFirst);
                 main.ShowInitialSetupOrMainWindow();
+                Assert.False(sawPromptLayout);
+                Assert.True(main.IsVisible);
 
+                // Explicit PromptSisterClientStartupDialog renders cleanly, retries after error, and enables the client.
+                var sister = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcome = main.PromptSisterClientStartupDialog(sister);
+
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.Enabled, outcome);
                 Assert.True(sawPromptLayout);
                 Assert.Single(errorDialogs);
                 Assert.Equal(Loc.T("接続キーを確認できませんでした"), errorDialogs[0]);
@@ -1984,7 +1992,10 @@ public sealed class SisterClientSharingTests : IDisposable
 
             try
             {
-                main.ShowInitialSetupOrMainWindow();
+                var sister = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var outcome = main.PromptSisterClientStartupDialog(sister);
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.ConfigureOtherKey, outcome);
+                main.ShowGoogleSetupWizardDialog(standaloneFirstWindow: false);
                 Assert.True(openedWizardChoice);
                 Assert.Equal("sister-other-id.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
             }
@@ -2039,20 +2050,31 @@ public sealed class SisterClientSharingTests : IDisposable
 
             try
             {
+                // First launch opens the main window directly with zero upfront popups.
                 firstWindow.ShowInitialSetupOrMainWindow();
-                Assert.Equal(1, promptShownCount);
+                Assert.Equal(0, promptShownCount);
                 Assert.True(firstWindow.IsVisible);
                 Assert.False(GoogleAuth.HasClient);
+
+                // Explicit dismissal still records DismissedSisterClientId.
+                var sister = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                var deferOutcome = firstWindow.PromptSisterClientStartupDialog(sister);
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.Later, deferOutcome);
+                Assert.Equal(1, promptShownCount);
                 Assert.Equal("sister-later-id.apps.googleusercontent.com", AppSettings.Load().DismissedSisterClientId);
 
                 // Browse Demo Drive (Page.Vaults), Settings (Page.General), and Account (Page.Account) with real layout measurement.
                 firstWindow.Show(CryptDriveWindow.Page.Vaults);
                 firstWindow.UpdateLayout();
                 var onboardingCard = ById<Border>(firstWindow, "LicenseOnboardingCard");
+                var onboardingPurchaseBtn = ById<Button>(firstWindow, "PurchaseLicenseButton");
                 var onboardingImportBtn = ById<Button>(firstWindow, "OnboardingImportSisterClientButton");
                 var onboardingWizardBtn = ById<Button>(firstWindow, "OnboardingOpenSetupWizardButton");
+                var onboardingRestoreBtn = ById<Button>(firstWindow, "RefreshLicenseButton");
+                AssertFitsHorizontally(onboardingPurchaseBtn, onboardingCard);
                 AssertFitsHorizontally(onboardingImportBtn, onboardingCard);
                 AssertFitsHorizontally(onboardingWizardBtn, onboardingCard);
+                AssertFitsHorizontally(onboardingRestoreBtn, onboardingCard);
 
                 firstWindow.Show(CryptDriveWindow.Page.General);
                 firstWindow.UpdateLayout();
@@ -2253,6 +2275,9 @@ public sealed class SisterClientSharingTests : IDisposable
             {
                 firstWindow.ShowInitialSetupOrMainWindow();
                 Assert.True(firstWindow.IsVisible);
+                AssertAllNavButtonsEnabled(firstWindow);
+                var sister = Assert.IsType<Google.SisterClientInfo>(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+                Assert.Equal(CryptDriveWindow.SisterPromptOutcome.Later, firstWindow.PromptSisterClientStartupDialog(sister));
                 AssertAllNavButtonsEnabled(firstWindow);
             }
             finally
