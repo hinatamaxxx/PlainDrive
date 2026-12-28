@@ -1183,42 +1183,51 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
         Assert.Equal(plainFile, plainResolved);
 
         // 2) TrayApplication former sync-root lifecycle helpers (PreRegisterFormerRoots / RefreshSurvivingBridges / CollectShutdownHideTargets)
-        var rootA = Path.Combine(_root, "sync-a");
-        var rootB = Path.Combine(_root, "sync-b");
-        Directory.CreateDirectory(rootA);
-        Directory.CreateDirectory(rootB);
-        var v1 = new VaultProfile { Id = "v1", Name = "Drive A", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
-        var v1Renamed = new VaultProfile { Id = "v1", Name = "Drive A2", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
-        var v2 = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = false };
-        var v2Usb = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = true };
+        var prevDriver = DokanUsbDriveProvider.DriverInstalledForTesting.Value;
+        DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+        try
+        {
+            var rootA = Path.Combine(_root, "sync-a");
+            var rootB = Path.Combine(_root, "sync-b");
+            Directory.CreateDirectory(rootA);
+            Directory.CreateDirectory(rootB);
+            var v1 = new VaultProfile { Id = "v1", Name = "Drive A", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
+            var v1Renamed = new VaultProfile { Id = "v1", Name = "Drive A2", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
+            var v2 = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = false };
+            var v2Usb = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = true };
 
-        using var cts1 = new CancellationTokenSource();
-        using var cts2 = new CancellationTokenSource();
-        var b1 = new TrayApplication.Bridge(v1, virtualUsb: false, cts1, Task.CompletedTask);
-        var b2 = new TrayApplication.Bridge(v2, virtualUsb: false, cts2, Task.CompletedTask);
-        var wanted = new Dictionary<string, VaultProfile> { ["v1"] = v1Renamed, ["v2"] = v2Usb };
-        TrayApplication.RefreshSurvivingBridges([b1, b2], new HashSet<TrayApplication.Bridge> { b2 }, new HashSet<TrayApplication.Bridge>(), wanted);
-        Assert.Equal("Drive A2", b1.Vault.Name);
-        Assert.False(b1.DeferredVirtualUsb);
+            using var cts1 = new CancellationTokenSource();
+            using var cts2 = new CancellationTokenSource();
+            var b1 = new TrayApplication.Bridge(v1, virtualUsb: false, cts1, Task.CompletedTask);
+            var b2 = new TrayApplication.Bridge(v2, virtualUsb: false, cts2, Task.CompletedTask);
+            var wanted = new Dictionary<string, VaultProfile> { ["v1"] = v1Renamed, ["v2"] = v2Usb };
+            TrayApplication.RefreshSurvivingBridges([b1, b2], new HashSet<TrayApplication.Bridge> { b2 }, new HashSet<TrayApplication.Bridge>(), wanted);
+            Assert.Equal("Drive A2", b1.Vault.Name);
+            Assert.False(b1.DeferredVirtualUsb);
 
-        var pending = new Dictionary<(string VaultId, string FormerRootUpper), TrayApplication.PendingFormerRoot>();
-        TrayApplication.PreRegisterFormerRoots([b2], wanted, pending);
-        Assert.Single(pending);
+            var pending = new Dictionary<(string VaultId, string FormerRootUpper), TrayApplication.PendingFormerRoot>();
+            TrayApplication.PreRegisterFormerRoots([b2], wanted, pending);
+            Assert.Single(pending);
 
-        var gate = new object();
-        var providers = new System.Collections.Concurrent.ConcurrentDictionary<string, CloudFilesProvider>();
-        var targets = TrayApplication.CollectShutdownHideTargets(
-            [b1, b2], [b2], [.. pending.Values], gate, providers,
-            isRegistered: _ => false, directoryExists: Directory.Exists);
-        Assert.Contains(targets, t => t.VaultId == "v2");
+            var gate = new object();
+            var providers = new System.Collections.Concurrent.ConcurrentDictionary<string, CloudFilesProvider>();
+            var targets = TrayApplication.CollectShutdownHideTargets(
+                [b1, b2], [b2], [.. pending.Values], gate, providers,
+                isRegistered: _ => false, directoryExists: Directory.Exists);
+            Assert.Contains(targets, t => t.VaultId == "v2");
 
-        var bridgesMap = new Dictionary<string, TrayApplication.Bridge> { ["v1"] = b1 };
-        Assert.False(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
-            new TrayApplication.PendingFormerRoot("v2", rootB, "Drive B"),
-            () => true, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
-        Assert.True(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
-            new TrayApplication.PendingFormerRoot("v2", Path.Combine(_root, "gone"), "Drive B"),
-            () => false, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
+            var bridgesMap = new Dictionary<string, TrayApplication.Bridge> { ["v1"] = b1 };
+            Assert.False(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
+                new TrayApplication.PendingFormerRoot("v2", rootB, "Drive B"),
+                () => true, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
+            Assert.True(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
+                new TrayApplication.PendingFormerRoot("v2", Path.Combine(_root, "gone"), "Drive B"),
+                () => false, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
+        }
+        finally
+        {
+            DokanUsbDriveProvider.DriverInstalledForTesting.Value = prevDriver;
+        }
     }
 
     private sealed class BlockingListBackend(TaskCompletionSource entered, Task release) : IVaultBackend
