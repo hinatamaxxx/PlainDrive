@@ -420,7 +420,30 @@ public sealed class TrayFlyoutWindow : Window
     /// selected; otherwise a file in its program and a folder in Windows Explorer. When it is gone, its folder opens (or a
     /// message says it is not there).
     /// </summary>
-    internal static void OpenOnPc(string path, bool select)
+    internal static ProcessStartInfo? ResolveOpenOnPcStartInfo(string path, bool select)
+    {
+        if (SystemPrograms.HasAlternateDataStreamOrSchemeColon(path))
+            return null;
+        var isFile = File.Exists(path);
+        var there = isFile || Directory.Exists(path);
+        if (there && select)
+            // (by its full path; the path one argument of its own, never put together into a command line)
+            return SystemPrograms.Explorer("/select,", path);
+        if (there)
+        {
+            if (isFile && SystemPrograms.IsInternetShortcutPath(path))
+                return SystemPrograms.TryReadSafeHttpsShortcut(path, out var httpsUrl)
+                    ? new ProcessStartInfo(httpsUrl) { UseShellExecute = true }
+                    : SystemPrograms.Explorer("/select,", path);
+            return new ProcessStartInfo(path) { UseShellExecute = true };
+        }
+        if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder)
+            && !SystemPrograms.HasAlternateDataStreamOrSchemeColon(folder))
+            return new ProcessStartInfo(folder) { UseShellExecute = true };
+        return null;
+    }
+
+    internal static void OpenOnPc(string path, bool select = false)
     {
         if (ExecuteOpenOnPc(path, select) is { } dialog)
             Dialogs.Message(null, dialog.Title, dialog.Message);
@@ -447,17 +470,10 @@ public sealed class TrayFlyoutWindow : Window
     {
         try
         {
-            var isFile = File.Exists(path);
-            var there = isFile || Directory.Exists(path);
-            if (there && (select || (isFile && Vault.DriveNameCodec.IsInternetShortcutPath(path))))
-                // (by its full path; the path one argument of its own, never put together into a command line)
-                Process.Start(SystemPrograms.Explorer("/select,", path));
-            else if (there)
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
-            else if (Path.GetDirectoryName(path) is { } folder && Directory.Exists(folder))
-                Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-            else
+            var startInfo = ResolveOpenOnPcStartInfo(path, select);
+            if (startInfo is null)
                 return (Loc.T("見つかりません"), Loc.F("「{0}」が見つかりません。移動または削除された可能性があります。", path));
+            Process.Start(startInfo);
             return null;
         }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)

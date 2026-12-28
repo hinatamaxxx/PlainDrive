@@ -154,6 +154,113 @@ public sealed class ChaosResiliencePortTests : IDisposable
     }
 
     [Fact]
+    public void SyncState_consecutive_parent_ward_moves_are_not_dropped_during_unread_compression()
+    {
+        // 1) Pure RecordOpInto + ApplyOp verification: Move("a/b", "a") twice shifts "a/b/b/x.txt" -> "a/b/x.txt" -> "a/x.txt".
+        var baseline = new SyncBaseline("v-move", "obj-1", "rev-1", "AA", 10, "f1");
+        var log = new List<SyncState.PendingOp>();
+        var parentWard = new SyncState.PendingOp(SyncState.PendingOpKind.Move, "a/b", TargetPath: "a");
+        SyncState.RecordOpInto(log, in parentWard);
+        SyncState.RecordOpInto(log, in parentWard);
+        Assert.Equal(2, log.Count);
+
+        var baselines = new Dictionary<string, SyncBaseline>(StringComparer.OrdinalIgnoreCase) { ["a/b/b/x.txt"] = baseline };
+        var copies = new Dictionary<string, KeptCopy>(StringComparer.OrdinalIgnoreCase);
+        foreach (var op in log)
+            SyncState.ApplyOp(baselines, copies, in op);
+        Assert.True(baselines.ContainsKey("a/x.txt"));
+        Assert.False(baselines.ContainsKey("a/b/x.txt"));
+        Assert.False(baselines.ContainsKey("a/b/b/x.txt"));
+
+        // Child-ward overlap Move("a", "a/b") twice is also preserved, while disjoint Move("x", "y") twice deduplicates to 1.
+        var childLog = new List<SyncState.PendingOp>();
+        var childWard = new SyncState.PendingOp(SyncState.PendingOpKind.Move, "a", TargetPath: "a/b");
+        SyncState.RecordOpInto(childLog, in childWard);
+        SyncState.RecordOpInto(childLog, in childWard);
+        Assert.Equal(2, childLog.Count);
+
+        var disjointLog = new List<SyncState.PendingOp>();
+        var disjoint = new SyncState.PendingOp(SyncState.PendingOpKind.Move, "x", TargetPath: "y");
+        SyncState.RecordOpInto(disjointLog, in disjoint);
+        SyncState.RecordOpInto(disjointLog, in disjoint);
+        Assert.Single(disjointLog);
+
+        // 2) End-to-end SyncState file-lock Unread -> double Move("a/b", "a") -> unlock -> Flush replay.
+        Directory.CreateDirectory(_root);
+        var syncFile = Path.Combine(_root, "move-parent-ward.sync");
+        using (var init = new SyncState(syncFile, "v-move", flushDelay: TimeSpan.Zero))
+            init.SetBaseline("a/b/b/x.txt", baseline, flushNow: true);
+
+        using (var locker = new FileStream(syncFile, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            using var unread = new SyncState(syncFile, "v-move", flushDelay: TimeSpan.FromHours(1));
+            Assert.Equal(RecordRead.Unread, unread.State);
+            unread.Move("a/b", "a", flushNow: false);
+            unread.Move("a/b", "a", flushNow: false);
+            Assert.Equal(2, unread.PendingCount);
+
+            locker.Dispose();
+            unread.Flush();
+            Assert.Equal(RecordRead.Read, unread.State);
+            Assert.True(unread.TryGetKnownBaseline("a/x.txt", out var moved));
+            Assert.Equal("obj-1", moved?.RemoteId);
+            Assert.True(unread.TryGetKnownBaseline("a/b/x.txt", out var mid));
+            Assert.Null(mid);
+            Assert.True(unread.TryGetKnownBaseline("a/b/b/x.txt", out var orig));
+            Assert.Null(orig);
+        }
+    }
+
+    [Fact]
+    public async Task LocalDeletedAsync_failure_records_failed_directory_and_activity()
+    {
+        var folder = Path.Combine(_root, "local-deleted-fail");
+        var sub = Path.Combine(folder, "Docs");
+        Directory.CreateDirectory(sub);
+        var file = Path.Combine(sub, "note.txt");
+        File.WriteAllText(file, "payload");
+
+        var vault = new FailingDeleteVault("Docs/note.txt");
+        var activity = new ActivityLog();
+        using var provider = new CloudFilesProvider(folder, vault)
+        {
+            VaultId = "v-del-fail",
+            BaselineFile = Path.Combine(_root, "del-fail.sync"),
+            SyncStateFlushDelay = TimeSpan.Zero,
+            Activity = activity
+        };
+        provider.SyncState.SetBaseline("Docs/note.txt", new SyncBaseline("v-del-fail", "obj-1", "rev-1", null, 7, null), flushNow: true);
+
+        File.Delete(file);
+        await provider.LocalDeletedAsync(file);
+
+        Assert.Contains("Docs", provider.FailedDirectoriesForTesting);
+        var failed = Assert.Single(activity.Snapshot(), r => r.Kind == CryptDrive.Upload.ActivityKind.Failed);
+        Assert.Equal("v-del-fail", failed.VaultId);
+        Assert.Equal("Docs/note.txt", failed.Path);
+        Assert.Equal("Docs", failed.Folder);
+        Assert.False(failed.IsDirectory);
+        Assert.False(string.IsNullOrWhiteSpace(failed.ErrorMessage));
+    }
+
+    private sealed class FailingDeleteVault(string targetPath) : IVaultBackend
+    {
+        private readonly VaultEntry _entry = new(targetPath, false, 7, DateTimeOffset.UtcNow, "rev-1", "obj-1");
+        public VaultIndex Index { get; } = new();
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken cancellationToken = default) => Task.FromResult<IReadOnlyList<VaultEntry>>([]);
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default) => Task.FromResult(0);
+        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default) => throw new IOException("simulated remote delete failure");
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool> ReplaceAsync(string sourcePath, string targetPath, string? expectedVersion, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+            Task.FromResult<VaultEntry?>(string.Equals(vaultPath, _entry.Path, StringComparison.OrdinalIgnoreCase) ? _entry : null);
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
     public void TransferQueue_SaturatingAdd_clamps_negatives_and_saturates_at_long_MaxValue()
     {
         Assert.Equal(30L, TransferQueue.SaturatingAdd(10L, 20L));

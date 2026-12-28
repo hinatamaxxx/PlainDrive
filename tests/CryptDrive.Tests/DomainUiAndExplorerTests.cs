@@ -1782,7 +1782,7 @@ public sealed class TransferWindowTests
             {
                 Assert.Null(settingsWindow.TaskbarItemInfo);
                 Assert.NotNull(explorer.TaskbarItemInfo);
-                Assert.Equal((TaskbarItemProgressState.None, 0d), explorer.TaskbarProgressForTesting);
+                Assert.Equal((TaskbarItemProgressState.None, 0d), (explorer.TaskbarItemInfo!.ProgressState, explorer.TaskbarItemInfo.ProgressValue));
 
                 var job = queue.Enqueue(new TransferJob("b.txt をアップロード", "文書", (_, _) => finish.Task, "vault"));
                 PumpUntil(() => job.State == TransferState.Running);
@@ -2935,6 +2935,7 @@ public sealed class UiInteractionTests
     /// language.
     /// </summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy src text scan checking third-party password manager names are absent.")]
     public void NoPasswordManagerIsNamedAnywhereInTheApp()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);

@@ -148,7 +148,7 @@ example := @multi_generation_pending_preserves_all_accepted_edits
   guardedDelete sub replacedAnc == .rejectedUnsafe &&
   guardedDelete sub cleanDir == .executed [20]
 
--- 4. LicenseAndSisterKeyContract: 2:error -> 1:granted, purchase grace, 4-cond NavPage lock, Settings verify gate
+-- 4. LicenseAndSisterKeyContract: 2:error -> 1:granted, purchase grace, v1.1.9 direct-launch open nav, inline sister-key offer & Settings verify gate
 #guard
   let s1 := runLicenseEvents initialLicenseState
     [ ⟨2, .networkOrComError⟩
@@ -167,21 +167,25 @@ example := @multi_generation_pending_preserves_all_accepted_edits
       hasUnreadSession := false, hasRegisteredVaults := false
       sisterClient := some 101, dismissedSisterClient := none, isLicensed := false }
   let sLic : SisterKeyState := { sTrial with isLicensed := true }
-  let sLicUnread : SisterKeyState := { sLic with hasUnreadSession := true }
-  let sLicVaults : SisterKeyState := { sLic with hasRegisteredVaults := true }
   let sDef := stepSisterKey sLic .startupDefer
   let sFail := stepSisterKey sDef (.activateFromSettings false)
-  let sOk   := stepSisterKey sDef (.activateFromSettings true)
+  let sNew  := stepSisterKey sDef (.updateSisterClient (some 202))
+  let sOk   := stepSisterKey sNew (.activateFromSettings true)
   isNavLocked sTrial .account == false &&
   isNavLocked sLic .vaults == false &&
-  isNavLocked sLic .account == true &&
-  isNavLocked sLicUnread .account == false &&
-  isNavLocked sLicVaults .account == false &&
+  isNavLocked sLic .account == false &&
+  shouldAutoPrompt sLic == false &&
+  shouldAutoPrompt sTrial == false &&
+  isSisterOfferable sLic == true &&
+  isSisterOfferable sTrial == true &&
+  isSisterOfferable sDef == false &&
+  isSisterOfferable sNew == true &&
   isNavLocked sDef .account == false &&
   sFail.ownClientConfigured == false &&
   sFail.dismissedSisterClient == some 101 &&
   sOk.ownClientConfigured == true &&
-  sOk.dismissedSisterClient == none
+  sOk.dismissedSisterClient == none &&
+  isSisterOfferable sOk == false
 
 -- 5. CryptomatorChunkArithmetic: Format 8 constants, bijection, 29-byte jump, 28 forbidden gaps, Range Read, Int64 domain
 #guard headerSize == 68
@@ -284,7 +288,8 @@ example := @multi_generation_pending_preserves_all_accepted_edits
 #guard (layoutDialogFooter 680 [260, 220, 210]).orientation == .verticalUniform
 #guard (layoutDialogFooter 680 [260, 220, 210]).buttons.map (·.height) == [32, 32, 32]
 #guard projectOnboardingCardLayout true false == .horizontal3Col true true [.restoreLink, .purchaseAccentButton]
-#guard projectOnboardingCardLayout false true == .stackedRow1Col1 true true [.importSisterKeyButton, .setupWizardButton]
+#guard projectOnboardingCardLayout false false == .stackedRow1Col1 true true [.purchaseAccentButton, .setupWizardButton, .restoreLink]
+#guard projectOnboardingCardLayout false true == .stackedRow1Col1 true true [.purchaseAccentButton, .importSisterKeyButton, .setupWizardButton, .restoreLink]
 #guard fittedSize 1120 720 500 340 1366 720 == { width := 1120, height := 704 }
 #guard (projectVaultsInteraction { licensed := true, apiVerified := true, hasSisterKey := false, activeAccountGroups := 1 } [.clickSettings 1]).presentation == some (.modalWindow 640)
 #guard (projectVaultsInteraction { licensed := false, apiVerified := true, hasSisterKey := false, activeAccountGroups := 0 } [.clickSettings 1]).presentation == some .upgradePromptDialog

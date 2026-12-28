@@ -1645,13 +1645,10 @@ public sealed class SisterClientSharingTests : IDisposable
         GoogleAuth.SisterClientCandidatesForTesting.Value = null;
         GoogleAuth.VerifyClientForTesting.Value = null;
         DriveSpace.SetForTesting(null);
-        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
         CryptDriveWindow.EnableStandaloneClosePromptForTesting.Value = false;
         CryptDriveWindow.OpenBrowserForTesting.Value = null;
-        CryptDriveWindow.OpenExplorerFolderForTesting = null;
         CryptDriveWindow.PickClientJsonForTesting = null;
         Dialogs.ShowForTesting = null;
-        DemoVault.InstantDownloadForTesting = false;
         DemoVault.ResetDownloads();
         NativeUnlock.ResetForTesting();
         Loc.SetForTesting(Loc.Source);

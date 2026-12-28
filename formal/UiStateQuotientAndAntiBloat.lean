@@ -14,10 +14,12 @@ Formally proves:
    - `AuthFlowStage` (5 states: `idle`, `pickingJson`, `verifyingClient`, `signingIn`, `signInRetryable`):
      `authFlowStage_eliminates_11_invalid_states` (11 of 16 Cartesian bool states eliminated),
      `authFlowStage_lower_bound_ge_5`.
-   - `SetupPromptStage` (3 states: `eligible`, `shown`, `deferredToDemo`):
-     `setupPromptStage_lower_bound_ge_3`.
    - `DriveVaultsStage` (3 states: `idle`, `searching`, `importing`):
      `driveVaultsStage_lower_bound_ge_3`.
+   - `direct_launch_eliminates_setup_prompt_stage` (`v1.1.9`):
+     proves that direct main-window launch collapses startup prompt Myhill–Nerode quotient
+     to cardinality `1`, proving the legacy 3-state `SetupPromptStage` has `StateSlack 1 3 = 2`
+     ghost/bloat states and is eliminated cleanly.
 
 3. **Meta-Theorems on Independent Concurrency & Global Anti-Bloat Optimality**:
    - `independent_guards_exponential_lower_bound (n : Nat)`:
@@ -198,13 +200,7 @@ theorem authFlowStage_lower_bound_ge_5 (n : Nat) (hn : n < 5) :
   have b5 := (enc .signInRetryable).isLt
   omega
 
-/-! ## Section 4: `SetupPromptStage` (3 States) & `DriveVaultsStage` (3 States) Minimality -/
-
-inductive SetupPromptStage where
-  | eligible
-  | shown
-  | deferredToDemo
-  deriving DecidableEq, Repr
+/-! ## Section 4: `DriveVaultsStage` (3 States) Minimality -/
 
 inductive DriveVaultsStage where
   | idle
@@ -212,32 +208,10 @@ inductive DriveVaultsStage where
   | importing
   deriving DecidableEq, Repr
 
-def observeSetupPrompt : SetupPromptStage → Bool × Bool
-  | .eligible       => (false, false)
-  | .shown          => (true,  false)
-  | .deferredToDemo => (false, true)
-
 def observeDriveVaults : DriveVaultsStage → Bool × Bool
   | .idle      => (false, false)
   | .searching => (true,  false)
   | .importing => (false, true)
-
-theorem setupPromptStage_lower_bound_ge_3 (n : Nat) (hn : n < 3) :
-    ¬ ∃ (enc : SetupPromptStage → Fin n) (obs : Fin n → Bool × Bool),
-        ∀ s, obs (enc s) = observeSetupPrompt s := by
-  intro ⟨enc, obs, hOk⟩
-  have hNe : ∀ s₁ s₂ : SetupPromptStage, s₁ ≠ s₂ → (enc s₁).val ≠ (enc s₂).val := by
-    intro s₁ s₂ hne hEq
-    have hO := congrArg obs (Fin.ext hEq)
-    rw [hOk s₁, hOk s₂] at hO
-    cases s₁ <;> cases s₂ <;> first | exact absurd rfl hne | exact absurd hO (by decide)
-  have h12 := hNe .eligible .shown (by decide)
-  have h13 := hNe .eligible .deferredToDemo (by decide)
-  have h23 := hNe .shown .deferredToDemo (by decide)
-  have b1 := (enc .eligible).isLt
-  have b2 := (enc .shown).isLt
-  have b3 := (enc .deferredToDemo).isLt
-  omega
 
 theorem driveVaultsStage_lower_bound_ge_3 (n : Nat) (hn : n < 3) :
     ¬ ∃ (enc : DriveVaultsStage → Fin n) (obs : Fin n → Bool × Bool),
@@ -454,6 +428,28 @@ theorem anti_bloat_unique_global_optimum (M S : Nat) :
       have h1 := fin_injective_le enc hEncInj
       have h2 := fin_injective_le dec hDecInj
       omega
+
+/-- In `v1.1.9`, first launch opens the main window directly without auto-popping a blocking wizard.
+    The startup prompt observation is constant (`false`), collapsing its Myhill–Nerode minimal
+    quotient to cardinality `1` (`Fin 1`). -/
+def directLaunchStartupObs (_legacyStage : Fin 3) : Bool := false
+
+/-- **`SetupPromptStage` Deletion Theorem (`v1.1.9`)**:
+    When startup unconditionally opens the main window without auto-prompting, the Myhill–Nerode
+    quotient of startup prompt state has cardinality `1` (`ZeroStateSlack 1 1`), and retaining a
+    3-state `SetupPromptStage` enum yields `StateSlack 1 3 = 2` redundant ghost states — proving
+    `SetupPromptStage` is pure dead bloat and must be deleted. -/
+theorem direct_launch_eliminates_setup_prompt_stage :
+    (∀ s₁ s₂ : Fin 3, directLaunchStartupObs s₁ = directLaunchStartupObs s₂) ∧
+    (∃ (enc : Fin 1 → Fin 1) (dec : Fin 1 → Fin 1),
+        ZeroStateSlack 1 1 enc dec) ∧
+    StateSlack 1 3 = 2 ∧
+    (∀ (enc : Fin 1 → Fin 3) (dec : Fin 3 → Fin 1),
+        FaithfulSpec 1 3 enc dec →
+        ∃ s : Fin 3, enc (dec s) ≠ s) := by
+  refine ⟨fun _ _ => rfl, ?_, rfl, ?_⟩
+  · exact (anti_bloat_unique_global_optimum 1 1).2.2.mp rfl
+  · exact ((anti_bloat_unique_global_optimum 1 3).2.1 (by omega)).2
 
 /-- A branch `b : Fin B` of a decision table `(classify : Input → Fin B, table : Fin B → Out)` is
     essential (`BranchEssential`) if some reachable input `x` hits branch `b`. -/

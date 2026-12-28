@@ -23,8 +23,6 @@ internal static class DemoVault
         SeedDefaultPrefetchedLocked();
     }
 
-    internal static bool InstantDownloadForTesting { get; set; }
-
     public static bool IsDemoLocation(string? location) =>
         !string.IsNullOrEmpty(location)
         && location.StartsWith(LocationScheme + ":", StringComparison.Ordinal);

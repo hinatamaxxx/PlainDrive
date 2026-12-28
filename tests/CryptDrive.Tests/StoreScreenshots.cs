@@ -25,6 +25,7 @@ namespace CryptDrive.Tests;
 /// <c>PLAINDRIVE_STORE_SHOTS_LANGS</c>) is set.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[LegacyArchiveVerification(TestAntiPattern.AP2_MediaGeneratorInTests, "Microsoft Store screenshot generator; opt-in via PLAINDRIVE_STORE_SHOTS.")]
 public sealed class StoreScreenshots : IDisposable
 {
     private const string FolderVariable = "PLAINDRIVE_STORE_SHOTS";
@@ -318,7 +319,6 @@ public sealed class StoreScreenshots : IDisposable
                     Loc.SetForTesting(Loc.Source);
                     ShellIcons.TypeNameForTesting = null;
                     CryptDriveWindow.ShownFolderForTesting = null;
-                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                     NativeUnlock.ResetForTesting();
                 }
             });
@@ -410,7 +410,6 @@ public sealed class StoreScreenshots : IDisposable
         {
             [myDrive.Id] = 'Z'
         };
-        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
         CryptDriveWindow.ShownFolderForTesting = shown =>
             shown.Replace(explorerParent, @"C:\Users\you\PlainDrive", StringComparison.OrdinalIgnoreCase);
 

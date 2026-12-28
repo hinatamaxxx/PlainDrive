@@ -2077,10 +2077,11 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             }
 
             EnsureCanonicalWindowsName(segment);
+            var preExistingFolderIds = snapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
             DriveItem created;
             try
             {
-                created = await _api.CreateFolderAsync(currentFolderId, DriveNameCodec.ToDriveName(segment), cancellationToken).ConfigureAwait(false);
+                created = await _api.CreateFolderAsync(currentFolderId, DriveNameCodec.ToDriveName(segment), cancellationToken, preExistingFolderIds).ConfigureAwait(false);
             }
             catch (DriveApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
             {
@@ -2734,6 +2735,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         || string.Equals(BaseWindowsNameFor(c), dstBaseWindowsName, StringComparison.OrdinalIgnoreCase)));
 
             DriveItem updated;
+            var sourceTrashed = true;
             if (!hasDuplicateSibling)
             {
                 updated = await _api.UpdateAsync(
@@ -2752,6 +2754,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 var liveSrc = await _api.GetIncludingTrashAsync(src.Child.Item.Id, cancellationToken).ConfigureAwait(false);
                 if (liveSrc is null || liveSrc.Trashed || liveSrc.IsFolder)
                     return false;
+                var liveSrcVersion = VersionToken(liveSrc);
 
                 Action<DriveItem?>? verifyBeforeRetry = null;
                 Func<Task>? beforeFinalChunk = null;
@@ -2827,7 +2830,24 @@ public sealed class PassthroughDriveBackend : IVaultBackend
 
                 if (updated.Trashed) return false;
 
-                await _api.TrashAsync(liveSrc.Id, cancellationToken).ConfigureAwait(false);
+                // Verify the source file was NOT modified concurrently before trashing it so concurrent edits are never lost.
+                var currentSrc = await _api.GetIncludingTrashAsync(liveSrc.Id, cancellationToken).ConfigureAwait(false);
+                var sourceUnchanged = currentSrc is not null
+                    && !currentSrc.Trashed
+                    && !currentSrc.IsFolder
+                    && currentSrc.Size == liveSrc.Size
+                    && currentSrc.Version == liveSrc.Version
+                    && string.Equals(currentSrc.Md5Checksum, liveSrc.Md5Checksum, StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(VersionToken(currentSrc), liveSrcVersion, StringComparison.Ordinal)
+                    && string.Equals(currentSrc.ParentId, liveSrc.ParentId, StringComparison.Ordinal);
+                if (sourceUnchanged)
+                {
+                    await _api.TrashAsync(liveSrc.Id, cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    sourceTrashed = false;
+                }
             }
 
             var replacedEntry = new VaultEntry(dst.CanonicalPath, false, updated.Size, ToUtcOffset(updated.ModifiedUtc), VersionToken(updated), updated.Id);
@@ -2835,7 +2855,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             {
                 InvalidateDirectoryCore(src.ParentPath);
                 InvalidateDirectoryCore(dst.ParentPath);
-                DropSubtreeCachesCore(src.CanonicalPath);
+                if (sourceTrashed) DropSubtreeCachesCore(src.CanonicalPath);
                 DropSubtreeCachesCore(dst.CanonicalPath);
 
                 _idToPath[updated.Id] = dst.CanonicalPath;
@@ -2935,7 +2955,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 EnsureCanonicalWindowsName(destLeaf);
                 rootFolderDriveName = DriveNameCodec.ToDriveName(destLeaf);
             }
-            var rootCopy = await _api.CreateFolderAsync(destParentId, rootFolderDriveName, cancellationToken).ConfigureAwait(false);
+            var preExistingDestIds = destSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
+            var rootCopy = await _api.CreateFolderAsync(destParentId, rootFolderDriveName, cancellationToken, preExistingDestIds).ConfigureAwait(false);
             try
             {
                 var queue = new Queue<(string SrcFolderId, string DstFolderId, int Depth)>();
@@ -2947,12 +2968,14 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         throw new PathTooLongException();
 
                     var rawChildren = await _api.ListAsync(current.SrcFolderId, cancellationToken).ConfigureAwait(false);
+                    var createdSubIds = new HashSet<string>(StringComparer.Ordinal);
                     foreach (var child in rawChildren)
                     {
                         if (child.Trashed || DriveNameCodec.IsGoogleShortcut(child.MimeType)) continue;
                         if (child.IsFolder)
                         {
-                            var subCopy = await _api.CreateFolderAsync(current.DstFolderId, child.Name, cancellationToken).ConfigureAwait(false);
+                            var subCopy = await _api.CreateFolderAsync(current.DstFolderId, child.Name, cancellationToken, createdSubIds).ConfigureAwait(false);
+                            createdSubIds.Add(subCopy.Id);
                             queue.Enqueue((child.Id, subCopy.Id, current.Depth + 1));
                         }
                         else
@@ -2971,7 +2994,10 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             }
             catch
             {
-                try { await _api.TrashAsync(rootCopy.Id, CancellationToken.None).ConfigureAwait(false); } catch { }
+                if (!preExistingDestIds.Contains(rootCopy.Id))
+                {
+                    try { await _api.TrashAsync(rootCopy.Id, CancellationToken.None).ConfigureAwait(false); } catch { }
+                }
                 InvalidateDirectory(canonicalDestParent);
                 throw;
             }

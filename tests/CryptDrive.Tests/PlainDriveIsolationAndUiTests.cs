@@ -76,6 +76,7 @@ public sealed class PlainDriveIsolationAndUiTests : IDisposable
     // ---------------------------------------------------------------- 1. 100% CryptDrive Isolation
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy manifest/src text check verifying OS boundary isolation from CryptDrive.")]
     public void Every_OS_boundary_path_mutex_scheme_env_and_manifest_is_100_percent_isolated_from_CryptDrive()
     {
         static void AssertIsolated(string label, string value, string expectedToken)
@@ -1185,6 +1186,123 @@ public sealed class PlainDriveIsolationAndUiTests : IDisposable
                 window.Close();
             }
         });
+    }
+
+    [Fact]
+    public void RemoveAsync_timeout_restores_connected_state_instead_of_stranding_drive_disconnected()
+    {
+        Exception? failure = null;
+        var thread = new Thread(() =>
+        {
+            try
+            {
+                System.Threading.SynchronizationContext.SetSynchronizationContext(
+                    new System.Windows.Threading.DispatcherSynchronizationContext(System.Windows.Threading.Dispatcher.CurrentDispatcher));
+
+                var settingsPath = Path.Combine(_root, "remove-timeout-settings.json");
+                var syncDir = Path.Combine(_root, "remove-timeout-sync");
+                var localBacking = Path.Combine(_root, "remove-timeout-backing");
+                Directory.CreateDirectory(syncDir);
+                Directory.CreateDirectory(localBacking);
+
+                var location = VaultStorage.GoogleDrivePrefix + "remove-timeout-" + Guid.NewGuid().ToString("N");
+                var vault = new VaultProfile
+                {
+                    Id = "v-remove-timeout",
+                    Name = "My Drive",
+                    EncryptedFolder = location,
+                    DrivePath = "/My Drive",
+                    SyncFolder = syncDir,
+                    ExplorerSync = true,
+                    AccountEmail = "owner@example.com",
+                    AccountSub = "sub-remove-timeout",
+                    IsMyDriveRoot = true,
+                    Disconnected = false
+                };
+
+                AppSettings.PathForTesting.Value = settingsPath;
+                StoreLicense.LicensedForTesting.Value = true;
+                var accounts = new GoogleAccountRegistry(null, null);
+                accounts.AddForTesting("owner@example.com", sub: "sub-remove-timeout");
+                GoogleAccounts.ForTesting.Value = accounts;
+                DriveBackendFactory.RegisterForTesting(location, () => new LocalFolderPassthroughBackend(localBacking));
+                new AppSettings { Vaults = [vault] }.Save();
+                Assert.True(NativeUnlock.Connect(vault));
+                Assert.True(NativeUnlock.IsConnected(vault));
+
+                var shownDialogs = new List<string>();
+                Dialogs.ShowForTesting = dlg =>
+                {
+                    shownDialogs.Add(dlg.Title);
+                    if (dlg.Title == Loc.T("一覧から削除しますか？"))
+                    {
+                        var okButton = LogicalDescendants(dlg.Content as DependencyObject ?? dlg)
+                            .OfType<Button>()
+                            .FirstOrDefault(b => AutomationProperties.GetAutomationId(b) == "ConfirmOkButton");
+                        Assert.NotNull(okButton);
+                        okButton!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+                        return;
+                    }
+                    dlg.Close();
+                };
+
+                var changedIds = new List<string>();
+                void OnChanged(string id) => changedIds.Add(id);
+                NativeUnlock.Changed += OnChanged;
+
+                using var heldProvider = new CloudFilesProvider(syncDir, new LocalFolderPassthroughBackend(localBacking))
+                {
+                    VaultId = vault.Id,
+                    BaselineFile = Path.Combine(_root, "remove-timeout.sync"),
+                    SyncStateFlushDelay = TimeSpan.Zero
+                };
+
+                var window = new CryptDriveWindow(id => id == vault.Id ? heldProvider : null, () => [])
+                {
+                    AllowClose = true,
+                    ShowActivated = false,
+                    ShowInTaskbar = false
+                };
+                try
+                {
+                    var task = window.RemoveAsync(vault, releaseTimeout: TimeSpan.Zero);
+                    var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(10);
+                    while (!task.IsCompleted && DateTime.UtcNow < deadline)
+                    {
+                        var frame = new System.Windows.Threading.DispatcherFrame();
+                        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+                            System.Windows.Threading.DispatcherPriority.Background,
+                            new Action(() => frame.Continue = false));
+                        System.Windows.Threading.Dispatcher.PushFrame(frame);
+                        Thread.Sleep(10);
+                    }
+                    Assert.True(task.IsCompleted, "RemoveAsync did not finish in time");
+                    task.GetAwaiter().GetResult();
+
+                    Assert.Contains(Loc.T("まだ削除できません"), shownDialogs);
+                    Assert.True(NativeUnlock.IsConnected(vault));
+                    Assert.False(NativeUnlock.IsLockedThisSession(vault));
+                    var saved = Assert.Single(AppSettings.Load().Vaults, v => v.Id == vault.Id);
+                    Assert.False(saved.Disconnected);
+                    Assert.True(changedIds.Count(id => id == vault.Id) >= 2,
+                        "Expected NativeUnlock.Changed on Lock and again on Connect recovery.");
+                }
+                finally
+                {
+                    NativeUnlock.Changed -= OnChanged;
+                    Dialogs.ShowForTesting = null;
+                    GoogleAccounts.ForTesting.Value = null;
+                    window.Close();
+                    System.Windows.Threading.Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+            }
+            catch (Exception ex) { failure = ex; }
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        thread.Join();
+        if (failure is not null)
+            System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(failure).Throw();
     }
 
     private sealed class StubPresentationSource(Visual root) : PresentationSource

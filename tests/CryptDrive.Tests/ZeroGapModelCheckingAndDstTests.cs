@@ -26,6 +26,7 @@ namespace CryptDrive.Tests;
 /// 4. Sabotage Self-Certification proving all 6 planted mutants are killed RED with minimal counterexamples.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z2_VfsAndCrashStorage")]
 public sealed partial class ZeroGapModelCheckingAndDstTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "zerogap-" + Guid.NewGuid().ToString("N")[..8]);
@@ -205,9 +206,9 @@ public sealed partial class ZeroGapModelCheckingAndDstTests(ITestOutputHelper ou
                 ("Set(dir/x.txt,v2)", new SyncState.PendingOp(SyncState.PendingOpKind.SetBaseline, "dir/x.txt", Baseline: v2)),
                 ("Remove(a.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.RemoveBaseline, "a.txt")),
                 ("Forget(dir)", new SyncState.PendingOp(SyncState.PendingOpKind.ForgetBaselines, "dir")),
-                ("Move(a.txt->b.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "a.txt", Target: "b.txt")),
-                ("Move(b.txt->a.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "b.txt", Target: "a.txt")),
-                ("Move(dir->b.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "dir", Target: "b.txt")),
+                ("Move(a.txt->b.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "a.txt", TargetPath: "b.txt")),
+                ("Move(b.txt->a.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "b.txt", TargetPath: "a.txt")),
+                ("Move(dir->b.txt)", new SyncState.PendingOp(SyncState.PendingOpKind.Move, "dir", TargetPath: "b.txt")),
             };
 
             static Dictionary<string, SyncBaseline> MakeInitialDisk(SyncBaseline a, SyncBaseline x) =>
@@ -248,7 +249,7 @@ public sealed partial class ZeroGapModelCheckingAndDstTests(ITestOutputHelper ou
                     case SyncState.PendingOpKind.Move:
                         var moved = new List<(string K, SyncBaseline V)>();
                         foreach (var k in map.Keys.Where(k => Covers(opPath, k)).ToArray())
-                            if (map.Remove(k, out var val)) moved.Add((op.Target! + k[opPath.Length..], val));
+                            if (map.Remove(k, out var val)) moved.Add((op.TargetPath! + k[opPath.Length..], val));
                         foreach (var (k, v) in moved) map[k] = v;
                         break;
                 }
@@ -2152,7 +2153,7 @@ public sealed partial class ZeroGapModelCheckingAndDstTests(ITestOutputHelper ou
             if (op.Kind == SyncState.PendingOpKind.Move)
             {
                 // SABOTAGE #5: clobbers destination even when source doesn't exist!
-                baselines.Remove(op.Target!);
+                baselines.Remove(op.TargetPath!);
             }
             return SyncState.ApplyOp(baselines, copies, in op);
         }

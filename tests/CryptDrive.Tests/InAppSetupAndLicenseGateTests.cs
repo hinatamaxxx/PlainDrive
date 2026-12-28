@@ -36,9 +36,7 @@ public sealed class InAppSetupAndLicenseGateTests : IDisposable
         GoogleAuth.VerifyClientForTesting.Value = null;
         DriveSpace.SetForTesting(null);
         CryptDriveWindow.OpenBrowserForTesting.Value = null;
-        CryptDriveWindow.OpenExplorerFolderForTesting = null;
         CryptDriveWindow.PickClientJsonForTesting = null;
-        DemoVault.InstantDownloadForTesting = false;
         DemoVault.LockAndCleanUpOnLicense();
         NativeUnlock.ResetForTesting();
         Loc.SetForTesting(Loc.Source);

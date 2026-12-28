@@ -130,7 +130,21 @@ public sealed partial class CryptDriveWindow : Window
     private double _downloadSpeed;
     /// <summary>Explorer's copy-like window for the uploads started from Explorer (one for all of them while it is open); null when none is open.</summary>
 
-    public bool AllowClose { get; set; }
+    private enum WindowClosePolicy { HideToTray, HideToTrayClosingDemoExplorers, ExitAllowed, Closed }
+    private WindowClosePolicy _closePolicy;
+
+    public bool AllowClose
+    {
+        get => _closePolicy >= WindowClosePolicy.ExitAllowed;
+        set
+        {
+            if (_closePolicy == WindowClosePolicy.Closed) return;
+            _closePolicy = value ? WindowClosePolicy.ExitAllowed : WindowClosePolicy.HideToTray;
+        }
+    }
+
+    private bool IsWindowClosed => _closePolicy == WindowClosePolicy.Closed;
+    private bool CanBypassOwnedDialogCloseGuard => _closePolicy != WindowClosePolicy.HideToTray;
     /// <summary>Uploads and downloads in progress, for the notification-area icon.</summary>
     public event Action<TransferActivity>? ActivityChanged;
     /// <summary>Something finished that is worth a notification when the window is not in front.</summary>
@@ -219,7 +233,6 @@ public sealed partial class CryptDriveWindow : Window
             _scrollTarget = null;
             DetachGlide();
             _refreshWhenClosed = null;
-            if (_setupPromptStage == SetupPromptStage.Shown) _setupPromptStage = SetupPromptStage.Eligible;
             Hide();
             _page = Page.Vaults;
             _back.Clear();
@@ -273,8 +286,6 @@ public sealed partial class CryptDriveWindow : Window
         {
             if (StoreLicense.IsLicensed)
             {
-                if (_setupPromptStage == SetupPromptStage.DeferredToDemo)
-                    _setupPromptStage = IsVisible ? SetupPromptStage.Shown : SetupPromptStage.Eligible;
                 NativeUnlock.ReleaseLicenseHold(AppSettings.Load().Vaults);
                 var reopenLicensedExplorer = UpgradeDemoExplorerOnInitialLicense;
                 UpgradeDemoExplorerOnInitialLicense = false;
@@ -322,6 +333,7 @@ public sealed partial class CryptDriveWindow : Window
         _activityTimer.Start();
         Closed += (_, _) =>
         {
+            _closePolicy = WindowClosePolicy.Closed;
             _activityTimer.Stop();
             _powerGuard.Dispose();
         };
@@ -1668,15 +1680,9 @@ public sealed partial class CryptDriveWindow : Window
         _vaultSettingsWindow is { IsVisible: true } settings ? settings :
         IsVisible ? this : null;
 
-    /// <summary>Suppresses the first-open unconnected Google setup wizard popup during automated UI tests.</summary>
-    internal static readonly AsyncLocal<bool> SuppressAutoSetupPopupForTesting = new();
-
     /// <summary>Allows unit tests using Dialogs.ShowForTesting to exercise the standalone setup wizard close prompt.</summary>
     internal static readonly AsyncLocal<bool> EnableStandaloneClosePromptForTesting = new();
 
-    internal enum SetupPromptStage { Eligible, Shown, DeferredToDemo }
-
-    private SetupPromptStage _setupPromptStage;
     private Window? _activeSetupWizardDialog;
     private bool IsSetupWizardOpen => _activeSetupWizardDialog is not null;
 
@@ -1768,17 +1774,20 @@ public sealed partial class CryptDriveWindow : Window
         }
     }
 
-    private bool _closingDemoExplorers;
-
     internal bool CloseDemoExplorers()
     {
         var demos = _explorers.Where(window => window.ShowsVault(DemoVault.VaultId)).ToArray();
         foreach (var explorer in demos)
         {
-            var prev = _closingDemoExplorers;
-            _closingDemoExplorers = true;
+            var prevPolicy = _closePolicy;
+            if (_closePolicy == WindowClosePolicy.HideToTray)
+                _closePolicy = WindowClosePolicy.HideToTrayClosingDemoExplorers;
             try { CloseOwnedWindows(explorer); }
-            finally { _closingDemoExplorers = prev; }
+            finally
+            {
+                if (prevPolicy == WindowClosePolicy.HideToTray && _closePolicy == WindowClosePolicy.HideToTrayClosingDemoExplorers)
+                    _closePolicy = WindowClosePolicy.HideToTray;
+            }
             try { explorer.Close(); } catch (InvalidOperationException) { }
         }
         return demos.Length > 0;
@@ -1839,38 +1848,54 @@ public sealed partial class CryptDriveWindow : Window
         _settings = AppSettings.Load();
         var folder = ActivityLog.ParentOf(path);
         var matchedVault = _settings.Vaults.FirstOrDefault(v => v.Id == vaultId);
-        if (matchedVault is not null && NativeUnlock.HasKeyInMemory(matchedVault.Id)
+        var initialUnlocked = matchedVault is not null && NativeUnlock.HasKeyInMemory(matchedVault.Id);
+        var epoch = matchedVault is not null ? NativeUnlock.Epoch(matchedVault.Id) : 0L;
+        bool Aborted() => IsWindowClosed || Dispatcher.HasShutdownStarted
+            || (initialUnlocked && matchedVault is not null
+                && (!NativeUnlock.HasKeyInMemory(matchedVault.Id) || NativeUnlock.Epoch(matchedVault.Id) != epoch));
+        if (initialUnlocked && matchedVault is not null
             && Explorer.VaultExplorerWindow.TryResolveMountedUsbFilePath(matchedVault, path) is { } usbFile)
         {
-            var epoch = NativeUnlock.Epoch(matchedVault.Id);
-            if (await Task.Run(() => File.Exists(usbFile)))
+            var usbResolved = await Task.Run(() => File.Exists(usbFile)
+                ? (Exists: true, Target: SystemPrograms.TryResolveSafeLaunchTarget(
+                    SystemPrograms.HasAlternateDataStreamOrSchemeColon(path) ? path : usbFile, out var target) ? target : null)
+                : (Exists: false, Target: (string?)null));
+            if (Aborted()) return;
+            if (usbResolved.Exists)
             {
-                if (!NativeUnlock.HasKeyInMemory(matchedVault.Id) || NativeUnlock.Epoch(matchedVault.Id) != epoch) return;
+                if (usbResolved.Target is null)
+                {
+                    var message = SystemPrograms.IsInternetShortcutPath(usbFile) || SystemPrograms.IsInternetShortcutPath(path)
+                        ? Loc.T("安全のため、https:// 以外のインターネットショートカット（.url）は開けません。")
+                        : Loc.T("開けませんでした");
+                    Dialogs.Message(null, Loc.T("ショートカットを開けませんでした"), message);
+                    return;
+                }
                 try
                 {
-                    if (Vault.DriveNameCodec.IsInternetShortcutPath(path) || Vault.DriveNameCodec.IsInternetShortcutPath(usbFile))
+                    if (SystemPrograms.IsInternetShortcutPath(usbFile) || SystemPrograms.IsInternetShortcutPath(path))
                     {
                         await OpenSafeInternetShortcutFileAsync(matchedVault.Id, epoch,
-                            Vault.DriveNameCodec.HasAlternateDataStream(path) ? path : usbFile);
+                            SystemPrograms.HasAlternateDataStreamOrSchemeColon(path) ? path : usbFile);
                         return;
                     }
-                    (StartFileForTesting ?? (place => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(place) { UseShellExecute = true })))(usbFile);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(usbResolved.Target) { UseShellExecute = true });
                     return;
                 }
                 catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
                 {
+                    if (Aborted()) return;
                     Dialogs.Message(null, Loc.T("開けませんでした"), error.Message);
                     return;
                 }
             }
         }
-        if (matchedVault is { ExplorerSync: true, SyncFolder.Length: > 0 } vault
+        if (initialUnlocked && matchedVault is { ExplorerSync: true, SyncFolder.Length: > 0 } vault
             && _providerFor(vault.Id) is { } provider && Directory.Exists(vault.SyncFolder)
             && NativeUnlock.HasKeyInMemory(vault.Id))
         {
-            var epoch = NativeUnlock.Epoch(vault.Id);
             var places = await Explorer.VaultExplorerWindow.ExplorerPlacesAsync(vault.SyncFolder, folder, [path], provider.RefreshDirectoryAsync);
-            if (!NativeUnlock.HasKeyInMemory(vault.Id) || NativeUnlock.Epoch(vault.Id) != epoch) return;
+            if (Aborted()) return;
             if (places is [var file] && File.Exists(file))
             {
                 try
@@ -1930,14 +1955,19 @@ public sealed partial class CryptDriveWindow : Window
                         await hydrateJob.Finished;
                         if (hydrateJob.State != TransferState.Completed || !hydrateJob.OpenWhenDone) return;
                     }
-                    if (!NativeUnlock.HasKeyInMemory(vault.Id) || NativeUnlock.Epoch(vault.Id) != epoch) return;
-                    if (Vault.DriveNameCodec.IsInternetShortcutPath(path) || Vault.DriveNameCodec.IsInternetShortcutPath(file))
+                    if (Aborted()) return;
+                    if (SystemPrograms.IsInternetShortcutPath(path) || SystemPrograms.IsInternetShortcutPath(file))
                     {
                         await OpenSafeInternetShortcutFileAsync(vault.Id, epoch,
-                            Vault.DriveNameCodec.HasAlternateDataStream(path) ? path : file);
+                            SystemPrograms.HasAlternateDataStreamOrSchemeColon(path) ? path : file);
                         return;
                     }
-                    (StartFileForTesting ?? (place => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(place) { UseShellExecute = true })))(file);
+                    if (!SystemPrograms.TryResolveSafeLaunchTarget(file, out var safeFile))
+                    {
+                        Dialogs.Message(null, Loc.T("開けませんでした"), Loc.T("開けませんでした"));
+                        return;
+                    }
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(safeFile) { UseShellExecute = true });
                     return;
                 }
                 catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
@@ -1977,7 +2007,6 @@ public sealed partial class CryptDriveWindow : Window
         if (httpsUrl is not null)
         {
             if (OpenBrowserForTesting.Value is { } testOpen) testOpen(httpsUrl);
-            else if (StartFileForTesting is { } testStart) testStart(httpsUrl);
             else System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(httpsUrl) { UseShellExecute = true });
         }
         else
@@ -1986,9 +2015,6 @@ public sealed partial class CryptDriveWindow : Window
                 Loc.T("安全のため、https:// 以外のインターネットショートカット（.url）は開けません。"));
         }
     }
-
-    /// <summary>The tests' stand-in for starting a file in its program (null in the app).</summary>
-    internal Action<string>? StartFileForTesting { get; set; }
 
     /// <summary>
     /// The tests' stand-in for showing a new explorer window (nothing is shown on screen; activating it is

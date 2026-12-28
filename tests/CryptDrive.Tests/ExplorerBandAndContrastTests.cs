@@ -15,6 +15,7 @@ namespace CryptDrive.Tests;
 /// and the Fluent 2 dark/light color hierarchy &amp; contrast resources of <see cref="VaultExplorerWindow"/>.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class ExplorerBandAndContrastTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "explorer-band-contrast-" + Guid.NewGuid().ToString("N"));

@@ -588,15 +588,17 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
 
     /// <summary>
     /// Makes a folder. The caller has just asked that nothing has the name (see DriveVaultStorage's Asked): when the
-    /// answer to the making is lost, a folder of the name found there is the one made.
+    /// answer to the making is lost, a newly created non-trashed folder of the name found there (excluding any
+    /// <paramref name="preExistingIds"/> already present before our create call) is the one made.
     /// </summary>
-    public Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token)
+    public Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token, IReadOnlySet<string>? preExistingIds = null)
     {
         var body = new JsonObject { ["name"] = name, ["mimeType"] = FolderType, ["parents"] = new JsonArray(parentId) }.ToJsonString();
         return CreateOnceAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{Base}/files?fields={ItemFields}&supportsAllDrives=true")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
-        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false)).Where(item => item.IsFolder)), token);
+        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false))
+            .Where(item => !item.Trashed && item.IsFolder && (preExistingIds is null || !preExistingIds.Contains(item.Id)))), token);
     }
 
     /// <summary>

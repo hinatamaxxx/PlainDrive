@@ -16,15 +16,14 @@ Formally models the exact C# production code and proves:
   5. `purchase_grace_protects_against_stale_not_entitled` — Immediately after
      `.purchaseConfirmed`, a stale Store `.notEntitled` reply does not falsely revoke license.
 
-- **Part B (`CryptDriveWindow.cs:1252`, `CryptDriveWindow.cs:1872` & `CryptDriveWindow.Vaults.cs:2944` — `A-08` & `A-09`)**:
-  6. Exact 5-page `NavPage` enum and exact 4-condition `isNavLocked` formula:
-     `s.isLicensed && isInitialSetupLocked s && !isSisterSetupDeferred s && page != .vaults`,
-     where `isInitialSetupLocked` matches `CryptDriveWindow.cs:1872`:
-     `!s.ownClientConfigured && !s.hasActiveSession && !s.hasUnreadSession && !s.hasRegisteredVaults`.
-  7. `unlicensed_trial_all_nav_pages_open`, `vaults_tab_always_open`,
-     `registered_vaults_or_unread_session_unlocks_all_nav`,
-     `licensed_initial_setup_locks_non_vaults_until_deferred`,
-     `app_exit_never_persists_deferral`.
+- **Part B (`CryptDriveWindow.cs`, `CryptDriveWindow.Store.cs` & `CryptDriveWindow.Vaults.cs` — `v1.1.9` Direct-Launch & Sister-Key Contract)**:
+  6. Exact 5-page `NavPage` enum: in `v1.1.9`, first launch opens the main window directly
+     without auto-popping a blocking wizard (`shouldAutoPrompt s = false` always) and all 5
+     navigation tabs are unconditionally unlocked (`isNavLocked s page = false` always).
+  7. Inline sister-key discovery & deferral (`isSisterOfferable s : Bool`): offered iff
+     `!s.ownClientConfigured && s.sisterClient == some sid && s.dismissedSisterClient != some sid`.
+     Proves `all_nav_pages_unconditionally_open`, `never_auto_prompts_on_startup`,
+     `app_exit_never_persists_deferral`, and `deferral_ux_contract`.
   8. `activateFromSettings (verifiedOk : Bool)`: verification failure/cancel (`verifiedOk = false`)
      never sets `ownClientConfigured = true` and never clears `dismissedSisterClient`;
      only `verifiedOk = true ∧ sisterClient.isSome` configures `ownClientConfigured = true`
@@ -220,7 +219,7 @@ theorem purchase_grace_protects_against_stale_not_entitled
     sFinal.status = .licensed ∧ sFinal.appliedTicket = t2 ∧ sFinal.purchaseGraceActive = true := by
   simp [runLicenseEvents, applyLicenseEvent, h1, h2]
 
-/-! ## Part B: Sister App Key Sharing & Exact 4-Condition Nav Lock (`CryptDriveWindow.cs:1252`, `CryptDriveWindow.Vaults.cs:2944`) -/
+/-! ## Part B: Direct-Launch Unconditional Navigation & Inline Sister-Key Contract (`v1.1.9`) -/
 
 /-- Exact 5 navigation tabs in `CryptDriveWindow`. -/
 inductive NavPage where
@@ -249,29 +248,29 @@ inductive SisterKeyOp where
   | updateSisterClient (newSister : Option Nat)
   deriving DecidableEq, Repr
 
-/-- Exact C# `IsInitialSetupLocked` (`CryptDriveWindow.cs:1872`):
-    `!GoogleAuth.HasClient && registry.Sessions.Count == 0 && !registry.AnyUnread && _settings.Vaults.Count == 0`. -/
-def isInitialSetupLocked (s : SisterKeyState) : Bool :=
-  !s.ownClientConfigured && !s.hasActiveSession && !s.hasUnreadSession && !s.hasRegisteredVaults
-
-/-- Exact C# `IsSisterSetupDeferred`. -/
+/-- Whether the user has dismissed the currently discovered sister app key. -/
 def isSisterSetupDeferred (s : SisterKeyState) : Bool :=
   match s.sisterClient, s.dismissedSisterClient with
   | some sid, some did => sid == did
   | _,        _        => false
 
-/-- Exact C# `CryptDriveWindow.cs:1252` 4-condition navigation lock formula:
-    `StoreLicense.IsLicensed && IsInitialSetupLocked && !IsSisterSetupDeferred && page != Page.Vaults`. -/
-def isNavLocked (s : SisterKeyState) (page : NavPage) : Bool :=
-  s.isLicensed && isInitialSetupLocked s && !isSisterSetupDeferred s && page != .vaults
+/-- In `v1.1.9`, all 5 navigation tabs (`vaults`, `account`, `general`, `updates`, `about`)
+    are unconditionally unlocked on first launch and across all states. -/
+def isNavLocked (_s : SisterKeyState) (_page : NavPage) : Bool :=
+  false
 
-/-- Whether startup should auto-show the sister-key import prompt. -/
-def shouldAutoPrompt (s : SisterKeyState) : Bool :=
+/-- In `v1.1.9`, startup opens the main window directly without auto-popping a blocking wizard. -/
+def shouldAutoPrompt (_s : SisterKeyState) : Bool :=
+  false
+
+/-- Whether the inline sister-key import button is offered in the onboarding card / Settings.
+    True iff `!s.ownClientConfigured && s.sisterClient == some sid && s.dismissedSisterClient != some sid`. -/
+def isSisterOfferable (s : SisterKeyState) : Bool :=
   match s.ownClientConfigured, s.sisterClient with
   | false, some sid => s.dismissedSisterClient != some sid
   | _,     _        => false
 
-/-- Exact single-step transition (`CryptDriveWindow.Vaults.cs:2944`, `ActivateSisterClientAsync`).
+/-- Exact single-step transition (`ActivateSisterClientAsync` and sister-key deferral/update).
     Verification failure or user cancel (`verifiedOk = false`) leaves state completely unchanged! -/
 def stepSisterKey (s : SisterKeyState) (op : SisterKeyOp) : SisterKeyState :=
   match op with
@@ -300,52 +299,13 @@ def stepSisterKey (s : SisterKeyState) (op : SisterKeyOp) : SisterKeyState :=
   | .updateSisterClient newSister =>
       { s with sisterClient := newSister }
 
-/-! ### Theorem 5: Exact 4-Condition Nav Lock Guarantees (`A-08`) -/
+/-! ### Theorem 5: Unconditional Navigation & Direct-Launch Guarantees (`v1.1.9`) -/
 
-theorem unlicensed_trial_all_nav_pages_open (s : SisterKeyState)
-    (hTrial : s.isLicensed = false) :
-    ∀ page : NavPage, isNavLocked s page = false := by
-  intro page
-  simp [isNavLocked, hTrial]
+theorem all_nav_pages_unconditionally_open (s : SisterKeyState) (page : NavPage) :
+    isNavLocked s page = false := rfl
 
-theorem vaults_tab_always_open (s : SisterKeyState) :
-    isNavLocked s .vaults = false := by
-  simp [isNavLocked]
-
-theorem registered_vaults_or_unread_session_unlocks_all_nav (s : SisterKeyState)
-    (hExisting : s.hasRegisteredVaults = true ∨ s.hasUnreadSession = true) :
-    ∀ page : NavPage, isNavLocked s page = false := by
-  intro page
-  rcases hExisting with hVaults | hUnread
-  · simp [isNavLocked, isInitialSetupLocked, hVaults]
-  · simp [isNavLocked, isInitialSetupLocked, hUnread]
-
-theorem licensed_initial_setup_locks_non_vaults_until_deferred (s : SisterKeyState) (sid : Nat)
-    (hLic : s.isLicensed = true)
-    (hUnconf : s.ownClientConfigured = false)
-    (hNoSess : s.hasActiveSession = false)
-    (hNoUnread : s.hasUnreadSession = false)
-    (hNoVaults : s.hasRegisteredVaults = false)
-    (hSister : s.sisterClient = some sid)
-    (hNotDef : s.dismissedSisterClient ≠ some sid) :
-    (∀ page : NavPage, page ≠ .vaults → isNavLocked s page = true) ∧
-    (∀ page : NavPage, isNavLocked (stepSisterKey s .startupDefer) page = false) := by
-  have hDefFalse : isSisterSetupDeferred s = false := by
-    unfold isSisterSetupDeferred
-    rw [hSister]
-    cases hd : s.dismissedSisterClient with
-    | none => rfl
-    | some did =>
-      have hNe : sid ≠ did := by
-        intro heq; subst heq; exact hNotDef hd
-      exact beq_false_of_ne hNe
-  constructor
-  · intro page hNeV
-    have hPageBne : (page != .vaults) = true := by
-      simp [bne, beq_false_of_ne hNeV]
-    simp [isNavLocked, isInitialSetupLocked, hLic, hUnconf, hNoSess, hNoUnread, hNoVaults, hDefFalse, hPageBne]
-  · intro page
-    simp [stepSisterKey, isNavLocked, isSisterSetupDeferred, hUnconf, hSister]
+theorem never_auto_prompts_on_startup (s : SisterKeyState) :
+    shouldAutoPrompt s = false := rfl
 
 /-! ### Theorem 6: Exit Non-Persistence & `activateFromSettings` Verification Gate (`A-09`) -/
 
@@ -374,41 +334,45 @@ theorem activate_from_settings_verified_iff (s : SisterKeyState) (verifiedOk : B
     · simp [stepSisterKey, hv]
     · simp [stepSisterKey, hs]
 
-/-! ### Theorem 7: Unified "Later" Deferral & Settings Activation UX Contract -/
+/-! ### Theorem 7: Unified Inline Sister-Key Deferral & Settings Activation UX Contract -/
 
 theorem deferral_ux_contract (s : SisterKeyState) (oldId newId : Nat)
     (hUnconf : s.ownClientConfigured = false)
     (hSister : s.sisterClient = some oldId) :
     let sDeferred := stepSisterKey s .startupDefer
-    -- (1) Same sister key ID suppresses auto-prompt on next launch
+    -- (1) Startup never auto-prompts a blocking wizard
     shouldAutoPrompt sDeferred = false ∧
-    -- (2) All 5 navigation pages are unlocked after "Later" deferral
+    -- (2) Same sister key ID suppresses inline sister-key offer after deferral
+    isSisterOfferable sDeferred = false ∧
+    -- (3) All 5 navigation pages remain unconditionally open
     (∀ page : NavPage, isNavLocked sDeferred page = false) ∧
-    -- (3) Updating the sister app to a different key ID re-enables the prompt
+    -- (4) Updating the sister app to a different key ID re-enables the inline sister-key offer
     (newId ≠ oldId →
-      shouldAutoPrompt (stepSisterKey sDeferred (.updateSisterClient (some newId))) = true) ∧
-    -- (4) Failed/cancelled Settings activation leaves ownClientConfigured=false and deferral intact
+      isSisterOfferable (stepSisterKey sDeferred (.updateSisterClient (some newId))) = true) ∧
+    -- (5) Failed/cancelled Settings activation leaves ownClientConfigured=false and deferral intact
     (stepSisterKey sDeferred (.activateFromSettings false)).ownClientConfigured = false ∧
     (stepSisterKey sDeferred (.activateFromSettings false)).dismissedSisterClient = some oldId ∧
-    -- (5) Verified Settings activation configures own client key and clears deferral
+    -- (6) Verified Settings activation configures own client key, clears deferral, and retires inline offer
     (stepSisterKey sDeferred (.activateFromSettings true)).ownClientConfigured = true ∧
-    (stepSisterKey sDeferred (.activateFromSettings true)).dismissedSisterClient = none := by
+    (stepSisterKey sDeferred (.activateFromSettings true)).dismissedSisterClient = none ∧
+    isSisterOfferable (stepSisterKey sDeferred (.activateFromSettings true)) = false := by
   dsimp only
   have hDef : stepSisterKey s .startupDefer =
       { s with dismissedSisterClient := some oldId } := by
     simp [stepSisterKey, hUnconf, hSister]
   rw [hDef]
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp [shouldAutoPrompt, hUnconf, hSister]
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [isSisterOfferable, hUnconf, hSister]
   · intro page
-    simp [isNavLocked, isSisterSetupDeferred, hSister]
+    rfl
   · intro hNe
     have hBeq : (some oldId == some newId) = false := by
       simp [hNe.symm]
-    simp [stepSisterKey, shouldAutoPrompt, hUnconf, bne, hBeq]
+    simp [stepSisterKey, isSisterOfferable, hUnconf, bne, hBeq]
   · simp [stepSisterKey, hUnconf]
   · simp [stepSisterKey]
   · simp [stepSisterKey, hSister]
   · simp [stepSisterKey, hSister]
+  · simp [stepSisterKey, isSisterOfferable, hSister]
 
 end AiFactory.Formal.LicenseAndSisterKeyContract

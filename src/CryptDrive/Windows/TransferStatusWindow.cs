@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Globalization;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -495,51 +494,8 @@ internal sealed class TransferStatusWindow : Window
         """);
 
     /// <summary>The AppUserModelID Windows has for a window (its taskbar button), null when none was set. For the tests.</summary>
-    internal static string? AppUserModelIdOf(Window window)
-    {
-        var handle = new WindowInteropHelper(window).Handle;
-        if (handle == IntPtr.Zero) return null;
-        var iid = typeof(IPropertyStore).GUID;
-        if (SHGetPropertyStoreForWindow(handle, ref iid, out var store) != 0 || store is null) return null;
-        try
-        {
-            var key = new PropertyKey { fmtid = new Guid("9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3"), pid = 5 };
-            if (store.GetValue(ref key, out var value) != 0) return null;
-            try { return value.vt == 31 ? Marshal.PtrToStringUni(value.pointer) : null; }
-            finally { PropVariantClear(ref value); }
-        }
-        finally { Marshal.ReleaseComObject(store); }
-    }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct PropertyKey
-    {
-        public Guid fmtid;
-        public uint pid;
-    }
-
-    [StructLayout(LayoutKind.Explicit, Size = 24)]
-    private struct PropVariant
-    {
-        [FieldOffset(0)] public ushort vt;
-        [FieldOffset(8)] public IntPtr pointer;
-    }
-
-    [ComImport, Guid("886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface IPropertyStore
-    {
-        [PreserveSig] int GetCount(out uint count);
-        [PreserveSig] int GetAt(uint index, out PropertyKey key);
-        [PreserveSig] int GetValue(ref PropertyKey key, out PropVariant value);
-        [PreserveSig] int SetValue(ref PropertyKey key, ref PropVariant value);
-        [PreserveSig] int Commit();
-    }
-
-    [DllImport("shell32.dll")]
-    private static extern int SHGetPropertyStoreForWindow(IntPtr handle, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore store);
-
-    [DllImport("ole32.dll")]
-    private static extern int PropVariantClear(ref PropVariant value);
+    internal static string? AppUserModelIdOf(Window window) =>
+        CryptDrive.Upload.WindowIdentity.GetProperty(new WindowInteropHelper(window).Handle, 5);
 }
 
 /// <summary>

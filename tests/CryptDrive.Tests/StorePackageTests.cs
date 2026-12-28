@@ -78,6 +78,7 @@ public sealed class StorePackageTests
     /// explorer's), and only runFullTrust among the restricted capabilities.
     /// </summary>
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy StorePackage manifest XML read under src/CryptDrive/StorePackage.")]
     public void The_stores_manifest_declares_no_explorer_extension()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
@@ -769,7 +770,6 @@ public sealed class StorePackageTests
                     DriveSpace.SetForTesting((2L << 40, 100L << 30));
                     NativeUnlock.SuspendForAccount([lockedVault], default);
                     NativeUnlock.Connect(unlockedVault);
-                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
                     Dialogs.ShowForTesting = _ => { };
 
                     var window = new CryptDriveWindow(_ => null, () => []) { ShowActivated = false, ShowInTaskbar = false };
@@ -805,7 +805,7 @@ public sealed class StorePackageTests
                         var demoExplorer = Assert.Single(window.ExplorerWindows);
                         Assert.Single(shownExplorers);
                         Assert.Equal(DemoVault.VaultId, demoExplorer.LocationForTesting.FsId);
-                        Assert.Equal(1, demoExplorer.TabCountForTesting);
+                        Assert.Single(demoExplorer.PanesForTesting);
                         Assert.False(window.IsVisible);
 
                         // Re-clicking plain "explore" while minimized restores and activates without opening a duplicate tab.
@@ -814,7 +814,7 @@ public sealed class StorePackageTests
                         Assert.Same(demoExplorer, Assert.Single(window.ExplorerWindows));
                         Assert.Single(shownExplorers);
                         Assert.Equal(WindowState.Normal, demoExplorer.WindowState);
-                        Assert.Equal(1, demoExplorer.TabCountForTesting);
+                        Assert.Single(demoExplorer.PanesForTesting);
 
                         // 3. Unlicensed explicit "explore <VaultName>" still redirects to Page.Vaults.
                         TrayApplication.HandleRequest(["explore", "UnlockedVault"], window, showWindow);
@@ -846,13 +846,13 @@ public sealed class StorePackageTests
                         Assert.Same(licensedExplorer, Assert.Single(window.ExplorerWindows));
                         Assert.Equal(2, shownExplorers.Count);
                         Assert.Equal(WindowState.Normal, licensedExplorer.WindowState);
-                        Assert.Equal(1, licensedExplorer.TabCountForTesting);
+                        Assert.Single(licensedExplorer.PanesForTesting);
                         Assert.Equal(new ExplorerLocation(unlockedVault.Id, "写真"), licensedExplorer.LocationForTesting);
 
                         // "settings" while licensed also routes to ShowWindow, never opening another Explorer window or tab.
                         TrayApplication.HandleRequest(["settings"], window, showWindow);
                         Assert.Equal(2, showWindowCalls);
-                        Assert.Equal(1, licensedExplorer.TabCountForTesting);
+                        Assert.Single(licensedExplorer.PanesForTesting);
                     }
                     finally
                     {
@@ -865,7 +865,6 @@ public sealed class StorePackageTests
                         GoogleAccount.SignedInForTesting.Value = null;
                         GoogleAuth.ClientFileForTesting.Value = null;
                         DriveSpace.SetForTesting(null);
-                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                         Dialogs.ShowForTesting = null;
                     }
                 }
@@ -968,7 +967,6 @@ public sealed class StorePackageTests
                     GoogleAuth.ClientFileForTesting.Value = Path.Combine(root, "no-google-client.json");
                     DriveSpace.SetForTesting((2L << 40, 100L << 30));
                     NativeUnlock.Connect(unlockedVault);
-                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
                     Dialogs.ShowForTesting = _ => { };
                     StoreLicense.LicensedForTesting.Value = null;
                     StoreLicense.ResetForTesting(LicenseState.Unlicensed);
@@ -1035,7 +1033,6 @@ public sealed class StorePackageTests
                         GoogleAccount.SignedInForTesting.Value = null;
                         GoogleAuth.ClientFileForTesting.Value = null;
                         DriveSpace.SetForTesting(null);
-                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                         Dialogs.ShowForTesting = null;
                     }
                 }
@@ -1357,7 +1354,6 @@ public sealed class StorePackageTests
                     MsixPackage.KindForTesting.Value = PackageKind.Store;
                     StoreLicense.LicensedForTesting.Value = true;
                     AppSettings.PathForTesting.Value = settingsPath;
-                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
                     StorePackageUpdater.ResetForTesting();
                     new AppSettings { Vaults = [drive] }.Save();
                     NativeUnlock.Connect(drive);
@@ -1499,7 +1495,6 @@ public sealed class StorePackageTests
                         window.Close();
                         Dispatcher.CurrentDispatcher.InvokeShutdown();
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
-                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                         Dialogs.ShowForTesting = null;
                         StorePackageUpdater.ResetForTesting();
                         MsixPackage.KindForTesting.Value = null;
@@ -1638,7 +1633,6 @@ public sealed class StorePackageTests
                     MsixPackage.KindForTesting.Value = PackageKind.Store;
                     StoreLicense.LicensedForTesting.Value = true;
                     AppSettings.PathForTesting.Value = settingsPath;
-                    CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = true;
                     StorePackageUpdater.ResetForTesting();
                     new AppSettings { Vaults = [drive] }.Save();
                     NativeUnlock.Connect(drive);
@@ -1804,7 +1798,6 @@ public sealed class StorePackageTests
                         window.Close();
                         Dispatcher.CurrentDispatcher.InvokeShutdown();
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
-                        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                         Dialogs.ShowForTesting = null;
                         StorePackageUpdater.ResetForTesting();
                         MsixPackage.KindForTesting.Value = null;

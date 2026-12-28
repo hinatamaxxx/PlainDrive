@@ -38,6 +38,7 @@ namespace CryptDrive.Tests;
 /// (so a rule that finds nothing because it is broken fails too), then on every file of src\CryptDrive. The source is
 /// read with its comments taken out (a comment that names a pattern is no use of it) and its strings kept.
 /// </summary>
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z5_StaticArchPackagingAndLegal")]
 public sealed class ArchitectureInvariantTests
 {
     // ---------------------------------------------------------------- the source

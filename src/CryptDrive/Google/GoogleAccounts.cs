@@ -186,7 +186,7 @@ internal static class GoogleAccountStore
         {
             if (Parse(bytes, key) is { } record) return (AccountRecordRead.Read, record);
         }
-        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException or ArgumentException) { Console.Error.WriteLine($"A Google account's record is not understood: {error.Message}"); }
+        catch (Exception error) when (error is JsonException or FormatException or InvalidOperationException or ArgumentException) { Console.Error.WriteLine($"A Google account's record is not understood: {AppLog.Describe(error)}"); }
         finally { CryptographicOperations.ZeroMemory(bytes); }
         return (AccountRecordRead.Unread, null);
     }
@@ -785,7 +785,7 @@ public sealed class GoogleAccountSession
     /// <paramref name="adoptSubject"/>: a subject-less slot migrated from an earlier version that needs a sign-in again
     /// takes the subject its own address proved (Fable V-3; the registry chooses it, <see cref="GoogleAccountRegistry"/>).
     /// </summary>
-    internal void Commit(GoogleAccountRecord record, string accessToken, int expiresInSeconds, bool adoptSubject = false)
+    internal void Commit(GoogleAccountRecord record, string? accessToken, int expiresInSeconds, bool adoptSubject = false)
     {
         lock (_gate)
         {
@@ -798,7 +798,7 @@ public sealed class GoogleAccountSession
             (_rejectedClient, _signOutFailedAt) = (null, null);
             _state = GoogleAccountState.Active;
             _accessToken = accessToken;
-            _expiresUtc = DateTime.UtcNow.AddSeconds(expiresInSeconds - 120);
+            _expiresUtc = accessToken is null ? default : DateTime.UtcNow.AddSeconds(expiresInSeconds - 120);
             _refreshFailedUntilUtc = default;
             // (a refresh begun before is for the grant replaced: dropped, and asked again with this one; its own end
             // compares its attempt, so it never clears the next one)
@@ -1102,19 +1102,6 @@ public sealed class GoogleAccountSession
     {
         lock (_gate) if (_accessToken == rejected) _accessToken = null;
     }
-
-    /// <summary>For the tests: active with a refresh token and an access token, without the browser or a file.</summary>
-    internal void ActivateForTesting(GoogleAccountIdentity identity, string clientId, string refreshToken, string? accessToken = null)
-    {
-        lock (_gate)
-        {
-            (_identity, _clientId, _refreshToken, _state, _reason) = (identity, clientId, refreshToken, GoogleAccountState.Active, null);
-            _accessToken = accessToken;
-            _expiresUtc = accessToken is null ? default : DateTime.UtcNow.AddHours(1);
-            _loaded = true;
-            AdvanceGenerationLocked();
-        }
-    }
 }
 
 /// <summary>A refresh answered for a sign-in that is no longer the one it was for: the caller asks again.</summary>
@@ -1262,7 +1249,7 @@ public sealed class GoogleAccountRegistry
     internal GoogleAccountSession AddForTesting(string email, string? sub = null, string clientId = "test-client", string refreshToken = "refresh", string? accessToken = "access", GoogleAccountState state = GoogleAccountState.Active)
     {
         var session = new GoogleAccountSession(this, GoogleAccountKey.New(), _handler);
-        session.ActivateForTesting(new GoogleAccountIdentity(sub, email), clientId, refreshToken, accessToken);
+        session.Commit(new GoogleAccountRecord(session.Key, sub, email, clientId, refreshToken, Revoked: false, Rev: 0, DateTime.UtcNow), accessToken, expiresInSeconds: 3720);
         if (state == GoogleAccountState.NeedsReauth) session.Demote(NeedsReauthReason.GrantRevoked);
         else if (state == GoogleAccountState.Unread) session.MarkUnread();
         lock (_gate) _sessions[session.Key] = session;

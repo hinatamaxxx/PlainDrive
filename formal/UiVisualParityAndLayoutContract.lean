@@ -25,11 +25,11 @@ WinUI 3 / Fluent 2 implementation (with zero `sorry`, zero custom axioms, zero `
      and `canonical_footer_never_mixes_multiline_in_row` for arbitrary button lists across all 12 locales.
 
 3. **Part 3 — State → Visual Scene Tree Homomorphic Projection & Wizard Frame Invariance**:
-   - `projectVaultsPage` from `VaultsPageState` preserving exact canonical block order:
-     `PageTitleOnly` → `LicenseOnboardingCard` (`Horizontal3Col` whenever `hasSisterKey = false ∨ apiVerified = true`,
-     specifically `Col2 = [RestoreLink, PurchaseAccentButton]` when `apiVerified = true`;
-     `StackedRow1Col1` iff `apiVerified = false ∧ hasSisterKey = true`) → right-aligned `VaultTopButtons`
-     → `DemoAccountGroup` (single-row header `minHeight ≥ 40`, zero clipping).
+   - `projectVaultsPage` from `VaultsPageState` preserving exact canonical `v1.1.9` block order:
+     `PageTitleOnly` → `LicenseOnboardingCard` (`Horizontal3Col` with `Col2 = [RestoreLink, PurchaseAccentButton]`
+     when `apiVerified = true`; `StackedRow1Col1` always including `PurchaseAccentButton`, `SetupWizardButton`,
+     `RestoreLink`, plus `ImportSisterKeyButton` when `hasSisterKey = true`, when `apiVerified = false`) →
+     right-aligned `VaultTopButtons` → `DemoAccountGroup` (single-row header `minHeight ≥ 40`, zero clipping).
    - `projectVaultSettingsPresentation` always returns `ModalWindow 640` (never inline card expansion).
    - Counterexample `buggy_full_rebuild_wizard_causes_outer_teardowns` (`outerTeardowns ≥ 7`) vs
      `wizard_persistent_frame_zero_outer_teardowns` (`outerTeardowns = 0` and invariant frame/footer identity).
@@ -579,18 +579,25 @@ inductive VaultsVisualBlock where
   | signedOutPrompt
   deriving DecidableEq, Repr
 
-/-- Canonical `LicenseOnboardingCard` layout matching `main` (`938f271`):
-    - When `apiVerified = true`: 3-column horizontal (`Col2 = [restoreLink, purchaseAccentButton]`,
-      NEVER stacked below the description text!).
-    - When `apiVerified = false ∧ hasSisterKey = false`: 3-column horizontal (`Col2 = [setupWizardButton]`).
-    - Only when `apiVerified = false ∧ hasSisterKey = true`: 2-row card with `Row1Col1 = [importSisterKeyButton, setupWizardButton]`. -/
+/-- Extract the ordered action list from an `OnboardingCardLayout`. -/
+def onboardingActionsOf : OnboardingCardLayout → List OnboardingActionKind
+  | .horizontal3Col _ _ acts  => acts
+  | .stackedRow1Col1 _ _ acts => acts
+
+/-- Canonical `LicenseOnboardingCard` layout matching `v1.1.9` (`CryptDriveWindow.Store.cs`):
+    - When `apiVerified = true`: 3-column horizontal (`Col2 = [restoreLink, purchaseAccentButton]`).
+    - When `apiVerified = false ∧ hasSisterKey = true`: 2-row card with
+      `Row1Col1 = [purchaseAccentButton, importSisterKeyButton, setupWizardButton, restoreLink]`.
+    - When `apiVerified = false ∧ hasSisterKey = false`: 2-row card with
+      `Row1Col1 = [purchaseAccentButton, setupWizardButton, restoreLink]`.
+    Purchase & Restore are ALWAYS directly reachable without gating behind OAuth setup. -/
 def projectOnboardingCardLayout (apiVerified hasSisterKey : Bool) : OnboardingCardLayout :=
   if apiVerified then
     .horizontal3Col true true [.restoreLink, .purchaseAccentButton]
   else if hasSisterKey then
-    .stackedRow1Col1 true true [.importSisterKeyButton, .setupWizardButton]
+    .stackedRow1Col1 true true [.purchaseAccentButton, .importSisterKeyButton, .setupWizardButton, .restoreLink]
   else
-    .horizontal3Col true true [.setupWizardButton]
+    .stackedRow1Col1 true true [.purchaseAccentButton, .setupWizardButton, .restoreLink]
 
 /-- Canonical homomorphic projection from `VaultsPageState` to the ordered visual scene blocks
     of `VaultsPage` (`main` `938f271` structure). -/
@@ -675,26 +682,24 @@ theorem unlicensed_vaults_page_canonical_structure (s : VaultsPageState) (hUnlic
       , .demoAccountGroup canonicalAccountGroupHeader ] ∧
     canonicalAccountGroupHeader.singleRow = true ∧
     canonicalAccountGroupHeader.minHeight ≥ 40 ∧
+    .purchaseAccentButton ∈ onboardingActionsOf (projectOnboardingCardLayout s.apiVerified s.hasSisterKey) ∧
+    .restoreLink ∈ onboardingActionsOf (projectOnboardingCardLayout s.apiVerified s.hasSisterKey) ∧
     (s.apiVerified = true →
       projectOnboardingCardLayout s.apiVerified s.hasSisterKey =
         .horizontal3Col true true [.restoreLink, .purchaseAccentButton]) ∧
-    ((s.hasSisterKey = false ∨ s.apiVerified = true) →
-      ∃ actions, projectOnboardingCardLayout s.apiVerified s.hasSisterKey =
-        .horizontal3Col true true actions) ∧
+    (s.apiVerified = false ∧ s.hasSisterKey = false →
+      projectOnboardingCardLayout s.apiVerified s.hasSisterKey =
+        .stackedRow1Col1 true true [.purchaseAccentButton, .setupWizardButton, .restoreLink]) ∧
     (s.apiVerified = false ∧ s.hasSisterKey = true →
       projectOnboardingCardLayout s.apiVerified s.hasSisterKey =
-        .stackedRow1Col1 true true [.importSisterKeyButton, .setupWizardButton]) := by
-  refine ⟨by simp [projectVaultsPage, hUnlic], rfl, by decide, ?_, ?_, ?_⟩
+        .stackedRow1Col1 true true [.purchaseAccentButton, .importSisterKeyButton, .setupWizardButton, .restoreLink]) := by
+  refine ⟨by simp [projectVaultsPage, hUnlic], rfl, by decide, ?_, ?_, ?_, ?_, ?_⟩
+  · cases hApi : s.apiVerified <;> cases hSis : s.hasSisterKey <;> decide
+  · cases hApi : s.apiVerified <;> cases hSis : s.hasSisterKey <;> decide
   · intro hApi
     simp [projectOnboardingCardLayout, hApi]
-  · intro hHoriz
-    cases hApi : s.apiVerified
-    · rw [hApi] at hHoriz
-      cases hHoriz with
-      | inl hNoSister =>
-        exact ⟨[.setupWizardButton], by simp [projectOnboardingCardLayout, hNoSister]⟩
-      | inr hImpossible => cases hImpossible
-    · exact ⟨[.restoreLink, .purchaseAccentButton], by simp [projectOnboardingCardLayout]⟩
+  · intro ⟨hNoApi, hNoSister⟩
+    simp [projectOnboardingCardLayout, hNoApi, hNoSister]
   · intro ⟨hNoApi, hSister⟩
     simp [projectOnboardingCardLayout, hNoApi, hSister]
 

@@ -23,6 +23,7 @@ namespace CryptDrive.Tests;
 /// same-name duplicate fileId isolation, and Google Workspace .url shortcut protection).
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z2_VfsAndCrashStorage")]
 public sealed partial class DeterministicStateMachineFuzzTests(ITestOutputHelper output) : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "fuzz-sm-" + Guid.NewGuid().ToString("N")[..8]);
@@ -1429,7 +1430,7 @@ public sealed partial class DeterministicStateMachineFuzzTests(ITestOutputHelper
         small.Write(payload, 0, payload.Length);
         Assert.True(small.TryGetBuffer(out var oldSeg));
         var oldBacking = oldSeg.Array!;
-        using var grown = VaultDokanOperations.EnsureRamCapacityZeroingOldForTesting(small, 8192);
+        using var grown = VaultDokanOperations.EnsureRamCapacityZeroingOld(small, 8192);
         Assert.True(IsAllZero(oldBacking));
         Assert.Equal(64, grown.Length);
 

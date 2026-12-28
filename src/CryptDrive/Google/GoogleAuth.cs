@@ -112,6 +112,20 @@ public sealed class GoogleAuth
         }
     }
 
+    private static (string Id, string Secret)? RegisteredClientCredentials
+    {
+        get
+        {
+            try
+            {
+                if (!HasClient) return null;
+                var (id, secret, _) = ReadClientJson(File.ReadAllText(ClientFile));
+                return (id, secret);
+            }
+            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
+        }
+    }
+
     private const int MaxSisterClientFileBytes = 64 * 1024;
 
     /// <summary>
@@ -210,7 +224,10 @@ public sealed class GoogleAuth
         }
 
         if (best is null) return null;
-        if (excludeRegisteredClient && RegisteredClientId is { } ownId && string.Equals(ownId, best.Value.Info.Id, StringComparison.Ordinal))
+        if (excludeRegisteredClient
+            && RegisteredClientCredentials is { } own
+            && string.Equals(own.Id, best.Value.Info.Id, StringComparison.Ordinal)
+            && string.Equals(own.Secret, best.Value.Info.Secret, StringComparison.Ordinal))
             return null;
         return best.Value.Info;
     }

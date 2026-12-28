@@ -20,9 +20,6 @@ internal static partial class Dialogs
     /// <summary>The button that leaves a dialog whose main button is no verb of its own ("次へ", "続ける").</summary>
     public static string Stop => Loc.T("やめる");
 
-    /// <summary>For the tests: candidate top-level windows checked by <see cref="ResolveOwner"/> when <see cref="Application.Current"/> is null.</summary>
-    [ThreadStatic] internal static IReadOnlyList<Window>? CandidateOwnersForTesting;
-
     private static bool IsUsableOwner(Window? candidate) =>
         candidate is { IsVisible: true } && new System.Windows.Interop.WindowInteropHelper(candidate).Handle != IntPtr.Zero;
 
@@ -35,7 +32,7 @@ internal static partial class Dialogs
     internal static Window? ResolveOwner(Window? requested, IEnumerable<Window>? candidates = null)
     {
         if (IsUsableOwner(requested)) return requested;
-        var windows = candidates ?? CandidateOwnersForTesting ?? Application.Current?.Windows.OfType<Window>();
+        var windows = candidates ?? Application.Current?.Windows.OfType<Window>();
         if (windows is null) return null;
         Window? active = null, transfer = null, main = null, unminimized = null, anyVisible = null;
         foreach (var candidate in windows)

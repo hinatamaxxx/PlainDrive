@@ -31,8 +31,9 @@ public static class LockedExplorerFolder
     /// </summary>
     /// <param name="vaultId">The vault's id: the note of the files kept in sync is protected for it (<see cref="RecordKeptInSync"/>).</param>
     /// <param name="baselineFile">Where the vault's sync state is kept (tests' override; else <see cref="SyncState.FileFor"/>).</param>
-    public static Result? HideWhileLocked(string root, string name, string vaultId = "", string? baselineFile = null)
+    public static Result? HideWhileLocked(string root, string name, string vaultId = "", string? baselineFile = null, CancellationToken stop = default)
     {
+        if (stop.IsCancellationRequested) return null;
         root = Path.GetFullPath(root);
         try
         {
@@ -43,33 +44,47 @@ public static class LockedExplorerFolder
                 if (!justNoted)
                 {
                     RecordKeptInSync(root, name, vaultId: vaultId, reuseRecent: true,
-                        baselines: SyncState.ReadOnce(baselineFile ?? SyncState.FileFor(root, vaultId), vaultId));
+                        baselines: SyncState.ReadOnce(baselineFile ?? SyncState.FileFor(root, vaultId), vaultId),
+                        stop: stop, abortWalkOnStop: stop.CanBeCanceled);
                 }
+                if (stop.IsCancellationRequested) return null;
                 // Mark before Unregister (P-02): a crash between the two still preserves "Always keep" pins at next unlock.
                 Mark(root);
                 ShellSyncRootRegistration.Unregister(root);
-                Console.WriteLine($"{AppLog.Redacted(name)}: disconnected; taken out of Explorer's navigation pane.");
+                Console.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: disconnected; taken out of Explorer's navigation pane.");
             }
         }
-        catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(name)}: could not take the disconnected drive out of Explorer: {AppLog.Describe(error)}"); }
+        catch (Exception error) { Console.Error.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: could not take the disconnected drive out of Explorer: {AppLog.Describe(error)}"); }
         // (Windows forgets the registration at once; a moment is allowed for it)
-        for (var wait = 0; wait < 25 && ShellSyncRootRegistration.IsRegistered(root); wait++) Thread.Sleep(200);
+        for (var wait = 0; wait < 25 && !stop.IsCancellationRequested && ShellSyncRootRegistration.IsRegistered(root); wait++)
+        {
+            if (stop.CanBeCanceled)
+            {
+                if (stop.WaitHandle.WaitOne(200)) break;
+            }
+            else
+            {
+                Thread.Sleep(200);
+            }
+        }
+        if (stop.IsCancellationRequested) return null;
         if (ShellSyncRootRegistration.IsRegistered(root))
         {
-            Console.Error.WriteLine($"{AppLog.Redacted(name)}: Explorer still has the folder registered; its placeholders were left as they are.");
+            Console.Error.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: Explorer still has the folder registered; its placeholders were left as they are.");
             return null;
         }
         try
         {
-            var result = RemoveCloudOnlyPlaceholders(root);
+            var result = RemoveCloudOnlyPlaceholders(root, stop: stop);
+            if (stop.IsCancellationRequested) return null;
             if (result.FilesRemoved + result.FoldersRemoved > 0 || result.FolderRemoved)
-                Console.WriteLine($"{AppLog.Redacted(name)}: removed {result.FilesRemoved} cloud-only file(s) and {result.FoldersRemoved} folder(s) from {AppLog.Redacted(root)}" +
+                Console.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: removed {result.FilesRemoved} cloud-only file(s) and {result.FoldersRemoved} folder(s) from {AppLog.Redacted(root)}" +
                                   (result.FolderRemoved ? " (and the empty folder itself)" : $"; {result.Kept} item(s) with data on this PC kept") + ".");
             return result;
         }
         catch (Exception error)
         {
-            Console.Error.WriteLine($"{AppLog.Redacted(name)}: could not tidy {AppLog.Redacted(root)}: {AppLog.Describe(error)}");
+            Console.Error.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: could not tidy {AppLog.Redacted(root)}: {AppLog.Describe(error)}");
             return null;
         }
     }
@@ -126,6 +141,40 @@ public static class LockedExplorerFolder
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
+    /// <summary>
+    /// Removes the hidden mark (and the kept-in-sync note unless <paramref name="keepKeptNote"/>).
+    /// Returns true when every targeted metadata file is deleted or confirmed absent; false when an I/O or permission error left a file behind.
+    /// </summary>
+    internal static bool TryTakeHiddenMark(string root, bool keepKeptNote = false)
+    {
+        var keptCleared = keepKeptNote || TryForgetKeptInSync(root);
+        var mark = MarkPath(Path.GetFullPath(root));
+        bool markCleared;
+        try
+        {
+            _ = File.GetAttributes(mark);
+            File.Delete(mark);
+            markCleared = true;
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+        {
+            markCleared = true;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not remove the hidden mark for {AppLog.Redacted(root)}: {AppLog.Describe(error)}");
+            markCleared = IsConfirmedAbsent(mark);
+        }
+        return keptCleared && markCleared;
+    }
+
+    private static bool IsConfirmedAbsent(string path)
+    {
+        try { _ = File.GetAttributes(path); return false; }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return true; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }
+    }
+
     private static void Mark(string root)
     {
         try
@@ -163,15 +212,32 @@ public static class LockedExplorerFolder
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException) { return false; }
     }
 
-    /// <summary>Removes the note of the files kept in sync (the folder is no longer the vault's, or nothing of it is needed).</summary>
-    public static void ForgetKeptInSync(string root)
+    /// <summary>Removes the note of the files kept in sync. Returns true when deleted or confirmed absent; false if an existing note could not be deleted.</summary>
+    internal static bool TryForgetKeptInSync(string root)
     {
         lock (NoteGate(root))
         {
-            try { if (File.Exists(KeptInSyncPath(root))) File.Delete(KeptInSyncPath(root)); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not remove the note of the files kept in {AppLog.Redacted(root)}: {AppLog.Describe(error)}"); }
+            var path = KeptInSyncPath(root);
+            try
+            {
+                _ = File.GetAttributes(path);
+                File.Delete(path);
+                return true;
+            }
+            catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return true;
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                Console.Error.WriteLine($"Could not remove the note of the files kept in {AppLog.Redacted(root)}: {AppLog.Describe(error)}");
+                return IsConfirmedAbsent(path);
+            }
         }
     }
+
+    /// <summary>Removes the note of the files kept in sync (the folder is no longer the vault's, or nothing of it is needed).</summary>
+    public static void ForgetKeptInSync(string root) => _ = TryForgetKeptInSync(root);
 
     /// <summary>
     /// While the vault's folder is shown again: the note keeps only the files it names that are still plain files as they
@@ -294,19 +360,21 @@ public static class LockedExplorerFolder
     /// file's in-sync state with any write, and nothing marks it in sync again while its provider is disconnected).
     /// </param>
     internal static KeptNote? RecordKeptInSync(string root, string name, Func<string, bool>? isInSync = null, Func<FileSystemInfo, FileAttributes>? attributesOf = null, string vaultId = "",
-        bool reuseRecent = false, Func<string, SyncBaseline?>? baselines = null, Action<IReadOnlyList<(string Path, string FileId, long Length, string Sha256)>>? learned = null, CancellationToken stop = default)
+        bool reuseRecent = false, Func<string, SyncBaseline?>? baselines = null, Action<IReadOnlyList<(string Path, string FileId, long Length, string Sha256)>>? learned = null, CancellationToken stop = default, bool abortWalkOnStop = false)
     {
+        if (abortWalkOnStop && stop.IsCancellationRequested) return null;
         // (Windows' own state, read on the handle the bytes are hashed through, Sol P1-3; the tests' stand-ins as they say)
         var real = isInSync is null;
         isInSync ??= CloudFilesProvider.IsInSyncPlaceholder;
         attributesOf ??= info => info.Attributes;
         root = Path.GetFullPath(root);
-        lock (NoteGate(root)) return RecordKeptInSyncNow(root, name, isInSync, real, attributesOf, vaultId, reuseRecent, baselines, learned, stop);
+        lock (NoteGate(root)) return RecordKeptInSyncNow(root, name, isInSync, real, attributesOf, vaultId, reuseRecent, baselines, learned, stop, abortWalkOnStop);
     }
 
     private static KeptNote? RecordKeptInSyncNow(string root, string name, Func<string, bool> isInSync, bool real, Func<FileSystemInfo, FileAttributes> attributesOf, string vaultId,
-        bool reuseRecent, Func<string, SyncBaseline?>? baselines, Action<IReadOnlyList<(string Path, string FileId, long Length, string Sha256)>>? learned, CancellationToken stop)
+        bool reuseRecent, Func<string, SyncBaseline?>? baselines, Action<IReadOnlyList<(string Path, string FileId, long Length, string Sha256)>>? learned, CancellationToken stop, bool abortWalkOnStop)
     {
+        if (abortWalkOnStop && stop.IsCancellationRequested) return null;
         // (the note of the lock before, when the files it names were not all placeholders again when this lock came; or the
         // provider's own, written a moment ago before it disconnected. One that cannot be read now is read once more a
         // moment later: a virus scan or a backup holding it is no "nothing noted before", GPT W-06)
@@ -416,18 +484,19 @@ public static class LockedExplorerFolder
         try
         {
             if (Directory.Exists(root)) Walk(new DirectoryInfo(root));
+            if (abortWalkOnStop && stop.IsCancellationRequested) return null;
             if (learnedBatch.Count > 0) learned?.Invoke(learnedBatch);
             Directory.CreateDirectory(MarkFolder);
             WriteNote(KeptInSyncPath(root), lines.Values, vaultId);
             NotedAt[root] = (DateTime.UtcNow, withoutSha == 0 && unknownFolders == 0 && !stop.IsCancellationRequested);
             if (unknownFolders > 0 || withoutSha > 0)
-                Console.Error.WriteLine($"{AppLog.Redacted(name)}: noted {lines.Count} kept file(s); {withoutSha} without their SHA-256, {unknownFolders} folder(s) not readable now (their earlier lines kept).");
+                Console.Error.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: noted {lines.Count} kept file(s); {withoutSha} without their SHA-256, {unknownFolders} folder(s) not readable now (their earlier lines kept).");
             return new KeptNote(lines.Count, read, known, withoutSha, cloudFolders, unknownFolders);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or System.Security.Cryptography.CryptographicException)
         {
             NotedAt.TryRemove(root, out _);
-            Console.Error.WriteLine($"{AppLog.Redacted(name)}: could not note the files kept on this PC: {AppLog.Describe(error)}");
+            Console.Error.WriteLine($"{AppLog.Redacted(string.IsNullOrEmpty(vaultId) ? name : vaultId)}: could not note the files kept on this PC: {AppLog.Describe(error)}");
             return null;
         }
     }
@@ -506,8 +575,9 @@ public static class LockedExplorerFolder
     /// file), a link (junction or symbolic link, never followed), and anything that cannot be read or removed.
     /// <paramref name="attributesOf"/> is for the tests (placeholders cannot be made without a registered sync root).
     /// </summary>
-    internal static Result RemoveCloudOnlyPlaceholders(string root, Func<FileSystemInfo, FileAttributes>? attributesOf = null)
+    internal static Result RemoveCloudOnlyPlaceholders(string root, Func<FileSystemInfo, FileAttributes>? attributesOf = null, CancellationToken stop = default)
     {
+        if (stop.IsCancellationRequested) return new Result(0, 0, 0, false);
         var verifyCloudHandle = attributesOf is null;
         attributesOf ??= info => info.Attributes;
         root = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
@@ -519,24 +589,27 @@ public static class LockedExplorerFolder
         var folderRemoved = Clean(rootInfo) switch
         {
             Left.Removed => true,
-            Left.Empty => TryDeleteFolder(rootInfo),
+            Left.Empty => !stop.IsCancellationRequested && TryDeleteFolder(rootInfo, stop),
             _ => false
         };
         return new Result(files, folders, kept, folderRemoved);
 
         Left Clean(DirectoryInfo folder)
         {
+            if (stop.IsCancellationRequested) return Left.Something;
             FileSystemInfo[] entries;
             try { entries = PlaceholderCompatibility.ListHere(folder); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException)
             {
+                if (stop.IsCancellationRequested) return Left.Something;
                 // A cloud folder never opened that cannot be listed at all: removing a folder (never its contents) fails by
                 // itself when something is in it.
-                return IsUnopenedCloudFolder(folder) && TryDeleteFolder(folder) ? Left.Removed : Left.Something;
+                return IsUnopenedCloudFolder(folder) && TryDeleteFolder(folder, stop) ? Left.Removed : Left.Something;
             }
             var nothingLeft = true;
             foreach (var entry in entries)
             {
+                if (stop.IsCancellationRequested) return Left.Something;
                 FileAttributes attributes;
                 try { attributes = attributesOf(entry); }
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { kept++; nothingLeft = false; continue; }
@@ -545,14 +618,15 @@ public static class LockedExplorerFolder
                 {
                     if ((attributes & FileAttributes.ReparsePoint) != 0 && IsForeignReparseDirectory(inner.FullName)) { kept++; nothingLeft = false; continue; }
                     var left = Clean(inner);
-                    if (left == Left.Removed || left == Left.Empty && TryDeleteFolder(inner)) folders++;
+                    if (stop.IsCancellationRequested) return Left.Something;
+                    if (left == Left.Removed || left == Left.Empty && TryDeleteFolder(inner, stop)) folders++;
                     else nothingLeft = false;
                     continue;
                 }
-                if (IsCloudOnlyFile(attributes) && TryDeleteFile((FileInfo)entry, attributes, verifyCloudHandle)) files++;
+                if (!stop.IsCancellationRequested && IsCloudOnlyFile(attributes) && TryDeleteFile((FileInfo)entry, attributes, verifyCloudHandle, stop)) files++;
                 else { kept++; nothingLeft = false; }
             }
-            return nothingLeft ? Left.Empty : Left.Something;
+            return nothingLeft && !stop.IsCancellationRequested ? Left.Empty : Left.Something;
         }
 
         bool IsUnopenedCloudFolder(DirectoryInfo folder)
@@ -577,16 +651,19 @@ public static class LockedExplorerFolder
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
     }
 
-    private static bool TryDeleteFile(FileInfo file, FileAttributes attributes, bool verifyCloudHandle)
+    private static bool TryDeleteFile(FileInfo file, FileAttributes attributes, bool verifyCloudHandle, CancellationToken stop = default)
     {
+        if (stop.IsCancellationRequested) return false;
         try
         {
             using var handle = FileHandles.Open(file.FullName, FileHandles.ReadAttributes | FileHandles.WriteAttributes | FileHandles.Delete, FileShare.Read);
+            if (stop.IsCancellationRequested) return false;
             if (verifyCloudHandle)
             {
                 var (attr, tag) = FileHandles.AttributeTag(handle);
                 if (!FileHandles.IsCloudTag(tag) || !IsCloudOnlyFile((FileAttributes)attr)) return false;
             }
+            if (stop.IsCancellationRequested) return false;
             var cleared = FileHandles.ClearReadOnly(handle);
             try { FileHandles.MarkForDeletion(handle); }
             catch
@@ -615,11 +692,13 @@ public static class LockedExplorerFolder
     }
 
     /// <summary>Removes an empty folder through a verified handle (never non-empty folders or non-Cloud-Files reparse points).</summary>
-    private static bool TryDeleteFolder(DirectoryInfo folder)
+    private static bool TryDeleteFolder(DirectoryInfo folder, CancellationToken stop = default)
     {
+        if (stop.IsCancellationRequested) return false;
         try
         {
             using var handle = FileHandles.Open(folder.FullName, FileHandles.ReadAttributes | FileHandles.Delete, FileShare.Read | FileShare.Write, directory: true);
+            if (stop.IsCancellationRequested) return false;
             var (attr, tag) = FileHandles.AttributeTag(handle);
             if ((attr & FileHandles.AttributeDirectory) == 0 || FileHandles.IsForeignReparse(tag)) return false;
             FileHandles.MarkForDeletion(handle);

@@ -161,9 +161,6 @@ public static class VaultAccounts
     private static readonly ConcurrentDictionary<string, DateTime> LastProbe = new(StringComparer.Ordinal);
     private static readonly TimeSpan ProbeEvery = TimeSpan.FromMinutes(2);
 
-    /// <summary>For the tests: what an account answers for a folder id instead of Drive (true: it sees it and owns it; false: 404; null: no answer; an exception: ③).</summary>
-    internal static Func<GoogleAccountSession, string, CancellationToken, Task<(bool Visible, bool? OwnedByMe)>>? ProbeForTesting { get; set; }
-
     /// <summary>
     /// Looks for the folders of the vaults that recorded no account in every account signed in (files.get, three-valued:
     /// seen / 404 / no answer), and records the account where it is certain (Fable §5.5): seen by exactly one account
@@ -191,7 +188,7 @@ public static class VaultAccounts
             {
                 try
                 {
-                    var (visible, owned) = ProbeForTesting is { } probe ? await probe(session, folderId, token).ConfigureAwait(false) : await AskAsync(session, folderId, token).ConfigureAwait(false);
+                    var (visible, owned) = await AskAsync(session, folderId, token).ConfigureAwait(false);
                     if (visible) seen.Add((session, owned));
                     else Invisible[(vault.EncryptedFolder, session.Key)] = 0;
                 }

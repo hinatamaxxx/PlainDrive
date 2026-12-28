@@ -734,12 +734,6 @@ public sealed class BackendVaultFileSystem(
     public event Action<string>? Changed;
     public event Action? SearchRefreshed;
 
-    internal void RaiseEventsForTesting(string folder)
-    {
-        Changed?.Invoke(folder);
-        SearchRefreshed?.Invoke();
-    }
-
     internal int Listeners => (Changed?.GetInvocationList().Length ?? 0) + (SearchRefreshed?.GetInvocationList().Length ?? 0);
 
     private static VaultFsItem ToFsItem(VaultEntry entry) =>

@@ -101,13 +101,13 @@
     {"stage": "Wiped", "op": "EndSending", "nextStage": "Wiped", "returnsBufferToWipe": false}
   ],
   "sisterKeyContract": [
-    {"step": "licensed_initial_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": true, "allTabsOpen": false, "lockedPages": ["Account", "General", "Updates", "About"]},
-    {"step": "after_later_defer_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_hide_and_reshow_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_failed_settings_activate_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_sister_key_updated_to_202", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": 101, "shouldAutoPrompt": true, "allTabsOpen": false, "lockedPages": ["Account", "General", "Updates", "About"]},
-    {"step": "after_verified_settings_activate_202", "ownClientConfigured": true, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": null, "shouldAutoPrompt": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "trial_unlicensed_sister101", "ownClientConfigured": false, "isLicensed": false, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": true, "allTabsOpen": true, "lockedPages": []}
+    {"step": "licensed_initial_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_later_defer_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_hide_and_reshow_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_failed_settings_activate_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_sister_key_updated_to_202", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_verified_settings_activate_202", "ownClientConfigured": true, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
+    {"step": "trial_unlicensed_sister101", "ownClientConfigured": false, "isLicensed": false, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []}
   ],
   "pathMarkMovesWithFile": [
     {"bit": "Pending", "movesWithFile": true},
@@ -131,8 +131,8 @@
       {"case": "wizard_1366x720_exactCanonical", "wantedW": 820, "wantedH": 620, "minW": 660, "minH": 490, "areaW": 1366, "areaH": 720, "expectedW": 820, "expectedH": 620}
     ],
     "vaultsPageProjections": [
-      {"case": "unlicensed_noApi_noSister", "licensed": false, "apiVerified": false, "hasSisterKey": false, "activeAccountGroups": 0, "blocks": ["PageTitleOnly", "LicenseOnboardingCard", "VaultTopButtons", "DemoAccountGroup"], "onboardingLayout": "Horizontal3Col", "onboardingActions": ["SetupWizardButton"], "settingsPresentation": "UpgradePromptDialog"},
-      {"case": "unlicensed_noApi_hasSister", "licensed": false, "apiVerified": false, "hasSisterKey": true, "activeAccountGroups": 0, "blocks": ["PageTitleOnly", "LicenseOnboardingCard", "VaultTopButtons", "DemoAccountGroup"], "onboardingLayout": "StackedRow1Col1", "onboardingActions": ["ImportSisterKeyButton", "SetupWizardButton"], "settingsPresentation": "UpgradePromptDialog"},
+      {"case": "unlicensed_noApi_noSister", "licensed": false, "apiVerified": false, "hasSisterKey": false, "activeAccountGroups": 0, "blocks": ["PageTitleOnly", "LicenseOnboardingCard", "VaultTopButtons", "DemoAccountGroup"], "onboardingLayout": "StackedRow1Col1", "onboardingActions": ["PurchaseAccentButton", "SetupWizardButton", "RestoreLink"], "settingsPresentation": "UpgradePromptDialog"},
+      {"case": "unlicensed_noApi_hasSister", "licensed": false, "apiVerified": false, "hasSisterKey": true, "activeAccountGroups": 0, "blocks": ["PageTitleOnly", "LicenseOnboardingCard", "VaultTopButtons", "DemoAccountGroup"], "onboardingLayout": "StackedRow1Col1", "onboardingActions": ["PurchaseAccentButton", "ImportSisterKeyButton", "SetupWizardButton", "RestoreLink"], "settingsPresentation": "UpgradePromptDialog"},
       {"case": "unlicensed_apiVerified", "licensed": false, "apiVerified": true, "hasSisterKey": false, "activeAccountGroups": 0, "blocks": ["PageTitleOnly", "LicenseOnboardingCard", "VaultTopButtons", "DemoAccountGroup"], "onboardingLayout": "Horizontal3Col", "onboardingActions": ["RestoreLink", "PurchaseAccentButton"], "settingsPresentation": "UpgradePromptDialog"},
       {"case": "licensed_twoAccounts", "licensed": true, "apiVerified": true, "hasSisterKey": false, "activeAccountGroups": 2, "blocks": ["PageTitleOnly", "VaultTopButtons", "RealAccountGroups(2)"], "onboardingLayout": null, "onboardingActions": [], "settingsPresentation": "ModalWindow(640)"}
     ],

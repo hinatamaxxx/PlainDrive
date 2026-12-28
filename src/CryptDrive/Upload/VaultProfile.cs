@@ -290,9 +290,10 @@ public static class VaultCatalog
     /// The cloud-only placeholders under <paramref name="folder"/> (files whose data is not on this PC, not pinned), each as
     /// it is now, for <see cref="LocalCleanup.Remove"/>. Links and <paramref name="localOnly"/> folders are not looked into.
     /// </summary>
-    internal static IReadOnlyList<LocalCleanup.Verified> CloudOnlyFiles(string folder, IReadOnlyCollection<string> localOnly)
+    internal static IReadOnlyList<LocalCleanup.Verified> CloudOnlyFiles(string folder, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
         var files = new List<LocalCleanup.Verified>();
+        if (stop.IsCancellationRequested) return files;
         var pending = new Stack<DirectoryInfo>();
         try
         {
@@ -303,6 +304,7 @@ public static class VaultCatalog
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return files; }
         while (pending.Count > 0)
         {
+            if (stop.IsCancellationRequested) break;
             var directory = pending.Pop();
             // (each folder on its own, Wave 3: one that cannot be listed now — a cloud folder whose provider is not running —
             // is passed over, and the others are still looked at; nothing of it is on the list, so nothing of it is removed)
@@ -310,6 +312,7 @@ public static class VaultCatalog
             {
                 foreach (var entry in PlaceholderCompatibility.ListHere(directory))
                 {
+                    if (stop.IsCancellationRequested) break;
                     if (entry.LinkTarget is not null) continue;
                     if (entry is DirectoryInfo inner)
                     {
@@ -317,7 +320,7 @@ public static class VaultCatalog
                         continue;
                     }
                     if ((entry.Attributes & (RecallOnDataAccess | FileAttributes.Offline)) == 0 || (entry.Attributes & Pinned) != 0) continue;
-                    if (LocalCleanup.Verified.InSync(entry.FullName) is { } verified) files.Add(verified);
+                    if (LocalCleanup.Verified.InSync(entry.FullName, stop: stop) is { } verified) files.Add(verified);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
@@ -329,10 +332,11 @@ public static class VaultCatalog
     /// The folders of <paramref name="root"/> a removal may take away once they are empty (<see cref="LocalCleanup.FoldersOf"/>),
     /// without those kept on this PC only on purpose (<paramref name="localOnly"/>, such as ".venv") and what is in them.
     /// </summary>
-    internal static IReadOnlyList<string> FoldersToTidy(string root, IReadOnlyCollection<string> localOnly)
+    internal static IReadOnlyList<string> FoldersToTidy(string root, IReadOnlyCollection<string> localOnly, CancellationToken stop = default)
     {
-        var folders = LocalCleanup.FoldersOf(root);
-        if (localOnly.Count == 0 || folders.Count == 0) return folders;
+        if (stop.IsCancellationRequested) return [];
+        var folders = LocalCleanup.FoldersOf(root, stop);
+        if (stop.IsCancellationRequested || localOnly.Count == 0 || folders.Count == 0) return folders;
         var top = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar);
         return folders.Where(folder =>
         {
@@ -417,17 +421,20 @@ public static class VaultCatalog
     /// are not followed. <paramref name="isVaults"/> is for the tests (placeholders cannot be made without a registered
     /// sync root).
     /// </summary>
-    internal static RenamedFolderSnapshot SnapshotRenamedFolder(string folder, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "")
+    internal static RenamedFolderSnapshot SnapshotRenamedFolder(string folder, IReadOnlyCollection<string> localOnly, Func<FileInfo, bool>? isVaults = null, string vaultId = "", CancellationToken stop = default)
     {
         var pinned = new List<string>();
+        if (stop.IsCancellationRequested) return new RenamedFolderSnapshot([], pinned, localOnly);
         void Walk(DirectoryInfo directory)
         {
+            if (stop.IsCancellationRequested) return;
             FileSystemInfo[] entries;
             // (each folder on its own, Wave 3: one that cannot be listed now is passed over, the others are still looked at)
             try { entries = PlaceholderCompatibility.ListHere(directory); }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { return; }
             foreach (var entry in entries)
             {
+                if (stop.IsCancellationRequested) return;
                 if (entry.LinkTarget is not null) continue;
                 var relative = Path.GetRelativePath(folder, entry.FullName).Replace(Path.DirectorySeparatorChar, '/');
                 if ((entry.Attributes & Pinned) != 0) pinned.Add(relative);
@@ -439,7 +446,8 @@ public static class VaultCatalog
         {
             Console.Error.WriteLine($"Could not look into a former Explorer folder: {AppLog.Describe(error)}");
         }
-        return new RenamedFolderSnapshot(CloudFilesProvider.InSyncFiles(folder, localOnly, isVaults, vaultId), pinned, localOnly);
+        if (stop.IsCancellationRequested) return new RenamedFolderSnapshot([], pinned, localOnly);
+        return new RenamedFolderSnapshot(CloudFilesProvider.InSyncFiles(folder, localOnly, isVaults, vaultId, stop), pinned, localOnly);
     }
 
     /// <summary>
@@ -451,11 +459,32 @@ public static class VaultCatalog
     /// yet, a link, a folder kept on this PC only on purpose) stays with its folders. Before, a folder with a single file
     /// kept on this PC stayed whole, its decrypted files no longer CryptDrive's. True when the folder is gone.
     /// </summary>
-    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot)
+    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot, CancellationToken stop = default) =>
+        RemoveRenamedLeftover(folder, snapshot, out _, stop);
+
+    internal static bool RemoveRenamedLeftover(string folder, RenamedFolderSnapshot snapshot, out bool retryableFailure, CancellationToken stop = default)
     {
+        retryableFailure = false;
         if (!Directory.Exists(folder)) return true;
-        var verified = snapshot.Files.Concat(CloudOnlyFiles(folder, snapshot.LocalOnly)).DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
-        var outcome = LocalCleanup.Remove(verified, FoldersToTidy(folder, snapshot.LocalOnly));
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var verified = snapshot.Files.Concat(CloudOnlyFiles(folder, snapshot.LocalOnly, stop)).DistinctBy(file => file.Path, StringComparer.OrdinalIgnoreCase).ToList();
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var folders = FoldersToTidy(folder, snapshot.LocalOnly, stop);
+        if (stop.IsCancellationRequested)
+        {
+            retryableFailure = true;
+            return false;
+        }
+        var outcome = LocalCleanup.Remove(verified, folders, stop);
+        retryableFailure = outcome.RetryableFailure || stop.IsCancellationRequested;
         if (Directory.Exists(folder))
             Console.WriteLine($"Kept a former Explorer folder: {outcome.Files} file(s) of the vault removed; {outcome.Kept.Count} changed since, and what was not the vault's at the rename, stay.");
         else

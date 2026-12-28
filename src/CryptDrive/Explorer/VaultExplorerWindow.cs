@@ -87,8 +87,11 @@ public sealed partial class VaultExplorerWindow : Window
     internal const double ColumnHeaderHeight = 28, StatusBarHeight = 26;
     private const string ItemsFormat = AppBrand.ClipboardItemsFormat;
 
+    private readonly record struct LockToken(int Local, long Epoch);
+
     private readonly ExplorerHost _host;
     private readonly Dictionary<string, IVaultFileSystem> _fileSystems = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _fileSystemEpochs = new(StringComparer.Ordinal);
     /// <summary>How often each vault was locked while this window is open: a vault opened for a look that began before a lock is not kept.</summary>
     private readonly Dictionary<string, int> _lockCounts = new(StringComparer.Ordinal);
     /// <summary>Names this window among the explorer's windows (its read-only copies of opened files are kept under it).</summary>
@@ -102,7 +105,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// window follows, so a tab that was in the folder, or below it, is in it still (its path, its "戻る" and "進む").
     /// </summary>
     private static event Action<string, string, string>? FolderMoved;
-    private readonly Dictionary<(string FsId, int Locks, long Epoch), Task<IVaultFileSystem?>> _opening = [];
+    private readonly Dictionary<(string FsId, LockToken Token), Task<IVaultFileSystem?>> _opening = [];
     private readonly List<ExplorerPane> _tabs = [];
     private ExplorerPane _pane;
     private static AppSettings EffectiveSettings(AppSettings loaded) =>
@@ -388,9 +391,9 @@ public sealed partial class VaultExplorerWindow : Window
         };
     }
 
-    /// <summary>For the tests: the rows of the tab shown, and how many tabs there are.</summary>
+    /// <summary>For the tests: the rows of the tab shown, and the tabs.</summary>
     internal IReadOnlyList<ExplorerRow> RowsForTesting => _pane.Rows;
-    internal int TabCountForTesting => _tabs.Count;
+    internal IReadOnlyList<ExplorerPane> PanesForTesting => _tabs;
 
     internal ExplorerPane PaneForTesting => _pane;
 
@@ -402,9 +405,6 @@ public sealed partial class VaultExplorerWindow : Window
 
     /// <summary>For the tests: the folders' pane.</summary>
     internal TreeView TreeForTesting => _tree;
-
-    /// <summary>For the tests: the tabs animate even though the window is not on the screen (null: as the window decides).</summary>
-    internal bool? AnimateTabsForTesting { get; set; }
 
     /// <summary>For the tests: what the window does once it is shown (the tabs, the tree, and the folder listed).</summary>
     internal Task LoadForTesting()
@@ -441,18 +441,11 @@ public sealed partial class VaultExplorerWindow : Window
     /// </summary>
     internal Action<string> StartFile { get; set; }
 
-    /// <summary>For the tests: how long the last search took from asking the vault to its results drawn (ms).</summary>
-    internal double LastSearchMillisecondsForTesting { get; private set; }
-
     /// <summary>For the tests: the search box (at its fixed width) and ⚙ above it at the right.</summary>
     internal (FrameworkElement? SearchBox, FrameworkElement? Settings) SearchBoxForTesting => (_searchBox, _settingsButton);
 
     /// <summary>For the tests: the search box's own text box (its template's parts).</summary>
     internal TextBox SearchTextBoxForTesting => _search;
-
-    /// <summary>For the tests: how many times the tabs' headers were made (built again, not only made narrower or wider).</summary>
-    internal int TabHeadersMadeForTesting { get; private set; }
-
 
     /// <summary>The window's width now (the width a test lays it out at, or its own).</summary>
     private double WindowWidthNow => ActualWidth > 0 ? ActualWidth : double.IsNaN(Width) ? DefaultWidth : Width;
@@ -1535,7 +1528,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// Windows' "animation effects" are on). Otherwise, and for the first tab of a new window, the strip is drawn at
     /// once, with nothing left to wait for.
     /// </summary>
-    private bool AnimatesTabs => AnimateTabsForTesting ?? (IsVisible && SystemParameters.ClientAreaAnimation);
+    private bool AnimatesTabs => IsVisible && SystemParameters.ClientAreaAnimation;
 
     /// <summary>
     /// A tab's width (or opacity) sliding from <paramref name="from"/> to <paramref name="to"/> in 200 ms, quick at first
@@ -1576,7 +1569,6 @@ public sealed partial class VaultExplorerWindow : Window
         foreach (var tab in _tabs)
         {
             var header = TabHeader(tab, width);
-            TabHeadersMadeForTesting++;
             _tabHeaders[tab] = header;
             if (ReferenceEquals(tab, _pane)) selected = header;
             _tabStrip.Children.Add(header);
@@ -1818,26 +1810,35 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>The vault's file system, opened with its key; null when it is locked (or cannot be used now).</summary>
     private async Task<IVaultFileSystem?> FileSystemAsync(string fsId)
     {
-        if (_fileSystems.TryGetValue(fsId, out var open)) return open;
-        var key = (fsId, _lockCounts.GetValueOrDefault(fsId), NativeUnlock.Epoch(fsId));
-        if (_opening.TryGetValue(key, out var pending)) return await pending;
-        var task = OpenFileSystemAsync(fsId, key.Item2, key.Item3);
-        _opening[key] = task;
+        if (_fileSystems.TryGetValue(fsId, out var open))
+        {
+            if (!_fileSystemEpochs.TryGetValue(fsId, out var openEpoch) || openEpoch == NativeUnlock.Epoch(VaultOf(fsId)?.Id ?? fsId))
+                return open;
+            _lockCounts[fsId] = _lockCounts.GetValueOrDefault(fsId) + 1;
+            _fileSystemEpochs.Remove(fsId);
+            _fileSystems.Remove(fsId);
+            _ = CloseAfterTransfersAsync(fsId, open);
+        }
+        var locks = LockCount(fsId);
+        var openKey = (fsId, locks);
+        if (_opening.TryGetValue(openKey, out var pending)) return await pending;
+        var task = OpenFileSystemAsync(fsId, locks);
+        _opening[openKey] = task;
         try { return await task; }
         finally
         {
-            if (_opening.TryGetValue(key, out var current) && ReferenceEquals(current, task))
-                _opening.Remove(key);
+            if (_opening.TryGetValue(openKey, out var current) && ReferenceEquals(current, task))
+                _opening.Remove(openKey);
         }
     }
 
-    private async Task<IVaultFileSystem?> OpenFileSystemAsync(string fsId, int locks, long epoch)
+    private async Task<IVaultFileSystem?> OpenFileSystemAsync(string fsId, LockToken locks)
     {
         if (await NewFileSystemAsync(fsId) is not { } fileSystem) return null;
         // Opened with a copy of the vault's key, which took a moment (the key is checked against the vault). The window
         // may have been closed meanwhile, or the vault locked (or locked and unlocked again): then this copy of the key
         // is nobody's, and is wiped here instead of staying in a window that will never close it.
-        if (_closed || _lockCounts.GetValueOrDefault(fsId) != locks || NativeUnlock.Epoch(fsId) != epoch || !NativeUnlock.HasKeyInMemory(fsId))
+        if (_closed || LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             StopListening(fileSystem);
             await fileSystem.DisposeAsync();
@@ -1845,16 +1846,18 @@ public sealed partial class VaultExplorerWindow : Window
         }
         if (_fileSystems.Remove(fsId, out var before))
         {
+            _fileSystemEpochs.Remove(fsId);
             StopListening(before);
             await before.DisposeAsync();
         }
-        if (_closed || _lockCounts.GetValueOrDefault(fsId) != locks || NativeUnlock.Epoch(fsId) != epoch || !NativeUnlock.HasKeyInMemory(fsId))
+        if (_closed || LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             StopListening(fileSystem);
             await fileSystem.DisposeAsync();
             return null;
         }
         _fileSystems[fsId] = fileSystem;
+        _fileSystemEpochs[fsId] = locks.Epoch;
         return fileSystem;
     }
 
@@ -1872,7 +1875,6 @@ public sealed partial class VaultExplorerWindow : Window
         IVaultFileSystem? fileSystem = null;
         try
         {
-            if (WhileOpeningForTesting is { } opening) await opening();
             fileSystem = Vault.DriveBackendFactory.OpenFileSystem(vault, session: null,
                 folder => _host.ProviderFor(vault.Id) is { } provider ? provider.RefreshDirectoryAsync(folder) : Task.CompletedTask);
             if (listen) Listen(fileSystem, vault.Id);
@@ -1892,9 +1894,9 @@ public sealed partial class VaultExplorerWindow : Window
 
     private async Task<IVaultFileSystem?> TransferFileSystemAsync(string fsId, bool listen = false)
     {
-        var locks = _lockCounts.GetValueOrDefault(fsId);
+        var locks = LockCount(fsId);
         if (await NewFileSystemAsync(fsId, listen) is not { } fileSystem) return null;
-        if (_lockCounts.GetValueOrDefault(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
+        if (LockCount(fsId) != locks || !NativeUnlock.HasKeyInMemory(fsId))
         {
             if (listen) StopListening(fileSystem);
             await fileSystem.DisposeAsync();
@@ -1902,9 +1904,6 @@ public sealed partial class VaultExplorerWindow : Window
         }
         return fileSystem;
     }
-
-    /// <summary>For the tests: runs while a drive is being opened (a disconnect may come meanwhile).</summary>
-    internal Func<Task>? WhileOpeningForTesting { get; set; }
 
     private bool _closed;
 
@@ -1952,6 +1951,7 @@ public sealed partial class VaultExplorerWindow : Window
         if (locked)
         {
             _lockCounts[vaultId] = _lockCounts.GetValueOrDefault(vaultId) + 1;
+            _fileSystemEpochs.Remove(vaultId);
             if (_fileSystems.Remove(vaultId, out var fileSystem)) _ = CloseAfterTransfersAsync(vaultId, fileSystem);
             ForgetClipboardOf(vaultId);
             ClearClipboardItems(vaultId);
@@ -2121,6 +2121,7 @@ public sealed partial class VaultExplorerWindow : Window
         {
             var id = gone.Id;
             _lockCounts[id] = _lockCounts.GetValueOrDefault(id) + 1;
+            _fileSystemEpochs.Remove(id);
             if (_fileSystems.Remove(id, out var fileSystem)) _ = CloseAfterTransfersAsync(id, fileSystem);
             ForgetListings(id);
             ClearOptimisticState(id);
@@ -2241,7 +2242,7 @@ public sealed partial class VaultExplorerWindow : Window
         pane.LoadCancel = cancel;
         var location = pane.Location;
         // (a listing that ends after its vault was locked, even locked and unlocked again, is not drawn: Opus 2)
-        var lockGeneration = _lockCounts.GetValueOrDefault(location.FsId);
+        var lockGeneration = LockCount(location.FsId);
         var current = ReferenceEquals(pane, _pane);
         // (the tree's looking around waits until the folder the user went to is listed: it never takes the connections first)
         var loaded = current ? _paneLoaded = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) : null;
@@ -2296,7 +2297,7 @@ public sealed partial class VaultExplorerWindow : Window
             if (fresh && !IsDemoVault(location.FsId) && fileSystem is PassthroughVaultFileSystem passthrough) passthrough.Backend.InvalidateAllListings();
             if (fresh) fileSystem.InvalidateSearch(location.Path);
             var (listed, key) = await ListVerifiedAsync(fileSystem, location, pane.KeyFor(location), cancel.Token);
-            if (cancel.IsCancellationRequested || pane.Location != location || _lockCounts.GetValueOrDefault(location.FsId) != lockGeneration) return;
+            if (cancel.IsCancellationRequested || pane.Location != location || LockCount(location.FsId) != lockGeneration) return;
             if (listed is null)
             {
                 redraw = false;
@@ -2690,7 +2691,6 @@ public sealed partial class VaultExplorerWindow : Window
                 return;
             }
             if (token.IsCancellationRequested) return;
-            var watch = System.Diagnostics.Stopwatch.StartNew();
             pane.ShowHidden = _settings.ExplorerHiddenItems;
             var make = RowMaker(pane);
             var (items, rows) = await Task.Run(async () =>
@@ -2712,7 +2712,6 @@ public sealed partial class VaultExplorerWindow : Window
             pane.SearchLocation = location;
             pane.Searching = false;
             Render(pane, rows);
-            LastSearchMillisecondsForTesting = watch.Elapsed.TotalMilliseconds;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { }
         catch (Exception error) when (error is IOException or HttpRequestException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException or InvalidOperationException)
@@ -2762,7 +2761,7 @@ public sealed partial class VaultExplorerWindow : Window
             return;
         }
         if (VaultOf(fsId) is not { SyncFolder.Length: > 0 } vault) return;
-        var lockGeneration = _lockCounts.GetValueOrDefault(fsId);
+        var lockGeneration = LockCount(fsId);
         // (many search results: the first ones only; a read made stale by the next one stops where it is)
         var rows = pane.Rows.Where(row => !row.IsGhost).Take(pane.ShowsSearch ? MaxSearchStates : int.MaxValue)
             .Select(row => (Row: row, Place: LocalPlace(vault, row.Path)!)).ToList();
@@ -2781,7 +2780,7 @@ public sealed partial class VaultExplorerWindow : Window
                 }
                 return done;
             });
-            if (_closed || _lockCounts.GetValueOrDefault(fsId) != lockGeneration || VaultOf(fsId) is null || !NativeUnlock.HasKeyInMemory(fsId)) return;
+            if (_closed || LockCount(fsId) != lockGeneration || VaultOf(fsId) is null || !NativeUnlock.HasKeyInMemory(fsId)) return;
             for (var index = 0; index < states.Count; index++)
             {
                 _localStates[rows[index].Place] = states[index];
@@ -3165,17 +3164,7 @@ public sealed partial class VaultExplorerWindow : Window
     /// <summary>The look-up of the place typed last (called off by the next one, a lock or the window closing).</summary>
     private CancellationTokenSource? _addressCancel;
 
-    /// <summary>For the tests: run where the place typed is looked up (to throw what Google Drive may throw there).</summary>
-    internal Func<CancellationToken, Task>? AddressLookupForTesting;
-
-    /// <summary>For the tests: told what the address bar's look-up says instead of a message box.</summary>
-    internal Action<string>? AddressFailureForTesting;
-
-    private void SayAddressFailure(string message)
-    {
-        if (AddressFailureForTesting is { } told) told(message);
-        else Dialogs.Message(this, Loc.T("開けませんでした"), message);
-    }
+    private void SayAddressFailure(string message) => Dialogs.Message(this, Loc.T("開けませんでした"), message);
 
     private async Task GoToTypedAsync(string typed)
     {
@@ -3199,7 +3188,6 @@ public sealed partial class VaultExplorerWindow : Window
         // only when its token says so, Opus 1)
         try
         {
-            if (AddressLookupForTesting is { } lookup) await lookup(token);
             token.ThrowIfCancellationRequested();
             var fileSystem = await FileSystemAsync(fsId);
             token.ThrowIfCancellationRequested();
@@ -3281,11 +3269,19 @@ public sealed partial class VaultExplorerWindow : Window
             return null;
         }
 
+        bool System.Windows.Automation.Provider.ISelectionItemProvider.IsSelected => owner.IsSelected;
+
+        System.Windows.Automation.Provider.IRawElementProviderSimple? System.Windows.Automation.Provider.ISelectionItemProvider.SelectionContainer =>
+            AncestorTreeView(owner) is { } tree && CreatePeerForElement(tree) is { } peer
+                ? ProviderFromPeer(peer)
+                : null;
+
         void System.Windows.Automation.Provider.ISelectionItemProvider.Select()
         {
             if (!IsEnabled())
                 throw new System.Windows.Automation.ElementNotEnabledException();
             owner.IsSelected = true;
+            owner.BringIntoView();
             onUiaSelect();
         }
 
@@ -3296,7 +3292,15 @@ public sealed partial class VaultExplorerWindow : Window
             if (AncestorTreeView(owner) is { SelectedItem: not null } tree && !owner.IsSelected)
                 throw new InvalidOperationException();
             owner.IsSelected = true;
+            owner.BringIntoView();
             onUiaSelect();
+        }
+
+        void System.Windows.Automation.Provider.ISelectionItemProvider.RemoveFromSelection()
+        {
+            if (!IsEnabled())
+                throw new System.Windows.Automation.ElementNotEnabledException();
+            owner.IsSelected = false;
         }
     }
 
@@ -4437,16 +4441,6 @@ public sealed partial class VaultExplorerWindow : Window
         if (taskbar.ProgressValue != value) taskbar.ProgressValue = value;
         if (going.Count > 0) _taskbarTimer.Start();
         else _taskbarTimer.Stop();
-    }
-
-    /// <summary>For the tests: what the window's taskbar button shows now (read again first).</summary>
-    internal (TaskbarItemProgressState State, double Value) TaskbarProgressForTesting
-    {
-        get
-        {
-            UpdateTaskbarProgress();
-            return TaskbarItemInfo is { } taskbar ? (taskbar.ProgressState, taskbar.ProgressValue) : (TaskbarItemProgressState.None, 0);
-        }
     }
 
     /// <summary>The items uploads are making in the pane's folder that the listing does not have yet, with their progress.</summary>

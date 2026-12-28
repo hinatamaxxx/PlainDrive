@@ -308,6 +308,7 @@ private def renderSisterKeySnapshot (stepName : String) (s : SisterKeyState) : S
     ", \"sisterClient\": " ++ jsonOptNat s.sisterClient ++
     ", \"dismissedSisterClient\": " ++ jsonOptNat s.dismissedSisterClient ++
     ", \"shouldAutoPrompt\": " ++ jsonBool (shouldAutoPrompt s) ++
+    ", \"sisterOfferable\": " ++ jsonBool (isSisterOfferable s) ++
     ", \"allTabsOpen\": " ++ jsonBool allTabsOpen ++
     ", \"lockedPages\": " ++ lockedJson ++ "}"
 

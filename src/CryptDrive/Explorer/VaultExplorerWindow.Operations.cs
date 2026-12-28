@@ -220,17 +220,18 @@ public sealed partial class VaultExplorerWindow
         finally { _renamingPaths.Remove((request.FsId, from)); }
     }
 
-    private int LockCount(string fsId) => _lockCounts.GetValueOrDefault(fsId);
+    private LockToken LockCount(string fsId) =>
+        new(_lockCounts.GetValueOrDefault(fsId), NativeUnlock.Epoch(VaultOf(fsId)?.Id ?? fsId));
 
-    private bool StillUnlocked(string fsId, int lockCount) =>
-        !_closed && _lockCounts.GetValueOrDefault(fsId) == lockCount && _fileSystems.ContainsKey(fsId)
+    private bool StillUnlocked(string fsId, LockToken lockCount) =>
+        !_closed && LockCount(fsId) == lockCount && _fileSystems.ContainsKey(fsId)
         && (VaultOf(fsId) is not { } vault || NativeUnlock.HasKeyInMemory(vault.Id));
 
     /// <summary>
     /// Shows an operation failure dialog unless the explorer window was already closed or the vault was intentionally
     /// locked while the operation was awaiting, and strips raw .NET <see cref="ObjectDisposedException"/> suffixes.
     /// </summary>
-    private void ShowExpectedError(string fsId, int lockCount, string title, Exception error)
+    private void ShowExpectedError(string fsId, LockToken lockCount, string title, Exception error)
     {
         if (_closed || !StillUnlocked(fsId, lockCount)) return;
         var message = error is ObjectDisposedException ? Loc.T("ドライブは切断されました。") : error.Message;
@@ -2433,16 +2434,19 @@ public sealed partial class VaultExplorerWindow
 
     private void Start(string file)
     {
-        if (Vault.DriveNameCodec.IsInternetShortcutPath(file))
+        if (!SystemPrograms.TryResolveSafeLaunchTarget(file, out var target))
         {
-            Dialogs.Message(_closed ? null : this, Loc.T("ショートカットを開けませんでした"),
-                Loc.T("安全のため、https:// 以外のインターネットショートカット（.url）は開けません。"));
+            var message = SystemPrograms.IsInternetShortcutPath(file)
+                ? Loc.T("安全のため、https:// 以外のインターネットショートカット（.url）は開けません。")
+                : Loc.T("開けませんでした");
+            Dialogs.Message(_closed ? null : this, Loc.T("ファイルを開けませんでした"), message);
             return;
         }
-        try { Process.Start(new ProcessStartInfo(file) { UseShellExecute = true }); }
+        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
         catch (Exception error) when (error is System.ComponentModel.Win32Exception or InvalidOperationException)
         {
-            Dialogs.Message(_closed ? null : this, Loc.T("開けませんでした"), error.Message);
+            var message = string.IsNullOrWhiteSpace(error.Message) ? Loc.T("開けませんでした") : error.Message;
+            Dialogs.Message(_closed ? null : this, Loc.T("ファイルを開けませんでした"), message);
         }
     }
 

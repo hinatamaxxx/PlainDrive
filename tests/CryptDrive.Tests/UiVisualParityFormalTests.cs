@@ -26,6 +26,7 @@ namespace CryptDrive.Tests;
 /// <c>explorerInteraction</c> vectors, and owner UX layout/language/icon regressions directly to real STA WPF controls.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class UiVisualParityFormalTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "ui-parity-formal-" + Guid.NewGuid().ToString("N")[..8]);
@@ -722,6 +723,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy src text scan for deleted bloat symbols; enum AST bindings remain active.")]
     public void Public_Lean_AST_Bindings_And_Formal_Mirror_Are_Exact()
     {
         var repoRoot = FindRepoRoot();
@@ -755,7 +757,7 @@ public sealed class UiVisualParityFormalTests : IDisposable
         Assert.Equal(["Unread", "Active", "NeedsReauth", "SigningOut", "Removed"], Enum.GetNames(FindEnum("GoogleAccountState")));
         Assert.Equal(["Idle", "PickingJson", "VerifyingClient", "SigningIn", "SignInRetryable"], Enum.GetNames(FindEnum("AuthFlowStage")));
         Assert.Equal(["Idle", "Checking", "Installing"], Enum.GetNames(FindEnum("StoreUpdateStage")));
-        Assert.Equal(["Eligible", "Shown", "DeferredToDemo"], Enum.GetNames(FindEnum("SetupPromptStage")));
+        Assert.DoesNotContain(asmTypes, t => t.IsEnum && t.Name == "SetupPromptStage");
         Assert.Equal(["Idle", "ClickPending", "Dragging"], Enum.GetNames(FindEnum("BandSelectionStage")));
 
         var pathMark = FindEnum("PathMark");

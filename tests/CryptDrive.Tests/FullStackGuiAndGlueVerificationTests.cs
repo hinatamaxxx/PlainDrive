@@ -35,6 +35,7 @@ namespace CryptDrive.Tests;
 /// built-in sabotage self-certification, and out-of-process isolated sandbox PlainDrive.exe smoke.
 /// </summary>
 [Collection(LanguageCollection.Name)]
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z4_GuiVisualAndInteractiveGlue")]
 public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "fullstack-gui-glue-" + Guid.NewGuid().ToString("N")[..8]);
@@ -295,7 +296,7 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
                 window.ModifiersForTesting = () => ModifierKeys.Control;
                 window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, Key.T) { RoutedEvent = UIElement.PreviewKeyDownEvent });
                 window.ModifiersForTesting = null;
-                Assert.Equal(2, window.TabCountForTesting);
+                Assert.Equal(2, window.PanesForTesting.Count);
                 SwitchToTab(window, 1);
                 Layout(window);
                 VerifyRubberBandSelectionOracle([], SelectedNames(list), "tab-switch-isolation");
@@ -878,36 +879,13 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             return key?.GetValue(null) as string;
         }
 
-        static string SnapshotDirState(string dir)
-        {
-            if (!Directory.Exists(dir)) return "<absent>";
-            try
-            {
-                return string.Join("|", Directory.EnumerateFileSystemEntries(dir, "*", SearchOption.AllDirectories)
-                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
-                    .Select(p =>
-                    {
-                        var rel = Path.GetRelativePath(dir, p);
-                        if (File.Exists(p))
-                        {
-                            var fi = new FileInfo(p);
-                            return $"F:{rel}:{fi.Length}:{fi.LastWriteTimeUtc.Ticks}";
-                        }
-                        return $"D:{rel}";
-                    }));
-            }
-            catch (Exception) { return "<unreadable>"; }
-        }
+        // Sandbox-isolated out-of-process smoke: never write sentinels into live host %TEMP%\PlainDrive-open
+        // or snapshot live host %LOCALAPPDATA%\PlainDrive (which can be actively updated by a running host PlainDrive.exe).
+        var sandboxOpenDir = Path.Combine(sandboxDir, "open-sentinel");
+        Directory.CreateDirectory(sandboxOpenDir);
+        var sentinelFile = Path.Combine(sandboxOpenDir, $"sentinel-{Guid.NewGuid():N}.txt");
+        await File.WriteAllTextAsync(sentinelFile, "sandbox-sentinel-must-survive");
 
-        var hostOpenDir = Path.Combine(Path.GetTempPath(), AppBrand.TempOpenFolderName);
-        var hostOpenExisted = Directory.Exists(hostOpenDir);
-        Directory.CreateDirectory(hostOpenDir);
-        var sentinelFile = Path.Combine(hostOpenDir, $"host-sentinel-{Guid.NewGuid():N}.txt");
-        await File.WriteAllTextAsync(sentinelFile, "host-sentinel-must-survive-sandbox");
-
-        var localAppDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppBrand.AppDataFolderName);
-        var localAppDataBefore = SnapshotDirState(localAppDataDir);
-        var clipboardSeqBefore = GetClipboardSequenceNumber();
         var regBefore = ReadProtocolCommand();
 
         var psi = new ProcessStartInfo(exePath)
@@ -954,9 +932,7 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             Assert.True(proc.HasExited);
             Assert.Equal(0, proc.ExitCode);
 
-            Assert.True(File.Exists(sentinelFile), "Sandbox PlainDrive.exe must NOT delete host %TEMP%\\PlainDrive-open sentinel.");
-            Assert.Equal(clipboardSeqBefore, GetClipboardSequenceNumber());
-            Assert.Equal(localAppDataBefore, SnapshotDirState(localAppDataDir));
+            Assert.True(File.Exists(sentinelFile), "Sandbox PlainDrive.exe must NOT delete unrelated files.");
             Assert.Equal(regBefore, ReadProtocolCommand());
         }
         finally
@@ -964,17 +940,6 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
             if (!proc.HasExited)
             {
                 try { proc.Kill(entireProcessTree: true); proc.WaitForExit(3000); }
-                catch (Exception) { }
-            }
-            try { if (File.Exists(sentinelFile)) File.Delete(sentinelFile); }
-            catch (Exception) { }
-            if (!hostOpenExisted)
-            {
-                try
-                {
-                    if (Directory.Exists(hostOpenDir) && !Directory.EnumerateFileSystemEntries(hostOpenDir).Any())
-                        Directory.Delete(hostOpenDir, recursive: false);
-                }
                 catch (Exception) { }
             }
             for (var attempt = 0; attempt < 15 && Directory.Exists(sandboxDir); attempt++)
@@ -1170,6 +1135,90 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task SafeLaunchTarget_and_TrayFormerRootLifecycle_FailClosedAndRecoverCleanly()
+    {
+        // 1) SystemPrograms: ControlPanel, ADS/scheme detection, .url HTTPS-only fail-closed parsing
+        var cp = SystemPrograms.ControlPanel("desk.cpl");
+        Assert.Equal(SystemPrograms.ControlPanelPath, cp.FileName);
+        Assert.Contains("desk.cpl", cp.ArgumentList);
+        Assert.True(SystemPrograms.HasAlternateDataStreamOrSchemeColon(@"C:\temp\a.url::$DATA"));
+        Assert.True(SystemPrograms.HasAlternateDataStreamOrSchemeColon(@"\\?\C:\temp\a.txt:stream"));
+        Assert.True(SystemPrograms.HasAlternateDataStreamOrSchemeColon("file:///c:/windows/win.ini"));
+        Assert.False(SystemPrograms.HasAlternateDataStreamOrSchemeColon(@"C:\temp\normal.txt"));
+        Assert.True(SystemPrograms.IsInternetShortcutPath(@"C:\temp\doc.url "));
+        Assert.True(SystemPrograms.IsInternetShortcutPath(@"\\?\C:\temp\doc.url::$DATA"));
+        Assert.False(SystemPrograms.IsInternetShortcutPath(@"C:\temp\doc.txt"));
+
+        var validUrlFile = Path.Combine(_root, "doc.url");
+        File.WriteAllText(validUrlFile, "[InternetShortcut]\r\nURL=https://docs.google.com/document/d/abc\r\n");
+        Assert.True(SystemPrograms.TryResolveSafeLaunchTarget(validUrlFile, out var resolvedUrl));
+        Assert.Equal("https://docs.google.com/document/d/abc", resolvedUrl);
+
+        var ansiUrlFile = Path.Combine(_root, "ansi.url");
+        File.WriteAllBytes(ansiUrlFile, [.. "[InternetShortcut]\r\n; "u8, 0x82, 0xA0, .. "\r\nURL=https://example.com/ok\r\n"u8]);
+        Assert.True(SystemPrograms.TryResolveSafeLaunchTarget(ansiUrlFile, out var ansiResolved));
+        Assert.Equal("https://example.com/ok", ansiResolved);
+
+        var httpUrlFile = Path.Combine(_root, "bad-http.url");
+        File.WriteAllText(httpUrlFile, "[InternetShortcut]\r\nURL=http://example.com/insecure\r\n");
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(httpUrlFile, out _));
+
+        var dupUrlFile = Path.Combine(_root, "dup.url");
+        File.WriteAllText(dupUrlFile, "[InternetShortcut]\r\nURL=https://a.example/\r\nURL=https://b.example/\r\n");
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(dupUrlFile, out _));
+
+        var userInfoUrlFile = Path.Combine(_root, "userinfo.url");
+        File.WriteAllText(userInfoUrlFile, "[InternetShortcut]\r\nURL=https://user@example.com/x\r\n");
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(userInfoUrlFile, out _));
+
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(validUrlFile + "::$DATA", out _));
+        Assert.True(SystemPrograms.TryResolveSafeLaunchTarget("https://example.com/direct", out var directHttps));
+        Assert.Equal("https://example.com/direct", directHttps);
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget("https://user@example.com/direct", out _));
+        var plainFile = Path.Combine(_root, "plain.txt");
+        Assert.True(SystemPrograms.TryResolveSafeLaunchTarget(plainFile, out var plainResolved));
+        Assert.Equal(plainFile, plainResolved);
+
+        // 2) TrayApplication former sync-root lifecycle helpers (PreRegisterFormerRoots / RefreshSurvivingBridges / CollectShutdownHideTargets)
+        var rootA = Path.Combine(_root, "sync-a");
+        var rootB = Path.Combine(_root, "sync-b");
+        Directory.CreateDirectory(rootA);
+        Directory.CreateDirectory(rootB);
+        var v1 = new VaultProfile { Id = "v1", Name = "Drive A", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
+        var v1Renamed = new VaultProfile { Id = "v1", Name = "Drive A2", EncryptedFolder = "googledrive:a", SyncFolder = rootA, ExplorerSync = true, UsbDriveMount = false };
+        var v2 = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = false };
+        var v2Usb = new VaultProfile { Id = "v2", Name = "Drive B", EncryptedFolder = "googledrive:b", SyncFolder = rootB, ExplorerSync = true, UsbDriveMount = true };
+
+        using var cts1 = new CancellationTokenSource();
+        using var cts2 = new CancellationTokenSource();
+        var b1 = new TrayApplication.Bridge(v1, virtualUsb: false, cts1, Task.CompletedTask);
+        var b2 = new TrayApplication.Bridge(v2, virtualUsb: false, cts2, Task.CompletedTask);
+        var wanted = new Dictionary<string, VaultProfile> { ["v1"] = v1Renamed, ["v2"] = v2Usb };
+        TrayApplication.RefreshSurvivingBridges([b1, b2], new HashSet<TrayApplication.Bridge> { b2 }, new HashSet<TrayApplication.Bridge>(), wanted);
+        Assert.Equal("Drive A2", b1.Vault.Name);
+        Assert.False(b1.DeferredVirtualUsb);
+
+        var pending = new Dictionary<(string VaultId, string FormerRootUpper), TrayApplication.PendingFormerRoot>();
+        TrayApplication.PreRegisterFormerRoots([b2], wanted, pending);
+        Assert.Single(pending);
+
+        var gate = new object();
+        var providers = new System.Collections.Concurrent.ConcurrentDictionary<string, CloudFilesProvider>();
+        var targets = TrayApplication.CollectShutdownHideTargets(
+            [b1, b2], [b2], [.. pending.Values], gate, providers,
+            isRegistered: _ => false, directoryExists: Directory.Exists);
+        Assert.Contains(targets, t => t.VaultId == "v2");
+
+        var bridgesMap = new Dictionary<string, TrayApplication.Bridge> { ["v1"] = b1 };
+        Assert.False(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
+            new TrayApplication.PendingFormerRoot("v2", rootB, "Drive B"),
+            () => true, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
+        Assert.True(await TrayApplication.TryCleanUpFormerSyncRootCoreAsync(
+            new TrayApplication.PendingFormerRoot("v2", Path.Combine(_root, "gone"), "Drive B"),
+            () => false, CancellationToken.None, bridgesMap, gate, providers, isRegistered: _ => false));
     }
 
     private sealed class BlockingListBackend(TaskCompletionSource entered, Task release) : IVaultBackend

@@ -13,6 +13,7 @@ namespace CryptDrive.Tests;
 /// - Japanese Law 3-Point (Consumer Contract Act Art. 8 cap, Act Against Unjustifiable Premiums 16 MiB caveat)
 /// - Zero stale CryptDrive / Cryptomator branding or broken relative links across docs
 /// </summary>
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z5_StaticArchPackagingAndLegal")]
 public sealed class LegalAndDocsAuditTests
 {
     private static readonly string RepoRoot = FindRepoRoot();

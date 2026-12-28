@@ -17,7 +17,7 @@ args = Program.ApplyDevLaunchFlags(args, MsixPackage.HasStoreIdentity, AppUpdate
 args = WithFullPaths(args);
 Program.ApplySandboxDirectory(Environment.GetEnvironmentVariable(Program.SandboxDirVariable), MsixPackage.HasStoreIdentity, AppUpdater.IsStoreBuild);
 try { Environment.CurrentDirectory = AppContext.BaseDirectory; }
-catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not change the current folder: {error.Message}"); }
+catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Console.Error.WriteLine($"Could not change the current folder: {AppLog.Describe(error)}"); }
 
 if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000))
 {

@@ -161,7 +161,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             Assert.Equal(['X'], reserved.ToArray());
 
             // Non-collision driver/version errors fail fast on the 1st attempt without retrying other letters or wrapping in IOException.
-            foreach (var fatalStatus in new[] { DokanStatus.VersionError, DokanStatus.StartError })
+            foreach (var fatalStatus in new[] { DokanStatus.VersionError, DokanStatus.DriverInstallError })
             {
                 var fatalAttempts = new List<char>();
                 var fatalReserved = new HashSet<char>();
@@ -198,15 +198,15 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
                 Assert.Equal(1, xKey!.GetValue(AppBrand.DriveIconMarker));
             }
 
-            // Exhausting every free letter wraps the last DokanException inside IOException and leaves no reservations.
+            // Exhausting every free letter rethrows the last DokanException and leaves no reservations.
             var exhaustedReserved = new HashSet<char>();
-            var exhaustedError = Assert.Throws<IOException>(() => DokanUsbDriveProvider.MountWithFallbackCore(
+            var exhaustedError = Assert.Throws<DokanException>(() => DokanUsbDriveProvider.MountWithFallbackCore(
                 preferredLetter: "Z",
                 getOccupiedMask: () => MaskFor('C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W'),
                 reserveLetter: c => exhaustedReserved.Add(c),
                 releaseLetter: c => exhaustedReserved.Remove(c),
                 mountAction: c => throw CreateDokanExceptionForTesting(DokanStatus.DriveLetterError, $"{c}: busy")));
-            Assert.IsType<DokanException>(exhaustedError.InnerException);
+            Assert.Equal(DokanStatus.DriveLetterError, exhaustedError.ErrorStatus);
             Assert.Empty(exhaustedReserved);
 
             // Stopping mid-mount aborts retry immediately and releases the attempted letter.
@@ -526,12 +526,12 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             var info = new FakeFileInfo();
             Assert.Equal(DokanResult.Success, ops.CreateFile("\\broken.bin", DokanFileAccess.GenericWrite, FileShare.None, FileMode.CreateNew, FileOptions.None, FileAttributes.Normal, info));
 
-            // Write > 16 MiB + > 8 MiB pipe backpressure buffer; must fail promptly without deadlocking.
+            // Write > 16 MiB RAM + > 32 MiB pipe backpressure buffer; must fail promptly without deadlocking.
             var writeTask = Task.Run(() =>
             {
                 var chunk = new byte[1024 * 1024];
                 NtStatus lastStatus = DokanResult.Success;
-                for (var i = 0; i < 30; i++)
+                for (var i = 0; i < 60; i++)
                 {
                     lastStatus = ops.WriteFile("\\broken.bin", chunk, out _, (long)i * chunk.Length, info);
                     if (lastStatus != DokanResult.Success) break;
@@ -5296,14 +5296,14 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         ms.Write(new byte[] { 1, 2, 3, 4 });
 
         // Shrinking via SetMemoryStreamLengthZeroingTail zeros the discarded tail immediately.
-        VaultDokanOperations.SetMemoryStreamLengthZeroingTailForTesting(ms, 2);
+        VaultDokanOperations.SetMemoryStreamLengthZeroingTail(ms, 2);
         Assert.Equal(2, ms.Length);
         Assert.True(backing.AsSpan(2).ToArray().All(static b => b == 0));
 
         // Even when Length == 0, ZeroAndDisposeMemoryStream wipes the entire Capacity slice.
         Array.Fill(backing, (byte)0xCD);
         ms.SetLength(0);
-        VaultDokanOperations.ZeroAndDisposeMemoryStreamForTesting(ms);
+        VaultDokanOperations.ZeroAndDisposeMemoryStream(ms);
         Assert.True(backing.All(static b => b == 0));
     }
 
@@ -5411,6 +5411,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy src/docs text audit retained for backward coverage.")]
     public void C5_C8_Legal_Privacy_DiagUrl_and_SyncScript_hardening_invariants()
     {
         Assert.EndsWith("&diag=1", CryptDriveWindow.LocalizedContactUrlWithDiagnostic, StringComparison.Ordinal);
@@ -5529,6 +5530,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy Program.cs text check paired with behavioral bridge transition assertions.")]
     public async Task Round2_D1_D5_Deferred_usb_bridge_auto_transitions_after_unsent_files_clear_with_single_authority()
     {
         var repo = new DirectoryInfo(AppContext.BaseDirectory);
@@ -7811,6 +7813,253 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Fact]
+    public async Task DeepAudit_IsUsbTransitionOnly_DefersExplorerToUsbWhenUnsentLocalEditsExist()
+    {
+        var prevDriver = DokanUsbDriveProvider.DriverInstalledForTesting.Value;
+        try
+        {
+            DokanUsbDriveProvider.DriverInstalledForTesting.Value = true;
+            var syncDir = Directory.CreateDirectory(Path.Combine(_root, "usb-defer-sync")).FullName;
+            File.WriteAllText(Path.Combine(syncDir, "unsent.txt"), "local unsent edit");
+
+            var runningVault = new VaultProfile
+            {
+                Id = "v-usb-defer",
+                Name = "My Drive",
+                EncryptedFolder = "googledrive:root",
+                ExplorerSync = true,
+                SyncFolder = syncDir,
+                UsbDriveMount = false,
+                UsbDriveLetter = ""
+            };
+            var nextVault = runningVault with { UsbDriveMount = true, UsbDriveLetter = "Z" };
+            var wanted = new Dictionary<string, VaultProfile> { [nextVault.Id] = nextVault };
+
+            Assert.Equal(TrayApplication.WithoutUsbSettings(runningVault), TrayApplication.WithoutUsbSettings(nextVault));
+            Assert.True(TrayApplication.IsUsbTransitionOnly(runningVault, runningVirtualUsb: false, wanted));
+            Assert.True(await TrayApplication.ShouldDeferVirtualUsbTransitionAsync(runningVault, activeProvider: null));
+
+            // Changing non-USB settings (e.g. SyncFolder) must NOT be treated as a pure USB transition.
+            var movedSyncWanted = new Dictionary<string, VaultProfile>
+            {
+                [nextVault.Id] = nextVault with { SyncFolder = syncDir + "-other" }
+            };
+            Assert.False(TrayApplication.IsUsbTransitionOnly(runningVault, runningVirtualUsb: false, movedSyncWanted));
+        }
+        finally
+        {
+            DokanUsbDriveProvider.DriverInstalledForTesting.Value = prevDriver;
+        }
+    }
+
+    [Fact]
+    public async Task DeepAudit_DirtyWriteSession_NotifiesOnDrainAndRetainsUsbMountOnNeedsReauth()
+    {
+        var prevNotify = DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value;
+        var prevOps = DokanUsbDriveProvider.OperationsForTesting.Value;
+        try
+        {
+            var notifications = new List<(string Label, string Message)>();
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = (label, msg) => notifications.Add((label, msg));
+
+            await using var backend = new CaseSensitiveMemoryVaultBackend();
+            using var stopCts = new CancellationTokenSource();
+            var ops = new VaultDokanOperations(backend, "My Drive", stopCts.Token, vaultId: "v-dirty-ram");
+
+            var info = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile(@"\draft.txt", DokanNet.FileAccess.GenericWrite, FileShare.None, FileMode.Create, FileOptions.None, FileAttributes.Normal, info));
+            var payload = "uncommitted RAM edits"u8.ToArray();
+            Assert.Equal(DokanResult.Success, ops.WriteFile(@"\draft.txt", payload, out var written, 0, info));
+            Assert.Equal(payload.Length, written);
+
+            // Open dirty WriteSession has 0 queued PendingSaves, yet IsVaultTransferring must be true so NeedsReauth retains USB mount.
+            DokanUsbDriveProvider.OperationsForTesting.Value = new Dictionary<string, VaultDokanOperations> { ["v-dirty-ram"] = ops };
+            Assert.Equal(0, DokanUsbDriveProvider.PendingSaveCountFor("v-dirty-ram"));
+            Assert.True(DokanUsbDriveProvider.IsVaultTransferring("v-dirty-ram"));
+
+            var vault = new VaultProfile
+            {
+                Id = "v-dirty-ram",
+                Name = "My Drive",
+                EncryptedFolder = "googledrive:root",
+                AccountEmail = "user@example.com",
+                AccountSub = "sub-dirty",
+                UsbDriveMount = true
+            };
+            var reg = new CryptDrive.Google.GoogleAccountRegistry(null, null);
+            var waitingSession = reg.AddForTesting("user@example.com", sub: "sub-dirty", state: CryptDrive.Google.GoogleAccountState.NeedsReauth);
+            Assert.True(TrayApplication.ShouldRetainUsbOnNeedsReauth(vault, waitingSession, reg.Sessions));
+            Assert.True(Program.ShouldKeepBridgeMounted(vault, waitingSession, admitted: false, hasUsbProvider: true, sessions: reg.Sessions));
+
+            // Draining while dirty handle is still open must NOT silently discard uncommitted RAM edits: fires SaveFailedNotification.
+            await ops.DrainAndDisposeAsync();
+            Assert.NotEmpty(notifications);
+        }
+        finally
+        {
+            DokanUsbDriveProvider.OperationsForTesting.Value = prevOps;
+            DokanUsbDriveProvider.SaveFailedNotificationForTesting.Value = prevNotify;
+        }
+    }
+
+    private sealed class NotFoundOnSubPutBackend(IVaultBackend inner) : IVaultBackend
+    {
+        public VaultIndex Index => inner.Index;
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
+        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default) => inner.OpenReadAsync(vaultPath, expectedSize, ct);
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default) => inner.ReadRangeAsync(vaultPath, offset, destination, ct);
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default) => inner.ReadFileAsync(vaultPath, destination, ct);
+        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
+        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) =>
+            vaultPath.StartsWith("Sub/", StringComparison.OrdinalIgnoreCase)
+                ? throw new CryptDrive.Google.DriveApiException("File not found", System.Net.HttpStatusCode.NotFound, "notFound")
+                : inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
+        public Task<VaultEntry?> PutVersionEntryAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default, string? expectedParentFolderId = null) =>
+            vaultPath.StartsWith("Sub/", StringComparison.OrdinalIgnoreCase)
+                ? throw new CryptDrive.Google.DriveApiException("File not found", System.Net.HttpStatusCode.NotFound, "notFound")
+                : inner.PutVersionEntryAsync(vaultPath, plaintext, expected, modifiedUtc, ct, expectedParentFolderId);
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
+        public Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
+        public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
+        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) => inner.CurrentFileAsync(vaultPath, ct);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task DeepAudit_DokanStartError_RetriesNextLetter_And_404SaveRescuesToRootConflictCopy()
+    {
+        // 1) Real Dokany v2.3.1.1000 StartError on simultaneous Z: race retries Y: and succeeds.
+        var attempts = new List<char>();
+        var reserved = new HashSet<char>();
+        var mounted = DokanUsbDriveProvider.MountWithFallbackCore(
+            preferredLetter: "Z",
+            getOccupiedMask: () => MaskFor('C'),
+            reserveLetter: c => Assert.True(reserved.Add(c)),
+            releaseLetter: c => reserved.Remove(c),
+            mountAction: c =>
+            {
+                attempts.Add(c);
+                if (c == 'Z')
+                    throw CreateDokanExceptionForTesting(DokanStatus.StartError, "Z: raced with CryptDrive");
+            });
+        Assert.Equal('Y', mounted);
+        Assert.Equal(['Z', 'Y'], attempts);
+        Assert.Equal(['Y'], reserved.ToArray());
+
+        // 2) HTTP 404 DriveApiException on background save rescues via fallbackToRoot conflict copy.
+        await using var innerBackend = new CaseSensitiveMemoryVaultBackend();
+        await innerBackend.AddDirectoryAsync("Sub");
+        await using var backend = new NotFoundOnSubPutBackend(innerBackend);
+
+        using var stopCts = new CancellationTokenSource();
+        var ops = new VaultDokanOperations(backend, "My Drive", stopCts.Token, vaultId: "v-404-rescue");
+        try
+        {
+            var info = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile(@"\Sub\notes.txt", DokanNet.FileAccess.GenericWrite, FileShare.None, FileMode.Create, FileOptions.None, FileAttributes.Normal, info));
+            var data = "precious-404-edit"u8.ToArray();
+            Assert.Equal(DokanResult.Success, ops.WriteFile(@"\Sub\notes.txt", data, out var written, 0, info));
+            Assert.Equal(data.Length, written);
+            ops.Cleanup(@"\Sub\notes.txt", info);
+            ops.CloseFile(@"\Sub\notes.txt", info);
+
+            await ops.FlushPendingSavesAsync(CancellationToken.None, respectBackoff: false);
+            var rootFiles = await ((IVaultBackend)innerBackend).ListChildrenNowAsync("");
+            var rescued = Assert.Single(rootFiles, e => !e.IsDirectory && e.Path.StartsWith("notes", StringComparison.OrdinalIgnoreCase));
+            using var ms = new MemoryStream();
+            await innerBackend.ReadFileAsync(rescued.Path, ms);
+            Assert.Equal("precious-404-edit", Encoding.UTF8.GetString(ms.ToArray()));
+        }
+        finally
+        {
+            await ops.DrainAndDisposeAsync();
+        }
+    }
+
+    private sealed class CountingOpenReadBackend(IVaultBackend inner) : IVaultBackend
+    {
+        public int OpenReadCalls;
+        public int ReadRangeCalls;
+        public int ReadFileCalls;
+        public VaultIndex Index => inner.Index;
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken ct = default) => inner.ListChildrenAsync(directory, ct);
+        public Task<IReadOnlyList<VaultEntry>> ListChildrenNowAsync(string directory, CancellationToken ct = default) => inner.ListChildrenNowAsync(directory, ct);
+        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref OpenReadCalls);
+            return inner.OpenReadAsync(vaultPath, expectedSize, ct);
+        }
+        public Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref OpenReadCalls);
+            return inner.OpenReadAsync(vaultPath, expectedSize, expectedVersion, ct);
+        }
+        public Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref ReadFileCalls);
+            return inner.ReadFileAsync(vaultPath, destination, ct);
+        }
+        public Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref ReadRangeCalls);
+            return inner.ReadRangeAsync(vaultPath, offset, destination, ct);
+        }
+        public Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken ct = default) => inner.PutFileAsync(vaultPath, plaintext, ct);
+        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, ct);
+        public Task PutVersionAsync(string vaultPath, Stream plaintext, VaultEntry? expected, DateTime? modifiedUtc, CancellationToken ct = default) => inner.PutVersionAsync(vaultPath, plaintext, expected, modifiedUtc, ct);
+        public Task<VaultEntry?> SetModifiedTimeAsync(string vaultPath, DateTime modifiedUtc, string? expectedVersion = null, CancellationToken ct = default) => inner.SetModifiedTimeAsync(vaultPath, modifiedUtc, expectedVersion, ct);
+        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken ct = default) => inner.ReplaceAsync(source, target, expectedVersion, ct);
+        public Task AddDirectoryAsync(string vaultPath, CancellationToken ct = default) => inner.AddDirectoryAsync(vaultPath, ct);
+        public Task DeleteAsync(string vaultPath, CancellationToken ct = default) => inner.DeleteAsync(vaultPath, ct);
+        public Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken ct = default) => inner.DeleteVersionAsync(vaultPath, expectedVersion, ct);
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken ct = default) => inner.MoveAsync(oldPath, newPath, ct);
+        public Task<bool> CopyAsync(string sourcePath, string destinationPath, CancellationToken ct = default) => inner.CopyAsync(sourcePath, destinationPath, ct);
+        public Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken ct = default) => inner.CurrentFileAsync(vaultPath, ct);
+        public Task<IReadOnlyCollection<string>?> ChangedDirectoriesAsync(CancellationToken ct = default) => inner.ChangedDirectoriesAsync(ct);
+        public ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task Plaintext_zero_byte_read_skips_stream_open_while_write_conflict_guard_stays_intact()
+    {
+        var (inner, _) = CreateTestBackend();
+        await using var backend = new CountingOpenReadBackend(inner);
+        using (var empty = new MemoryStream([]))
+            await inner.PutFileAsync("empty.txt", empty);
+        using (var seed = new MemoryStream("v1-data"u8.ToArray()))
+            await inner.PutFileAsync("guarded.txt", seed);
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "ZeroBytePlaintext", cts.Token);
+
+        // 1) Reading a 0-byte existing plaintext file must return EOF without firing any OpenReadAsync/stream call.
+        var readInfo = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\empty.txt", DokanFileAccess.GenericRead, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, readInfo));
+        var buf = new byte[64];
+        Assert.Equal(DokanResult.Success, ops.ReadFile(@"\empty.txt", buf, out var bytesRead, 0, readInfo));
+        Assert.Equal(0, bytesRead);
+        ops.Cleanup(@"\empty.txt", readInfo);
+        ops.CloseFile(@"\empty.txt", readInfo);
+        Assert.Equal(0, Volatile.Read(ref backend.OpenReadCalls));
+        Assert.Equal(0, Volatile.Read(ref backend.ReadRangeCalls));
+        Assert.Equal(0, Volatile.Read(ref backend.ReadFileCalls));
+
+        // 2) PreloadExistingUnlockedAsync write-conflict guard before write must still open with expectedVersion and reject remote changes.
+        var writeInfo = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\guarded.txt", DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Normal, writeInfo));
+        using (var remote = new MemoryStream("v2-remote"u8.ToArray()))
+            await inner.PutFileAsync("guarded.txt", remote);
+
+        Assert.Equal(DokanResult.SharingViolation, ops.WriteFile(@"\guarded.txt", "PATCH"u8.ToArray(), out _, 0, writeInfo));
+        Assert.True(Volatile.Read(ref backend.OpenReadCalls) >= 1);
+        ops.Cleanup(@"\guarded.txt", writeInfo);
+        ops.CloseFile(@"\guarded.txt", writeInfo);
     }
 
     public void Dispose()

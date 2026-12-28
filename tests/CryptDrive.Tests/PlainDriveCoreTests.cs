@@ -4093,7 +4093,18 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         var nestedDoc = drive.AddFile(docFolder.Id, "Plan", [], id: "ndoc1",
             mimeType: "application/vnd.google-apps.document", webViewLink: "https://docs.google.com/document/d/ndoc1/edit");
         var normalFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "NormalFolder", id: "nfld1");
-        drive.AddFile(normalFolder.Id, "a.txt", "AAA"u8.ToArray(), id: "nf1");
+        var normalChild = drive.AddFile(normalFolder.Id, "a.txt", "AAA"u8.ToArray(), id: "nf1");
+        var normalChildren = await backend.ListChildrenNowAsync("NormalFolder");
+        var normalChildEntry = Assert.Single(normalChildren, e => e.ObjectId == normalChild.Id);
+        provider.SyncState.SetBaseline("NormalFolder/a.txt", new SyncBaseline("v-h1", normalChild.Id, normalChildEntry.Revision!, null, normalChild.Content.Length, null), flushNow: true);
+
+        // Folder with unseen remote child must NOT be trashed when moved out of sync root.
+        var unseenFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "UnseenFolder", id: "ufld1");
+        var unseenFile = drive.AddFile(unseenFolder.Id, "remote-new.txt", "NEW"u8.ToArray(), id: "uf1");
+        var localUnseenFolder = Path.Combine(syncRoot, "UnseenFolder");
+        await provider.CompleteOutOfRootRenameAsync(localUnseenFolder, Path.Combine(outsideDir, "UnseenFolder"), isDirectory: true);
+        Assert.False(unseenFolder.Trashed);
+        Assert.False(unseenFile.Trashed);
 
         var localDocFolder = Path.Combine(syncRoot, "DocFolder");
         var localNormalFolder = Path.Combine(syncRoot, "NormalFolder");
@@ -4392,6 +4403,110 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         Assert.True(ok);
         Assert.True(src.Trashed);
         Assert.Equal("new-precious-payload", Encoding.UTF8.GetString(dst1.Content));
+    }
+
+    [Fact]
+    public async Task DeepAudit_Passthrough_DuplicateReplace_PreservesConcurrentlyUpdatedSource_And_LostMkdirDoesNotTrashPreExistingFolder()
+    {
+        // 1) Duplicate-sibling ReplaceAsync must NOT trash liveSrc if liveSrc was updated concurrently during upload.
+        var drive = new FakePassthroughDrive();
+        var dst1 = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "old-v1"u8.ToArray(), new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), id: "f-dst-1");
+        _ = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "dup-v2"u8.ToArray(), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), id: "f-dst-2");
+        var src = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "draft.tmp", "v1-payload"u8.ToArray(), new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc), id: "f-src-1");
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+        var entries = await backend.ListChildrenNowAsync("");
+        var dstEntry = Assert.Single(entries, e => e.ObjectId == dst1.Id);
+
+        var mutatedSourceDuringUpload = false;
+        drive.BeforeRequest = req =>
+        {
+            if (!mutatedSourceDuringUpload && req.RequestUri!.AbsolutePath.Contains("/upload/", StringComparison.Ordinal))
+            {
+                mutatedSourceDuringUpload = true;
+                src.Content = "v2-concurrent-edit"u8.ToArray();
+                src.Version++;
+            }
+            return Task.CompletedTask;
+        };
+
+        var ok = await backend.ReplaceAsync("draft.tmp", dstEntry.Path, dstEntry.Revision!);
+        Assert.True(ok);
+        Assert.Equal("v1-payload", Encoding.UTF8.GetString(dst1.Content));
+        Assert.False(src.Trashed);
+        Assert.DoesNotContain(src.Id, drive.TrashedIds);
+        Assert.Equal("v2-concurrent-edit", Encoding.UTF8.GetString(src.Content));
+
+        // 2) CreateFolderAsync with preExistingIds never adopts a pre-existing same-name folder on lost response,
+        // and CopyAsync cleanup never trashes a pre-existing folder.
+        var drive2 = new FakePassthroughDrive();
+        var preExisting = drive2.AddFolder(FakePassthroughDrive.CanonicalRootId, "TargetDir", id: "pre-existing-dir");
+        var api2 = drive2.CreateApi();
+        var droppedFirstPost = false;
+        drive2.BeforeRequest = req =>
+        {
+            if (!droppedFirstPost && req.Method == HttpMethod.Post && req.RequestUri!.AbsolutePath.EndsWith("/files", StringComparison.Ordinal))
+            {
+                droppedFirstPost = true;
+                throw new HttpRequestException("simulated lost mkdir response before creation");
+            }
+            return Task.CompletedTask;
+        };
+        var preIds = new HashSet<string>(StringComparer.Ordinal) { preExisting.Id };
+        var created = await api2.CreateFolderAsync(FakePassthroughDrive.CanonicalRootId, "TargetDir", CancellationToken.None, preIds);
+        Assert.NotEqual(preExisting.Id, created.Id);
+        Assert.False(preExisting.Trashed);
+    }
+
+    [Fact]
+    public void DeepAudit_SafeLaunchTarget_And_SisterSecretRotation_Invariants()
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_root, "safe-launch")).FullName;
+        var evilUserInfoUrl = Path.Combine(dir, "phish.url");
+        File.WriteAllText(evilUserInfoUrl, "[InternetShortcut]\r\nURL=https://drive.google.com@evil.example/steal\r\n");
+        var dupUrl = Path.Combine(dir, "dup.url");
+        File.WriteAllText(dupUrl, "[InternetShortcut]\r\nURL=https://docs.google.com/document/d/1\r\nURL=https://evil.example/\r\n");
+        var goodDocUrl = Path.Combine(dir, "Spec.url");
+        File.WriteAllText(goodDocUrl, "[InternetShortcut]\r\nURL=https://docs.google.com/document/d/abc123/edit\r\n");
+
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(evilUserInfoUrl, out _));
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(dupUrl, out _));
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(goodDocUrl + "::$DATA", out _));
+        Assert.False(SystemPrograms.TryResolveSafeLaunchTarget(Path.Combine(dir, "normal.txt:ads"), out _));
+        Assert.True(SystemPrograms.TryResolveSafeLaunchTarget(goodDocUrl, out var resolved));
+        Assert.Equal("https://docs.google.com/document/d/abc123/edit", resolved);
+
+        // TrayFlyoutWindow opens valid https:// Google Docs .url directly via browser target, and falls back to /select, for unsafe .url.
+        var validStart = TrayFlyoutWindow.ResolveOpenOnPcStartInfo(goodDocUrl, select: false);
+        Assert.NotNull(validStart);
+        Assert.Equal("https://docs.google.com/document/d/abc123/edit", validStart!.FileName);
+        var unsafeStart = TrayFlyoutWindow.ResolveOpenOnPcStartInfo(evilUserInfoUrl, select: false);
+        Assert.NotNull(unsafeStart);
+        Assert.Equal(SystemPrograms.ExplorerPath, unsafeStart!.FileName);
+
+        // GoogleAuth.TryFindSisterClient detects OAuth client_secret rotation even when client_id is unchanged.
+        var prevClient = GoogleAuth.ClientFileForTesting.Value;
+        var prevSister = GoogleAuth.SisterClientCandidatesForTesting.Value;
+        try
+        {
+            var ownFile = Path.Combine(dir, "own-client.json");
+            var sisterFile = Path.Combine(dir, "sister-client.json");
+            File.WriteAllText(ownFile, """{"installed":{"client_id":"cid-1.apps.googleusercontent.com","client_secret":"secret-v1","project_id":"proj-1"}}""");
+            File.WriteAllText(sisterFile, """{"installed":{"client_id":"cid-1.apps.googleusercontent.com","client_secret":"secret-v1","project_id":"proj-1"}}""");
+            GoogleAuth.ClientFileForTesting.Value = ownFile;
+            GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterFile];
+            Assert.Null(GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true));
+
+            File.WriteAllText(sisterFile, """{"installed":{"client_id":"cid-1.apps.googleusercontent.com","client_secret":"secret-v2-rotated","project_id":"proj-1"}}""");
+            var rotated = GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true);
+            Assert.NotNull(rotated);
+            Assert.Equal("secret-v2-rotated", rotated!.Secret);
+        }
+        finally
+        {
+            GoogleAuth.ClientFileForTesting.Value = prevClient;
+            GoogleAuth.SisterClientCandidatesForTesting.Value = prevSister;
+        }
     }
 
     private sealed class DelayedListHandler(Func<Task> onList) : HttpMessageHandler

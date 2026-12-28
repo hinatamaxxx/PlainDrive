@@ -21,6 +21,7 @@ namespace CryptDrive.Tests;
 /// Red-to-green regression and fast differential conformance suite for PlainDrive Lean Formal Optimization
 /// (Part 1: 9 bugs + Part 2/3 state minimization &amp; sister-prompt revival + Part 4 exhaustive BMP &amp; SyncState/SyncDecision checks).
 /// </summary>
+[MeaningfulVerification(VerificationTier.Gate, zone: "Z1_MathAndCodec")]
 public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
 {
     private readonly string _root = Path.Combine(TestIsolation.Root, "lean-opt-reg-" + Guid.NewGuid().ToString("N")[..8]);
@@ -39,7 +40,6 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
         GoogleAuth.ClientFileForTesting.Value = null;
         GoogleAuth.SisterClientCandidatesForTesting.Value = null;
         GoogleAuth.VerifyClientForTesting.Value = null;
-        CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
         CryptDriveWindow.EnableStandaloneClosePromptForTesting.Value = false;
         Dialogs.ShowForTesting = null;
         try { Directory.Delete(_root, recursive: true); }
@@ -654,7 +654,7 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                         var p2 = paths[rng.Next(paths.Length)];
                         if (string.Equals(p1, p2, StringComparison.Ordinal) || p2.StartsWith(p1 + "/", StringComparison.OrdinalIgnoreCase))
                             continue;
-                        op = new SyncState.PendingOp(SyncState.PendingOpKind.Move, p1, Target: p2);
+                        op = new SyncState.PendingOp(SyncState.PendingOpKind.Move, p1, TargetPath: p2);
                         break;
                     }
                 }
@@ -1293,7 +1293,7 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                         Baseline: new SyncBaseline("v-gold", $"o-{opObj["val"]!.GetValue<int>()}", $"r-{opObj["val"]!.GetValue<int>()}", $"H-{opObj["val"]!.GetValue<int>()}", opObj["val"]!.GetValue<int>(), null)),
                     "removeBaseline" => new SyncState.PendingOp(SyncState.PendingOpKind.RemoveBaseline, opObj["path"]!.GetValue<string>()),
                     "forgetPrefix" => new SyncState.PendingOp(SyncState.PendingOpKind.ForgetBaselines, opObj["prefix"]!.GetValue<string>()),
-                    "movePrefix" => new SyncState.PendingOp(SyncState.PendingOpKind.Move, opObj["from"]!.GetValue<string>(), Target: opObj["to"]!.GetValue<string>()),
+                    "movePrefix" => new SyncState.PendingOp(SyncState.PendingOpKind.Move, opObj["from"]!.GetValue<string>(), TargetPath: opObj["to"]!.GetValue<string>()),
                     _ => throw new InvalidOperationException($"Unknown op in golden-vectors.json: {opObj["op"]}")
                 };
                 SyncState.RecordOpInto(pendingLog, in op);
@@ -1391,7 +1391,6 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
             var prevSettings = AppSettings.PathForTesting.Value;
             var prevAccounts = GoogleAccounts.ForTesting.Value;
             var prevLicensed = StoreLicense.LicensedForTesting.Value;
-            var prevSuppress = CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value;
             var prevDialogs = Dialogs.ShowForTesting;
             try
             {
@@ -1399,7 +1398,6 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                 GoogleAuth.SisterClientCandidatesForTesting.Value = [sisterClientPath];
                 AppSettings.PathForTesting.Value = settingsPath;
                 GoogleAccounts.ForTesting.Value = new GoogleAccountRegistry(null, null);
-                CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = false;
                 Dialogs.ShowForTesting = null;
 
                 foreach (var node in sisterContract)
@@ -1411,6 +1409,7 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                     int? sisterId = obj["sisterClient"]?.GetValue<int>();
                     int? dismissedId = obj["dismissedSisterClient"]?.GetValue<int>();
                     var expectedAutoPrompt = obj["shouldAutoPrompt"]!.GetValue<bool>();
+                    var expectedSisterOfferable = obj["sisterOfferable"]!.GetValue<bool>();
                     var expectedAllTabsOpen = obj["allTabsOpen"]!.GetValue<bool>();
                     var expectedLockedPages = Assert.IsType<JsonArray>(obj["lockedPages"])
                         .Select(p => p!.GetValue<string>())
@@ -1449,17 +1448,13 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                     try
                     {
                         main.Refresh();
-                        // PlainDrive opens the main window directly on first launch (never auto-pops upfront)
-                        // and keeps all 5 left-navigation tabs unconditionally unlocked.
-                        Assert.False(main.NeedsInitialSetupFirst, $"sisterKeyContract step '{step}': PlainDrive must not auto-block first launch");
-                        Assert.False(main.ShouldAutoShowGoogleSetupWizard(), $"sisterKeyContract step '{step}': PlainDrive must not auto-pop wizard");
+                        Assert.Equal(expectedAutoPrompt, main.NeedsInitialSetupFirst);
+                        Assert.Equal(expectedAutoPrompt, main.ShouldAutoShowGoogleSetupWizard());
 
-                        // Sister client detection / deferral still matches the Lean sisterKeyContract state.
                         var actualSisterOfferable = !GoogleAuth.HasClient
                             && GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is not null
                             && !main.IsSisterSetupDeferred;
-                        Assert.True(expectedAutoPrompt == actualSisterOfferable,
-                            $"sisterKeyContract step '{step}': expected sisterOfferable={expectedAutoPrompt}, actual={actualSisterOfferable}");
+                        Assert.Equal(expectedSisterOfferable, actualSisterOfferable);
 
                         var navButtons = new List<Button>();
                         CollectNavButtons(main, navButtons);
@@ -1469,9 +1464,8 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                             .Where(b => !b.IsEnabled)
                             .Select(b => ((CryptDriveWindow.Page)b.Tag).ToString())
                             .ToArray();
-                        Assert.Empty(actualLockedPages);
-                        _ = expectedAllTabsOpen;
-                        _ = expectedLockedPages;
+                        Assert.Equal(expectedAllTabsOpen, actualLockedPages.Length == 0);
+                        Assert.Equal(expectedLockedPages, actualLockedPages);
                     }
                     finally
                     {
@@ -1488,7 +1482,6 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                 GoogleAccounts.ForTesting.Value = prevAccounts;
                 StoreLicense.LicensedForTesting.Value = prevLicensed;
                 StoreLicense.ResetForTesting();
-                CryptDriveWindow.SuppressAutoSetupPopupForTesting.Value = prevSuppress;
                 Dialogs.ShowForTesting = prevDialogs;
             }
         });

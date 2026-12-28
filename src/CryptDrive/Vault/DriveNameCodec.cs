@@ -392,31 +392,40 @@ public static class DriveNameCodec
         return TryParseInternetShortcutHttpsUrl(content);
     }
 
-    /// <summary>Extracts a validated HTTPS URL from a Windows <c>.url</c> Internet Shortcut file; returns null for non-HTTPS or malformed input.</summary>
+    /// <summary>Extracts a validated HTTPS URL from a Windows <c>.url</c> Internet Shortcut file; returns null for non-HTTPS, duplicate URL=, embedded userinfo, replacement chars, or malformed input.</summary>
     public static string? TryParseInternetShortcutHttpsUrl(string content)
     {
         if (string.IsNullOrWhiteSpace(content)) return null;
         var inSection = false;
+        string? foundUrl = null;
         foreach (var rawLine in content.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
-            var line = rawLine.Trim();
-            if (line.StartsWith('[') && line.EndsWith(']'))
+            var trimmed = rawLine.Trim();
+            if (trimmed.Length == 0) continue;
+            if (trimmed[0] == '[' && trimmed[^1] == ']')
             {
-                inSection = line.Equals("[InternetShortcut]", StringComparison.OrdinalIgnoreCase);
+                inSection = trimmed[1..^1].Trim().Equals("InternetShortcut", StringComparison.OrdinalIgnoreCase);
                 continue;
             }
-            if (!inSection || !line.StartsWith("URL=", StringComparison.OrdinalIgnoreCase)) continue;
-            var candidate = line[4..].Trim();
-            if (candidate.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                && Uri.TryCreate(candidate, UriKind.Absolute, out var uri)
-                && string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
-                && !ContainsControlOrLineBreak(candidate))
-            {
-                return candidate;
-            }
-            return null;
+            if (!inSection) continue;
+            var equals = rawLine.IndexOf('=');
+            if (equals <= 0) continue;
+            if (!rawLine[..equals].Trim().Equals("URL", StringComparison.OrdinalIgnoreCase)) continue;
+            var rawValue = rawLine[(equals + 1)..];
+            if (ContainsControlOrLineBreak(rawValue)) return null;
+            var candidate = rawValue.Trim();
+            if (candidate.Length == 0 || foundUrl is not null) return null;
+            foundUrl = candidate;
         }
-        return null;
+        if (foundUrl is null || foundUrl.Contains('\uFFFD')) return null;
+        if (!foundUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) return null;
+        if (!Uri.TryCreate(foundUrl, UriKind.Absolute, out var uri)
+            || !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || uri.IsUnc
+            || uri.Host.Length == 0
+            || !string.IsNullOrEmpty(uri.UserInfo))
+            return null;
+        return uri.AbsoluteUri;
     }
 
     /// <summary>
