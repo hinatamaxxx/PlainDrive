@@ -29,6 +29,13 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://hinatamaxxx.github.io/PlainDrive/">
 <meta property="og:site_name" content="PlainDrive">
+<meta property="og:image" content="https://hinatamaxxx.github.io/PlainDrive/assets/og-card-ja.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="PlainDrive | Upload Files Directly to Google Drive &amp; Manage Without Local Storage Bloat (Windows 11, One-Time Purchase)">
+<meta name="twitter:description" content="Skip Google Drive desktop cache bloat and clunky browser uploads. Upload directly to any folder via a familiar dedicated Explorer, mount right away with driver-free Standard Mode, manage multiple accounts, or add optional Dokan Virtual USB Mode (D: / Z:).">
+<meta name="twitter:image" content="https://hinatamaxxx.github.io/PlainDrive/assets/og-card-ja.png">
 <script>
 (function () {
   var root = document.documentElement;
@@ -148,13 +155,13 @@
       "installUrl": "https://apps.microsoft.com/detail/9NVXQS885BFS",
       "isAccessibleForFree": true,
       "featureList": [
-        "Non-encrypted direct Google Drive mount compatible with Web and mobile apps",
-        "0-byte local SSD Virtual USB Drive mount (D:–Z: via separately installed open-source Dokan Library v2)",
+        "Direct streaming upload to any Google Drive folder via dedicated Explorer without local SSD copies",
         "Driver-free Windows 11 native Cloud Files API Standard Mode (cldapi.dll)",
         "Simultaneous multi-account My Drive auto-mount with open-file safety guard",
-        "Direct streaming playback of large videos and photos without local SSD cache",
-        "Zero developer servers (direct HTTPS with user's own Google Cloud OAuth key)",
-        "Free setup-free built-in Demo Drive"
+        "Non-encrypted native Google Drive file structure compatible with Web and mobile apps",
+        "0-byte local SSD Virtual USB Drive mount (D:–Z: via separately installed open-source Dokan Library v2)",
+        "Direct streaming playback of large videos and photos without local SSD file cache (in Virtual USB Drive Mode with Dokan installed separately)",
+        "Zero developer servers (direct HTTPS with user's own Google Cloud OAuth key) and free setup-free built-in Demo Drive"
       ],
       "description": "公式デスクトップアプリのキャッシュ肥大化やブラウザー版の使いにくさを解消し、Windows 標準エクスプローラー感覚の専用画面からローカル容量を消費せず Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（管理データ等を除く）。追加ドライバー不要の標準モードを標準搭載し、複数アカウント同時管理や Dokan 追加導入でのファイル本体 SSD 消費 0 バイトの仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモドライブ付き。",
       "author": {
@@ -478,7 +485,12 @@
   }
 
   html:lang(ja) body { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; font-weight: 500; }
-  .site-header { font-family: "Segoe UI", "Hiragino Sans", "Yu Gothic", Meiryo, sans-serif; line-height: 1.7; position: sticky; top: 0; z-index: 50; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
+  html:lang(en) body, html:lang(es) body, html:lang(pt-BR) body, html:lang(fr) body, html:lang(de) body, html:lang(id) body, html:lang(vi) body { font-family: "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, sans-serif; }
+  html:lang(zh-Hans) body { font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif; }
+  html:lang(zh-Hant) body { font-family: "Segoe UI", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif; }
+  html:lang(ko) body { font-family: "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; }
+  html:lang(th) body { font-family: "Segoe UI", "Thonburi", "Leelawadee UI", sans-serif; }
+  .site-header { font-family: inherit; line-height: 1.7; position: sticky; top: 0; z-index: 50; overflow-x: clip; background: var(--bg); background: color-mix(in oklab, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); }
   .brand, .site-nav, .header-controls { display: flex; align-items: center; }
   .header-inner { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; max-width: 1220px; min-height: 68px; margin: 0 auto; padding: 14px 28px; gap: 20px; }
   .brand { justify-self: start; gap: 9px; font: 800 23px/1.1 system-ui, sans-serif; letter-spacing: -.055em; color: var(--text); }
@@ -520,8 +532,8 @@
   footer a { color: var(--text); padding-block: 5px; font-weight: 600; }
   .footer-legal { margin: 20px 0 0; color: var(--text-subtle); }
   @media (max-width: 1060px) {
-    .header-inner { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; padding: 7px 4% 2px; gap: 2px 10px; }
-    .site-nav { order: 3; width: 100%; gap: 20px; }
+    .header-inner { display: flex; flex-wrap: wrap; justify-content: space-between; min-height: 0; padding: 7px 4% 4px; gap: 2px 10px; }
+    .site-nav { order: 3; width: 100%; flex-wrap: wrap; gap: 2px 18px; overflow-x: visible; }
     .site-nav a { padding-block: 4px; }
     html { scroll-padding-top: 92px; }
   }
@@ -529,27 +541,25 @@
     .header-inner { min-height: 50px; padding-block: 6px; }
   }
   @media (max-width: 1060px) and (max-height: 740px) {
-    .header-inner { min-height: 0; padding-block: 5px 1px; gap: 0 10px; }
+    .header-inner { min-height: 0; padding-block: 5px 3px; gap: 0 10px; }
     .brand-mark { width: 28px; height: 28px; }
     .brand { font-size: 20px; }
     .site-nav a { padding-block: 3px; font-size: 13px; }
   }
   @media (max-width: 540px) {
-    .header-inner { padding-inline: 16px; }
+    .header-inner { padding-inline: 14px; padding-bottom: 6px; }
     .brand { gap: 5px; font-size: 19px; }
     .brand-mark { width: 26px; height: 26px; }
-    .header-controls { gap: 5px; }
-    .header-controls .theme-seg { width: 102px; }
-    .lang-select { font-size: 13px; width: auto; max-width: 21vw; }
-    .site-nav { font-size: 13px; gap: 12px; justify-content: space-between; }
-  }
-  @media (max-width: 500px) {
-    .site-nav { mask-image: linear-gradient(to right, transparent, black 10px, black calc(100% - 10px), transparent); padding-inline: 10px; margin-inline: -10px; width: calc(100% + 20px); }
+    .header-controls { gap: 5px; max-width: 100%; }
+    .header-controls .theme-seg { width: 96px; }
+    .lang-select { font-size: 13px; width: auto; max-width: min(132px, 34vw); }
+    .site-nav { font-size: 13px; gap: 2px 12px; justify-content: flex-start; }
   }
   @media (max-width: 365px) {
-    .header-inner { padding-inline: 10px; gap: 2px; }
+    .header-inner { padding-inline: 10px; gap: 2px 6px; }
     .brand { font-size: 16px; }
-    .header-controls .theme-seg { width: 94px; }
+    .header-controls .theme-seg { width: 88px; }
+    .lang-select { max-width: 28vw; }
   }
   @media (max-height: 480px) { .site-header { position: static; } }
 
@@ -568,7 +578,7 @@
     }
     .hero-main { max-width: 40.5rem; }
   }
-  .platform { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-muted); font-family: var(--font-sans); font-size: 0.84rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em; }
+  .platform { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text-muted); font-family: inherit; font-size: 0.84rem; font-weight: 600; line-height: 1.4; letter-spacing: -0.01em; }
   .platform svg { width: 15px; height: 15px; fill: var(--accent); flex-shrink: 0; }
   .platform-group { display: contents; }
   .platform-group > span + span { border-left: 1px solid var(--border-strong); padding-left: 10px; }
@@ -1409,7 +1419,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -1946,7 +1956,7 @@
         </div>
         <h1>Intuitively <em>Upload Directly</em> to Google Drive<br>Without Eating Local Storage.</h1>
         <div class="hero-box">
-          <p class="hero-lead">Leave behind the official desktop app's cache bloat and the sluggish, hard-to-organize browser interface. Upload and back up straight into any folder without consuming local PC space (excl. management data) from a <strong>dedicated Explorer that feels just like Windows File Explorer</strong>. Start right away in driver-free Standard Mode, with multi-account management and optional Dokan Virtual USB Drive Mode (D: / Z:) built in.</p>
+          <p class="hero-lead">Leave behind the official desktop app's cache bloat and the sluggish, hard-to-organize browser interface. Upload and back up straight into any folder without consuming local PC space (excl. management data) from a <strong>dedicated Explorer that feels just like Windows File Explorer</strong>. Start right away in driver-free Standard Mode, with multi-account management, plus Virtual USB Drive Mode (D: / Z:) when open-source Dokan is installed separately.</p>
           <div class="hero-cta">
             <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
               <span>Free Download (Trial)</span>
@@ -1998,7 +2008,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -2530,7 +2540,7 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z"/></svg>
           <span class="platform-group"><span>Windows 11 专用</span><span>支持 Google 云端硬盘</span><span>一次性买断（无订阅）</span></span>
         </div>
-        <h1>不占用本地空间，<br>直觉畅快地<em>直接上传至 Google 云端硬盘。</em></h1>
+        <h1>不占用本地空间，<br>直觉畅快地<em class="nw">直接上传至 Google 云端硬盘。</em></h1>
         <div class="hero-box">
           <p class="hero-lead">告别官方客户端缓存膨胀与网页版卡顿难整理的烦恼。在<strong>操作手感与 Windows 资源管理器一致的专属资源管理器</strong>中，无需消耗电脑剩余空间即可直接上传和备份到任意文件夹（管理数据等除外）。开箱即享免额外驱动的标准模式，同时支持多账号协同管理，另行安装 Dokan 后还可启用虚拟 USB 驱动器模式（D: / Z:）。</p>
           <div class="hero-cta">
@@ -2584,7 +2594,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -3116,7 +3126,7 @@
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M0 0h7.5v7.5H0zm8.5 0H16v7.5H8.5zM0 8.5h7.5V16H0zm8.5 0H16V16H8.5z"/></svg>
           <span class="platform-group"><span>Windows 11 專用</span><span>支援 Google 雲端硬碟</span><span>一次買斷（免訂閱）</span></span>
         </div>
-        <h1>不佔用本機空間，<br>直覺俐落地<em>直接上傳至 Google 雲端硬碟。</em></h1>
+        <h1>不佔用本機空間，<br>直覺俐落地<em class="nw">直接上傳至 Google 雲端硬碟。</em></h1>
         <div class="hero-box">
           <p class="hero-lead">告別官方桌面版快取膨脹與網頁版笨重難整理的煩惱。透過<strong>操作手感與 Windows 檔案總管一致的專屬檔案總管</strong>，不消耗電腦剩餘空間即可直接上傳與備份至任意資料夾（管理資料等除外）。預設即享免額外驅動的標準模式，支援多帳號同時管理，另行安裝 Dokan 後亦可使用虛擬 USB 磁碟機模式（D: / Z:）。</p>
           <div class="hero-cta">
@@ -3170,7 +3180,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -3756,7 +3766,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -4342,7 +4352,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -4928,7 +4938,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -5462,7 +5472,7 @@
         </div>
         <h1><em>Téléversez directement</em> sur Google Drive<br>sans saturer votre stockage local.</h1>
         <div class="hero-box">
-          <p class="hero-lead">Fini le cache envahissant de l'app officielle et l'interface web lourde et pénible à organiser. Téléversez et sauvegardez directement dans n'importe quel dossier sans consommer l'espace de votre PC (hors données de gestion) grâce à un <strong>Explorateur dédié identique à l'Explorateur Windows</strong>. Démarrez tout de suite en Mode Standard sans pilote, avec gestion multi-compte et Mode Lecteur USB Virtuel (D: / Z:) en option via Dokan.</p>
+          <p class="hero-lead">Fini le cache envahissant de l'app officielle et l'interface web lourde et pénible à organiser. Téléversez et sauvegardez directement dans n'importe quel dossier sans consommer l'espace de votre PC (hors données de gestion) grâce à un <strong>Explorateur dédié aussi familier que l'Explorateur Windows</strong>. Démarrez tout de suite en Mode Standard sans pilote, avec gestion multi-compte et Mode Lecteur USB Virtuel (D: / Z:) en option avec Dokan installé séparément.</p>
           <div class="hero-cta">
             <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
               <span>Téléchargement gratuit (Essai)</span>
@@ -5514,7 +5524,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -6048,7 +6058,7 @@
         </div>
         <h1>Intuitiv <em>direkt zu Google Drive hochladen</em> —<br>ohne lokalen Speicher zu fressen.</h1>
         <div class="hero-box">
-          <p class="hero-lead">Schluss mit dem wachsenden Cache der offiziellen App und der trägen, unübersichtlichen Web-Oberfläche. Laden Sie Dateien direkt in jeden Ordner hoch und sichern Sie sie ohne lokalen Speicherverbrauch (ohne Verwaltungsdaten) — in einem <strong>eigenen Explorer mit vertrautem Windows-Explorer-Gefühl</strong>. Sofort startklar im treiberfreien Standardmodus, inklusive Multi-Konto-Verwaltung und optionalem virtuellem USB-Laufwerksmodus (D: / Z:) mit Dokan.</p>
+          <p class="hero-lead">Schluss mit dem wachsenden Cache der offiziellen App und der trägen, unübersichtlichen Web-Oberfläche. Laden Sie Dateien direkt in jeden Ordner hoch und sichern Sie sie ohne lokalen Speicherverbrauch (ohne Verwaltungsdaten) — in einem <strong>eigenen Explorer mit vertrautem Windows-Explorer-Gefühl</strong>. Sofort startklar im treiberfreien Standardmodus, inklusive Multi-Konto-Verwaltung und optionalem virtuellem USB-Laufwerksmodus (D: / Z:), wenn Dokan separat installiert ist.</p>
           <div class="hero-cta">
             <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
               <span>Kostenlos laden (Testversion)</span>
@@ -6100,7 +6110,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -6686,7 +6696,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -7272,7 +7282,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -7858,7 +7868,7 @@
         <g transform="translate(284 212) rotate(10)">
           <rect width="110" height="37" rx="6" y="4" x="2" fill="var(--art-shadow)"/>
           <rect width="110" height="37" rx="6" fill="#a7f3d0"/>
-          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">Z:\ 0 B</text>
+          <text x="55" y="24" text-anchor="middle" fill="#142038" stroke="none" font-family="Consolas,monospace" font-size="16" font-weight="bold">README.txt</text>
         </g>
       </svg>
     </div>
@@ -8434,28 +8444,28 @@
   var LANG_KEY = 'plaindrive-lang';
   var TITLES = {
   "ja": "PlainDrive｜ローカル容量を食わずに Google ドライブへ直接アップロード・快適管理（Windows 11・買い切り）",
-  "en": "PlainDrive | Directly Upload & Manage Google Drive Without Local Storage Bloat (Windows 11, One-Time Purchase)",
+  "en": "PlainDrive | Upload Files Directly to Google Drive & Manage Without Local Storage Bloat (Windows 11, One-Time Purchase)",
   "zh-Hans": "PlainDrive｜不占本地空间直接上传与轻松管理 Google 云端硬盘（Windows 11・买断制）",
   "zh-Hant": "PlainDrive｜不佔本機空間直接上傳與順手管理 Google 雲端硬碟（Windows 11・買斷制）",
-  "ko": "PlainDrive | 로컬 용량 소비 없이 Google 드라이브 직접 업로드·쾌적 관리 (Windows 11・1회 구매)",
-  "es": "PlainDrive | Sube y gestiona Google Drive directamente sin gastar almacenamiento local (Windows 11, pago único)",
-  "pt-BR": "PlainDrive | Envie e gerencie o Google Drive diretamente sem gastar armazenamento local (Windows 11, compra única)",
-  "fr": "PlainDrive | Téléversez et gérez Google Drive directement sans saturer votre stockage local (Windows 11, achat unique)",
-  "de": "PlainDrive | Google Drive direkt hochladen & bequem verwalten ohne lokalen Speicherballast (Windows 11, Einmalkauf)",
-  "id": "PlainDrive | Unggah Langsung & Kelola Google Drive Tanpa Memakan Ruang Lokal (Windows 11, Sekali Beli)",
+  "ko": "PlainDrive | 로컬 용량 소비 없이 Google 드라이브로 파일 직접 업로드·쾌적 관리 (Windows 11・1회 구매)",
+  "es": "PlainDrive | Sube archivos directamente a Google Drive y gestiónalos sin gastar almacenamiento local (Windows 11, pago único)",
+  "pt-BR": "PlainDrive | Envie arquivos diretamente para o Google Drive e gerencie sem gastar armazenamento local (Windows 11, compra única)",
+  "fr": "PlainDrive | Téléversez vos fichiers directement vers Google Drive et gérez-les sans saturer votre stockage local (Windows 11, achat unique)",
+  "de": "PlainDrive | Dateien direkt auf Google Drive hochladen & bequem verwalten ohne lokalen Speicherballast (Windows 11, Einmalkauf)",
+  "id": "PlainDrive | Unggah File Langsung ke Google Drive & Kelola Tanpa Memakan Ruang Lokal (Windows 11, Sekali Beli)",
   "th": "PlainDrive | อัปโหลดตรงและจัดการ Google Drive ได้สะดวกโดยไม่เปลืองพื้นที่ในเครื่อง (Windows 11 ซื้อขาด)",
   "vi": "PlainDrive | Tải thẳng & quản lý Google Drive mượt mà không tốn dung lượng cục bộ (Windows 11, mua một lần)"
 };
   var DESCRIPTIONS = {
   "ja": "公式デスクトップアプリのキャッシュ肥大化やブラウザー版の使いにくさを解消し、Windows 標準エクスプローラー感覚の専用画面からローカル容量を消費せず Google ドライブへ直接アップロード・バックアップできる Windows 11（64bit）向け買い切りアプリ（管理データ等を除く）。追加ドライバー不要の標準モードを標準搭載し、複数アカウント同時管理や Dokan 追加導入でのファイル本体 SSD 消費 0 バイトの仮想 USB ドライブ モード（D: / Z:）にも対応。設定不要の無料デモドライブ付き。",
-  "en": "Eliminate the official desktop app's cache bloat and clunky browser uploads. This one-time purchase Windows 11 (64-bit) app lets you upload and back up directly to Google Drive without eating local storage (excl. management data) from a dedicated Explorer with Windows File Explorer ergonomics. Built-in driver-free Standard Mode works right away, with multi-account management, optional Dokan 0-byte SSD Virtual USB Drive Mode (D: / Z:), and a free setup-free Demo Drive.",
+  "en": "Eliminate the official desktop app's cache bloat and clunky browser uploads. This one-time purchase Windows 11 (64-bit) app lets you upload and back up directly to Google Drive without eating local storage (excl. management data) from a dedicated Explorer with Windows File Explorer ergonomics. Built-in driver-free Standard Mode works right away, with multi-account management, optional 0-byte SSD Virtual USB Drive Mode (D: / Z:) via separately installed Dokan, and a free setup-free Demo Drive.",
   "zh-Hans": "告别官方桌面端缓存膨胀与网页版难用困扰，在手感与 Windows 资源管理器一致的专属界面中不消耗本地空间直接上传和备份到 Google 云端硬盘的 Windows 11（64 位）一次性买断应用（管理数据等除外）。内置免额外驱动的标准模式，支持多账号同时管理与另行安装 Dokan 后的文件本体 SSD 占用 0 字节虚拟 USB 驱动器模式（D: / Z:），附免设置免费演示驱动器。",
   "zh-Hant": "告別官方桌面版快取膨脹與網頁版操作不便，在手感如同 Windows 檔案總管的專屬介面中不消耗本機空間直接上傳與備份至 Google 雲端硬碟的 Windows 11（64 位元）一次買斷應用程式（管理資料等除外）。內建免額外驅動的標準模式，支援多帳號同時管理與另行安裝 Dokan 後的檔案本體 SSD 佔用 0 位元組虛擬 USB 磁碟機模式（D: / Z:），附免設定免費示範磁碟機。",
   "ko": "공식 데스크톱 앱의 캐시 비대화와 불편한 웹 버전을 해소하고, Windows 파일 탐색기 감각의 전용 화면에서 로컬 용량을 소비하지 않고 Google 드라이브로 직접 업로드·백업할 수 있는 Windows 11(64비트) 1회 구매 앱(관리 데이터 등 제외). 추가 드라이버 없는 표준 모드를 기본 탑재하며 다중 계정 동시 관리와 Dokan 추가 설치 시 파일 본체 SSD 소비 0바이트 가상 USB 드라이브 모드(D: / Z:)를 지원합니다. 설정 없는 무료 데모 드라이브 포함.",
   "es": "Elimina la caché inflada de la app oficial y las molestias del navegador con esta app de pago único para Windows 11 (64 bits): sube y haz copias de seguridad directo a Google Drive sin consumir almacenamiento local (excl. datos de gestión) desde un Explorador dedicado similar al Explorador de Windows. Incluye Modo Estándar sin controladores, gestión multicuenta, Modo Unidad USB Virtual de 0 bytes en SSD (D: / Z:) al instalar Dokan y Unidad Demo gratuita sin configuración.",
-  "pt-BR": "Acabe com o cache inchado do app oficial e a lentidão do navegador com este app de compra única para Windows 11 (64 bits): envie e faça backup direto para o Google Drive sem consumir armazenamento local (exceto dados de gestão) em um Explorador dedicado igual ao Explorador do Windows. Traz Modo Padrão sem drivers de fábrica, múltiplas contas simultâneas, Modo Unidade USB Virtual de 0 bytes no SSD (D: / Z:) ao instalar o Dokan e Unidade Demo grátis sem configuração.",
-  "fr": "Éliminez le cache envahissant de l'app officielle et la lourdeur du navigateur avec cette app à achat unique pour Windows 11 (64 bits) : téléversez et sauvegardez directement sur Google Drive sans consommer d'espace local (hors données de gestion) depuis un Explorateur dédié proche de l'Explorateur Windows. Inclut le Mode Standard sans pilote, la gestion multi-compte, le Mode Lecteur USB Virtuel à 0 octet SSD (D: / Z:) avec Dokan en option et un Lecteur Démo gratuit sans configuration.",
-  "de": "Beenden Sie den Cache-Ballast der offiziellen App und umständliche Browser-Uploads: Mit dieser Einmalkauf-App für Windows 11 (64-Bit) laden und sichern Sie Dateien ohne lokalen Speicherverbrauch (ohne Verwaltungsdaten) über einen eigenen Explorer im Windows-Explorer-Stil direkt zu Google Drive. Inklusive treiberfreiem Standardmodus ab Werk, Multi-Konto-Verwaltung, optionalem virtuellem USB-Laufwerksmodus (D: / Z:, 0 Byte SSD) mit Dokan sowie kostenlosem Demo-Laufwerk ohne Einrichtung.",
+  "pt-BR": "Acabe com o cache inchado do app oficial e a lentidão do navegador com este app de compra única para Windows 11 (64 bits): envie e faça backup direto para o Google Drive sem consumir armazenamento local (exceto dados de gestão) em um Explorador dedicado com a mesma praticidade do Explorador do Windows. Traz Modo Padrão sem drivers de fábrica, múltiplas contas simultâneas, Modo Unidade USB Virtual de 0 bytes no SSD (D: / Z:) ao instalar o Dokan e Unidade Demo grátis sem configuração.",
+  "fr": "Éliminez le cache envahissant de l'app officielle et la lourdeur du navigateur avec cette app à achat unique pour Windows 11 (64 bits) : téléversez et sauvegardez directement sur Google Drive sans consommer d'espace local (hors données de gestion) depuis un Explorateur dédié aussi familier que l'Explorateur Windows. Inclut le Mode Standard sans pilote, la gestion multi-compte, le Mode Lecteur USB Virtuel à 0 octet SSD (D: / Z:) en option avec Dokan installé séparément et un Lecteur Démo gratuit sans configuration.",
+  "de": "Beenden Sie den Cache-Ballast der offiziellen App und umständliche Browser-Uploads: Mit dieser Einmalkauf-App für Windows 11 (64-Bit) laden und sichern Sie Dateien ohne lokalen Speicherverbrauch (ohne Verwaltungsdaten) über einen eigenen Explorer im Windows-Explorer-Stil direkt zu Google Drive. Inklusive treiberfreiem Standardmodus ab Werk, Multi-Konto-Verwaltung, optionalem virtuellem USB-Laufwerksmodus (D: / Z:, 0 Byte SSD) mit separat installiertem Dokan sowie kostenlosem Demo-Laufwerk ohne Einrichtung.",
   "id": "Atasi cache aplikasi resmi yang membengkak dan repotnya versi browser dengan aplikasi sekali beli untuk Windows 11 (64-bit) ini: unggah dan cadangkan langsung ke Google Drive tanpa memakan ruang lokal (di luar data pengelolaan) dari Explorer khusus bergaya Windows File Explorer. Dilengkapi Mode Standar tanpa driver bawaan, manajemen multi-akun simultan, Mode Drive USB Virtual 0 byte SSD (D: / Z:) saat memasang Dokan, serta Drive Demo gratis tanpa pengaturan.",
   "th": "จบปัญหาแคชบวมของแอปทางการและหน้าเว็บที่ใช้งานลำบากด้วยแอปซื้อขาดสำหรับ Windows 11 (64 บิต) ที่ให้คุณอัปโหลดและสำรองข้อมูลตรงสู่ Google Drive โดยไม่กินพื้นที่ในเครื่อง (ไม่รวมข้อมูลจัดการ) ผ่าน Explorer เฉพาะทางสไตล์ Windows File Explorer มาพร้อมโหมดมาตรฐานไม่ต้องลงไดรเวอร์ จัดการหลายบัญชีพร้อมกัน รองรับโหมดไดรฟ์ USB เสมือนกิน SSD 0 ไบต์ (D: / Z:) เมื่อติดตั้ง Dokan เพิ่ม พร้อมไดรฟ์ตัวอย่างฟรีไม่ต้องตั้งค่า",
   "vi": "Giải quyết tình trạng phình bộ nhớ đệm của ứng dụng chính thức và giao diện web bất tiện với ứng dụng mua một lần cho Windows 11 (64-bit): tải lên và sao lưu thẳng lên Google Drive không tốn dung lượng cục bộ (trừ dữ liệu quản lý) từ Explorer chuyên dụng chuẩn phong cách Windows File Explorer. Tích hợp sẵn Chế độ Chuẩn không cần driver, quản lý nhiều tài khoản đồng thời, hỗ trợ Chế độ Ổ USB Ảo tốn 0 byte SSD (D: / Z:) khi cài thêm Dokan cùng Ổ Demo miễn phí không cần thiết lập."
