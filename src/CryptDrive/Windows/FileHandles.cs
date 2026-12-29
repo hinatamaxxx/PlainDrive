@@ -380,6 +380,56 @@ public static class FileHandles
             .HasFlag(Vanara.PInvoke.CldApi.CF_PLACEHOLDER_STATE.CF_PLACEHOLDER_STATE_IN_SYNC);
 
     /// <summary>
+    /// Queries <c>CfGetPlaceholderInfo(CF_PLACEHOLDER_INFO_STANDARD)</c> directly on an already-open handle.
+    /// Returns <see langword="true"/> only when Windows confirms the handle is a Cloud Files placeholder and supplies
+    /// its <paramref name="onDiskDataSize"/> and <paramref name="modifiedDataSize"/>; fails closed (<see langword="false"/>)
+    /// for plain files or any query error.
+    /// </summary>
+    public static bool TryGetPlaceholderDataSizes(SafeFileHandle handle, out long onDiskDataSize, out long modifiedDataSize)
+    {
+        onDiskDataSize = 0;
+        modifiedDataSize = 0;
+        if (handle.IsInvalid || handle.IsClosed) return false;
+        var added = false;
+        try
+        {
+            handle.DangerousAddRef(ref added);
+            var info = Vanara.PInvoke.CldApi.CfGetPlaceholderInfo<Vanara.PInvoke.CldApi.CF_PLACEHOLDER_STANDARD_INFO>(
+                new Vanara.PInvoke.HFILE(handle.DangerousGetHandle()));
+            onDiskDataSize = info.OnDiskDataSize;
+            modifiedDataSize = info.ModifiedDataSize;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        finally
+        {
+            if (added) handle.DangerousRelease();
+        }
+    }
+
+    /// <summary>
+    /// Whether a verified Cloud Files placeholder handle is safe as having no unsent local bytes:
+    /// either Windows marks it <c>IN_SYNC</c> (<see cref="IsInSyncState"/>), OR it is a cloud-only stub
+    /// (<c>RECALL_ON_DATA_ACCESS</c> or <c>OFFLINE</c>) for which <c>CfGetPlaceholderInfo</c> explicitly confirms
+    /// <c>OnDiskDataSize == 0 &amp;&amp; ModifiedDataSize == 0</c> (such as a dehydrated placeholder whose timestamp
+    /// was touched). Fails closed whenever <c>ModifiedDataSize &gt; 0</c>, <c>OnDiskDataSize &gt; 0</c> with
+    /// <c>!IN_SYNC</c>, or <c>CfGetPlaceholderInfo</c> cannot confirm <c>0 / 0</c>.
+    /// </summary>
+    public static bool IsInSyncOrZeroLocalData(SafeFileHandle handle, uint attributes, uint tag)
+    {
+        if (IsForeignReparse(tag)) return false;
+        if (IsCloudTag(tag) && IsInSyncState(attributes, tag)) return true;
+        const uint cloudOnlyMask = (uint)RecallOnDataAccessAttribute | (uint)FileAttributes.Offline;
+        if ((attributes & cloudOnlyMask) == 0) return false;
+        return TryGetPlaceholderDataSizes(handle, out var onDisk, out var modified)
+            && onDisk == 0
+            && modified == 0;
+    }
+
+    /// <summary>
     /// The SHA-256 of the file's bytes, read through the handle itself (from its start to <paramref name="length"/>).
     /// <paramref name="cancel"/> is looked at between two chunks (a deadline: the read stops, OperationCanceledException).
     /// </summary>

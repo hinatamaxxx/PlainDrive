@@ -857,12 +857,6 @@ public sealed class FullStackGuiAndGlueVerificationTests : IDisposable
     [Fact]
     public async Task OutOfProcess_PlainDriveExe_isolated_sandbox_spawns_real_HWND_without_registry_pollution_and_quits_cleanly()
     {
-        foreach (var stale in Directory.EnumerateDirectories(Path.GetTempPath(), "plaindrive-oop-smoke-*"))
-        {
-            try { Directory.Delete(stale, recursive: true); }
-            catch (Exception) { }
-        }
-
         var exePath = ResolvePlainDriveExePath();
         Assert.True(File.Exists(exePath), $"Built non-Store PlainDrive.exe not found at '{exePath}'.");
 

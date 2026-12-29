@@ -1931,7 +1931,10 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             }
         }
         var normalized = DriveNameCodec.NormalizePath(dirPath);
-        if (_vault.Index.Entries.TryGetValue(normalized, out var indexed) && indexed.IsDirectory && !string.IsNullOrEmpty(indexed.ObjectId))
+        if (_vault.Index.Entries.TryGetValue(normalized, out var indexed)
+            && string.Equals(indexed.Path, normalized, StringComparison.Ordinal)
+            && indexed.IsDirectory
+            && !string.IsNullOrEmpty(indexed.ObjectId))
             return indexed.ObjectId;
         return null;
     }
@@ -2014,13 +2017,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                 case FileMode.Open:
                     if (entry is null) return DokanResult.PathNotFound;
                     if (!entry.IsDirectory) return DokanResult.NotADirectory;
-                    info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                    var openedDirEntry = await BindDirectoryEntryAsync(entry, ct).ConfigureAwait(false);
+                    info.Context = RegisterHandle(openedDirEntry.Path, isDirectory: true, 0, openedDirEntry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: openedDirEntry);
                     return DokanResult.Success;
 
                 case FileMode.OpenOrCreate:
                     if (entry is null) return await CreateDirectoryAsync(canonicalVaultPath, canonicalParent, info, ct).ConfigureAwait(false);
                     if (!entry.IsDirectory) return DokanResult.NotADirectory;
-                    info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+                    var existingDirEntry = await BindDirectoryEntryAsync(entry, ct).ConfigureAwait(false);
+                    info.Context = RegisterHandle(existingDirEntry.Path, isDirectory: true, 0, existingDirEntry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: existingDirEntry);
                     return DokanResult.AlreadyExists;
 
                 default:
@@ -2034,7 +2039,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             if (mode is FileMode.CreateNew or FileMode.Create or FileMode.Truncate)
                 return DokanResult.AccessDenied;
             info.IsDirectory = true;
-            info.Context = RegisterHandle(entry.Path, isDirectory: true, 0, entry.ModifiedUtc.UtcDateTime, existedInVault: true);
+            var implicitDirEntry = await BindDirectoryEntryAsync(entry, ct).ConfigureAwait(false);
+            info.Context = RegisterHandle(implicitDirEntry.Path, isDirectory: true, 0, implicitDirEntry.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: implicitDirEntry);
             return DokanResult.Success;
         }
 
@@ -2140,10 +2146,20 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
         var created = _vault.Index.Entries.TryGetValue(DriveNameCodec.NormalizePath(path), out var indexed)
             ? indexed
             : new VaultEntry(path, true, 0, DateTimeOffset.UtcNow);
+        created = await BindDirectoryEntryAsync(created, ct).ConfigureAwait(false);
         UpsertCachedEntry(parent, created);
         SeedEmptyDirectoryCache(created.Path);
-        info.Context = RegisterHandle(created.Path, isDirectory: true, 0, created.ModifiedUtc.UtcDateTime, existedInVault: true);
+        info.Context = RegisterHandle(created.Path, isDirectory: true, 0, created.ModifiedUtc.UtcDateTime, existedInVault: true, expectedEntry: created);
         return DokanResult.Success;
+    }
+
+    private async Task<VaultEntry> BindDirectoryEntryAsync(VaultEntry entry, CancellationToken ct)
+    {
+        if (!entry.IsDirectory || !string.IsNullOrEmpty(entry.ObjectId))
+            return entry;
+        var id = LookupCachedDirectoryObjectId(entry.Path)
+            ?? await _vault.DirectoryObjectIdAsync(entry.Path, ct).ConfigureAwait(false);
+        return !string.IsNullOrEmpty(id) ? entry with { ObjectId = id } : entry;
     }
 
     private WriteSession? TryCreateWriteSession(string vaultPath, bool existedInVault, long existingSize, bool dirty, VaultEntry? expectedEntry, string? expectedParentObjectId = null)
@@ -2566,7 +2582,8 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
                         }
                         try
                         {
-                            var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteEmptyDirectoryAsync(vaultPath, ct)));
+                            var expectedDirObjectId = handle.ExpectedEntry?.ObjectId;
+                            var deleted = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DeleteEmptyDirectoryAsync(vaultPath, expectedDirObjectId, ct)));
                             if (deleted)
                             {
                                 RemoveCachedEntry(SplitParent(vaultPath).Parent, vaultPath);
@@ -3730,6 +3747,18 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
             var (entry, _, _) = Sync(ct => LookupEntryAsync(vaultPath, ct));
             if (entry is null) return DokanResult.PathNotFound;
             if (!entry.IsDirectory) return DokanResult.NotADirectory;
+            if (info.Context is FileHandle dirHandle && dirHandle.ExpectedEntry?.ObjectId is { Length: > 0 } expectedDirId)
+            {
+                var liveDirId = !string.IsNullOrEmpty(entry.ObjectId)
+                    ? entry.ObjectId
+                    : Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.DirectoryObjectIdAsync(entry.Path, ct)));
+                if (!string.IsNullOrEmpty(liveDirId) && !string.Equals(liveDirId, expectedDirId, StringComparison.Ordinal))
+                {
+                    InvalidateDirectory(SplitParent(entry.Path).Parent);
+                    InvalidateSubtree(entry.Path);
+                    return DokanResult.FileNotFound;
+                }
+            }
             var children = Sync(ct => WithTimeoutHeartbeatAsync(info, () => _vault.ListChildrenNowAsync(entry.Path, ct)));
             if (children.Count > 0) return DokanResult.DirectoryNotEmpty;
             var prefix = entry.Path + "/";
@@ -3995,20 +4024,28 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
                 var (source, _, _) = await LookupEntryAsync(oldPath, ct).ConfigureAwait(false);
                 if (source is null) return DokanResult.FileNotFound;
-                var expectedSourceObjectId = sourceExpectedEntry?.ObjectId is { Length: > 0 } expObjId
-                    ? expObjId
-                    : (source.ObjectId is { Length: > 0 } srcObjId ? srcObjId : null);
-                if (_vault is PassthroughDriveBackend
-                    && sourceExpectedEntry?.ObjectId is { Length: > 0 } boundSourceId
-                    && source.ObjectId is { Length: > 0 } resolvedSourceId
-                    && !string.Equals(resolvedSourceId, boundSourceId, StringComparison.Ordinal))
+                var boundMoveHandle = info.Context as FileHandle;
+                if (boundMoveHandle is not null && boundMoveHandle.IsDirectory != source.IsDirectory)
                 {
                     InvalidateAllDirectories();
                     return DokanResult.FileNotFound;
                 }
-
+                var boundSourceObjectId = sourceExpectedEntry?.ObjectId is { Length: > 0 } expObjId
+                    ? expObjId
+                    : (source.ObjectId is { Length: > 0 } srcObjId ? srcObjId : null);
                 if (source.IsDirectory)
                 {
+                    if (sourceExpectedEntry?.ObjectId is { Length: > 0 } boundDirId)
+                    {
+                        var liveDirId = !string.IsNullOrEmpty(source.ObjectId)
+                            ? source.ObjectId
+                            : await _vault.DirectoryObjectIdAsync(source.Path, ct).ConfigureAwait(false);
+                        if (!string.IsNullOrEmpty(liveDirId) && !string.Equals(liveDirId, boundDirId, StringComparison.Ordinal))
+                        {
+                            InvalidateAllDirectories();
+                            return DokanResult.FileNotFound;
+                        }
+                    }
                     var oldDirPrefix = source.Path + "/";
                     lock (_activeWritesLock)
                     {
@@ -4034,6 +4071,15 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
                 var caseOnlyRename = ParentOrdinalLeafIgnoreCaseComparer.Instance.Equals(source.Path, newPath)
                     && (dest is null || AreSameFileIdentity(source, dest));
+                var expectedSourceObjectId = boundSourceObjectId;
+                if (!source.IsDirectory
+                    && sourceExpectedEntry?.ObjectId is { Length: > 0 } boundSourceId
+                    && source.ObjectId is { Length: > 0 } resolvedSourceId
+                    && !string.Equals(resolvedSourceId, boundSourceId, StringComparison.Ordinal))
+                {
+                    InvalidateAllDirectories();
+                    return DokanResult.FileNotFound;
+                }
                 if (info.Context is FileHandle handle
                     && (!handle.HasDataOrDeleteAccess || handle.ExpectedEntry?.Revision == source.Revision))
                 {
@@ -4049,30 +4095,40 @@ internal sealed class VaultDokanOperations : IDokanOperations, IDisposable
 
                     if (dest.Revision is { Length: > 0 } targetVersion)
                     {
-                        moved = _vault is PassthroughDriveBackend passthroughReplace && expectedSourceObjectId is not null
-                            ? await passthroughReplace.ReplaceAsync(source.Path, newPath, targetVersion, expectedSourceObjectId, ct).ConfigureAwait(false)
-                            : await _vault.ReplaceAsync(source.Path, newPath, targetVersion, ct).ConfigureAwait(false);
+                        moved = await _vault.ReplaceAsync(source.Path, newPath, targetVersion, expectedSourceObjectId, expectedSourceVersion: null, ct).ConfigureAwait(false);
                         if (!moved)
                         {
                             if (_vault is PassthroughDriveBackend)
                                 InvalidateAllDirectories();
+                            else
+                            {
+                                InvalidateDirectory(SplitParent(source.Path).Parent);
+                                InvalidateDirectory(SplitParent(newPath).Parent);
+                            }
                             return DokanResult.SharingViolation;
                         }
                         replacedExisting = true;
                     }
                     else
                     {
+                        if (expectedSourceObjectId is not null)
+                        {
+                            var liveSource = await _vault.CurrentFileAsync(source.Path, ct).ConfigureAwait(false);
+                            if (liveSource is null
+                                || liveSource.IsDirectory
+                                || (!string.IsNullOrEmpty(liveSource.ObjectId) && !string.Equals(liveSource.ObjectId, expectedSourceObjectId, StringComparison.Ordinal)))
+                            {
+                                InvalidateAllDirectories();
+                                return DokanResult.SharingViolation;
+                            }
+                        }
                         await _vault.DeleteAsync(dest.Path, ct).ConfigureAwait(false);
-                        moved = _vault is PassthroughDriveBackend passthroughMoveAfterDelete && expectedSourceObjectId is not null
-                            ? await passthroughMoveAfterDelete.MoveAsync(source.Path, newPath, expectedSourceObjectId, ct).ConfigureAwait(false)
-                            : await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
+                        moved = await _vault.MoveAsync(source.Path, newPath, expectedSourceObjectId, expectedSourceVersion: null, ct).ConfigureAwait(false);
                     }
                 }
                 else
                 {
-                    moved = _vault is PassthroughDriveBackend passthroughMove && expectedSourceObjectId is not null
-                        ? await passthroughMove.MoveAsync(source.Path, newPath, expectedSourceObjectId, ct).ConfigureAwait(false)
-                        : await _vault.MoveAsync(source.Path, newPath, ct).ConfigureAwait(false);
+                    moved = await _vault.MoveAsync(source.Path, newPath, expectedSourceObjectId, expectedSourceVersion: null, ct).ConfigureAwait(false);
                 }
 
                 if (!moved)

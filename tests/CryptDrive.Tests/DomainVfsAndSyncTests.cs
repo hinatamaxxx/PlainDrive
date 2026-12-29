@@ -1207,6 +1207,54 @@ public sealed class LockedExplorerFolderTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task DehydratedCloudPlaceholder_LastWriteTimeTouch_RecoversInSyncAndCleansOnLock()
+    {
+        Assert.True(
+            OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763)
+            && File.Exists(Path.Combine(Environment.SystemDirectory, "cldapi.dll"))
+            && !string.Equals(Environment.GetEnvironmentVariable("CRYPTDRIVE_CLOUD_FILES_TESTS"), "0", StringComparison.Ordinal),
+            "Windows Cloud Files API (cldapi.dll) is required to run real CFAPI tests.");
+        var syncRoot = Path.Combine(Path.GetTempPath(), "PlainDriveTouchTest-" + Guid.NewGuid().ToString("N")[..8], "Drive");
+        LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "marks-touch");
+        var vault = new FakeVault();
+        vault.Add("cloud-doc.txt", "cloud-payload-content");
+        try
+        {
+            var stub = Path.Combine(syncRoot, "cloud-doc.txt");
+            using (var provider = new CloudFilesProvider(syncRoot, vault) { DisplayName = "PlainDrive touch test", VaultId = "v-med2" })
+            {
+                provider.Start();
+                for (var wait = 0; wait < 150 && !File.Exists(stub); wait++) await Task.Delay(100);
+                Assert.True(File.Exists(stub));
+                Assert.NotEqual(0, (int)(File.GetAttributes(stub) & RecallOnDataAccess));
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub));
+
+                File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-5));
+                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+                for (var wait = 0; wait < 100 && !CloudFilesProvider.IsInSyncPlaceholder(stub); wait++) await Task.Delay(100);
+                Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub), "Dehydrated placeholder must recover IN_SYNC after LastWriteTime touch.");
+                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+
+                File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-10));
+            }
+
+            Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+            var result = LockedExplorerFolder.HideWhileLocked(syncRoot, "PlainDrive touch test", "v-med2");
+            Assert.NotNull(result);
+            Assert.False(File.Exists(stub), "0-byte dehydrated placeholder with touched LastWriteTime must be removed on lock/disconnect.");
+            Assert.Equal(0, vault.Deletes);
+        }
+        finally
+        {
+            LockedExplorerFolder.MarkFolderForTesting = null;
+            try { if (ShellSyncRootRegistration.IsRegistered(syncRoot)) ShellSyncRootRegistration.Unregister(syncRoot); }
+            catch (COMException) { }
+            try { Directory.Delete(Path.GetDirectoryName(syncRoot)!, recursive: true); }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        }
+    }
+
     /// <summary>
     /// Opus F-2 Real-OS Windows 11 CFAPI regression: verifies on a real Cloud Files sync root that
     /// (a) non-recursive <c>Directory.Delete(dir, false)</c> throws <see cref="IOException"/> and preserves both local &amp; cloud items,
@@ -2752,5 +2800,84 @@ public sealed class VaultRemovalTests : IDisposable
         Directory.CreateDirectory(outside);
         File.WriteAllText(Path.Combine(outside, "mine.txt"), "x");
         if (Junction(Path.Combine(folder, "Junction"), outside)) Assert.False(CloudFilesProvider.HasUnsentFiles(folder, [".venv"]));
+    }
+
+    [Fact]
+    public void PartialDirty_cloud_placeholder_is_preserved_by_HideWhileLocked_IsUnsentReparseFile_and_CloudOnlyFiles()
+    {
+        const uint partialDirtyTag = 0x9000001Au; // IO_REPARSE_TAG_CLOUD: PARTIAL | PARTIALLY_ON_DISK, IN_SYNC = 0
+        const uint inSyncCloudTag = 0x9000601Au;  // IO_REPARSE_TAG_CLOUD_6: IN_SYNC = 1, PARTIAL = 1
+        const uint recallAttrs = 0x00403620u;     // Archive | SparseFile | ReparsePoint | Offline | RecallOnDataAccess
+        const uint pinnedBit = 0x00080000u;
+
+        // 1. CloudFilesProvider.IsUnsentReparseFile MUST inspect IN_SYNC even when RecallOnDataAccess|Offline are set.
+        Assert.True(CloudFilesProvider.IsUnsentReparseFile(
+            (FileAttributes)recallAttrs,
+            linkTarget: null,
+            () => FileHandles.IsInSyncState(recallAttrs, partialDirtyTag)));
+        Assert.False(CloudFilesProvider.IsUnsentReparseFile(
+            (FileAttributes)recallAttrs,
+            linkTarget: null,
+            () => FileHandles.IsInSyncState(recallAttrs, inSyncCloudTag)));
+
+        var prevAttr = FileHandles.AttributeTagExForTesting.Value;
+        var prevMark = LockedExplorerFolder.MarkFolderForTesting;
+        try
+        {
+            LockedExplorerFolder.MarkFolderForTesting = Path.Combine(_root, "partial-marks");
+
+            // 2. LockedExplorerFolder.HideWhileLocked MUST keep a partial-dirty placeholder (IN_SYNC = 0) and a pinned placeholder,
+            //    while genuinely deleting a clean IN_SYNC cloud-only placeholder on the same code path.
+            var dirtyDir = Directory.CreateDirectory(Path.Combine(_root, "hide-dirty")).FullName;
+            var dirtyFile = Path.Combine(dirtyDir, "partial-dirty.bin");
+            File.WriteAllBytes(dirtyFile, "unsent local edit"u8.ToArray());
+            File.SetAttributes(dirtyFile, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, partialDirtyTag);
+            var dirtyResult = LockedExplorerFolder.HideWhileLocked(dirtyDir, "dirty-test");
+            Assert.NotNull(dirtyResult);
+            Assert.Equal(0, dirtyResult!.FilesRemoved);
+            Assert.True(File.Exists(dirtyFile));
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs | pinnedBit, inSyncCloudTag);
+            var pinnedResult = LockedExplorerFolder.HideWhileLocked(dirtyDir, "pinned-test");
+            Assert.NotNull(pinnedResult);
+            Assert.Equal(0, pinnedResult!.FilesRemoved);
+            Assert.True(File.Exists(dirtyFile));
+
+            var cleanDir = Directory.CreateDirectory(Path.Combine(_root, "hide-clean")).FullName;
+            var cleanFile = Path.Combine(cleanDir, "clean-stub.bin");
+            File.WriteAllBytes(cleanFile, []);
+            File.SetAttributes(cleanFile, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, inSyncCloudTag);
+            var cleanResult = LockedExplorerFolder.HideWhileLocked(cleanDir, "clean-test");
+            Assert.NotNull(cleanResult);
+            Assert.Equal(1, cleanResult!.FilesRemoved);
+            Assert.False(File.Exists(cleanFile));
+
+            // 3. VaultCatalog.CloudOnlyFiles & RemoveRenamedLeftover MUST require IN_SYNC and preserve partial-dirty placeholders.
+            var renameDir = Directory.CreateDirectory(Path.Combine(_root, "rename-dirty")).FullName;
+            var renameDirty = Path.Combine(renameDir, "partial-dirty.bin");
+            File.WriteAllBytes(renameDirty, "unsent rename edit"u8.ToArray());
+            File.SetAttributes(renameDirty, FileAttributes.Archive | FileAttributes.Offline);
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, partialDirtyTag);
+            Assert.Empty(VaultCatalog.CloudOnlyFiles(renameDir, []));
+            var emptySnap = new VaultCatalog.RenamedFolderSnapshot([], [], []);
+            Assert.False(VaultCatalog.RemoveRenamedLeftover(renameDir, emptySnap));
+            Assert.True(File.Exists(renameDirty));
+
+            FileHandles.AttributeTagExForTesting.Value = _ => (true, 0, recallAttrs, inSyncCloudTag);
+            var cleanReceipts = VaultCatalog.CloudOnlyFiles(renameDir, []);
+            Assert.Single(cleanReceipts);
+            Assert.True(VaultCatalog.RemoveRenamedLeftover(renameDir, emptySnap));
+            Assert.False(File.Exists(renameDirty));
+        }
+        finally
+        {
+            FileHandles.AttributeTagExForTesting.Value = prevAttr;
+            LockedExplorerFolder.MarkFolderForTesting = prevMark;
+        }
     }
 }

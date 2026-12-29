@@ -102,9 +102,9 @@
   ],
   "sisterKeyContract": [
     {"step": "licensed_initial_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_later_defer_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_hide_and_reshow_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
-    {"step": "after_failed_settings_activate_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_later_defer_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_hide_and_reshow_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
+    {"step": "after_failed_settings_activate_sister101", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 101, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
     {"step": "after_sister_key_updated_to_202", "ownClientConfigured": false, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": 101, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []},
     {"step": "after_verified_settings_activate_202", "ownClientConfigured": true, "isLicensed": true, "sisterClient": 202, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": false, "allTabsOpen": true, "lockedPages": []},
     {"step": "trial_unlicensed_sister101", "ownClientConfigured": false, "isLicensed": false, "sisterClient": 101, "dismissedSisterClient": null, "shouldAutoPrompt": false, "sisterOfferable": true, "allTabsOpen": true, "lockedPages": []}

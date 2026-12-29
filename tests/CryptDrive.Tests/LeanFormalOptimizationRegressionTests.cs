@@ -1383,6 +1383,18 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
             }
         }
 
+        static DependencyObject? FindByAutomationId(DependencyObject rootObj, string automationId)
+        {
+            if (System.Windows.Automation.AutomationProperties.GetAutomationId(rootObj) == automationId)
+                return rootObj;
+            foreach (var child in LogicalTreeHelper.GetChildren(rootObj).OfType<DependencyObject>())
+            {
+                if (FindByAutomationId(child, automationId) is { } found)
+                    return found;
+            }
+            return null;
+        }
+
         WindowPagesTests.OnSta(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
@@ -1451,10 +1463,16 @@ public sealed partial class LeanFormalOptimizationRegressionTests : IDisposable
                         Assert.Equal(expectedAutoPrompt, main.NeedsInitialSetupFirst);
                         Assert.Equal(expectedAutoPrompt, main.ShouldAutoShowGoogleSetupWizard());
 
-                        var actualSisterOfferable = !GoogleAuth.HasClient
-                            && GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true) is not null
-                            && !main.IsSisterSetupDeferred;
+                        var expectedDeferred = sisterId is { } s && dismissedId is { } d && s == d;
+                        Assert.Equal(expectedDeferred, main.IsSisterSetupDeferred);
+                        var accountPage = main.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                        var actualSisterOfferable = FindByAutomationId(accountPage, "ImportSisterGoogleClientButton") is not null;
                         Assert.Equal(expectedSisterOfferable, actualSisterOfferable);
+                        if (!isLicensed)
+                        {
+                            var vaultsPage = main.BuildPageForTesting(CryptDriveWindow.Page.Vaults, CryptDriveWindow.DefaultWidth);
+                            Assert.Equal(expectedSisterOfferable, FindByAutomationId(vaultsPage, "OnboardingImportSisterClientButton") is not null);
+                        }
 
                         var navButtons = new List<Button>();
                         CollectNavButtons(main, navButtons);

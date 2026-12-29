@@ -3851,8 +3851,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
     [Fact]
     public async Task SameHandle_MoveFile_after_remote_Rev2_update_preserves_ContractB_and_ContractC()
     {
-        var (backend, _) = CreateTestBackend();
-        await using (backend)
+        await using var backend = new CaseSensitiveMemoryVaultBackend();
         {
             using (var seedRead = new MemoryStream(Encoding.UTF8.GetBytes("read-rev1-initial")))
                 await backend.PutFileAsync("read-a.txt", seedRead);
@@ -7743,13 +7742,17 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             }
         }
 
-        public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default)
+        public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+            DeleteEmptyDirectoryAsync(vaultPath, expectedObjectId: null, cancellationToken);
+
+        public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, string? expectedObjectId, CancellationToken cancellationToken = default)
         {
             await DelayIfNeededAsync(cancellationToken).ConfigureAwait(false);
             var norm = DriveNameCodec.NormalizePath(vaultPath);
             lock (_gate)
             {
                 if (!_nodes.TryGetValue(norm, out var node) || !node.IsDirectory) return false;
+                if (!string.IsNullOrEmpty(expectedObjectId) && !string.Equals(node.ObjectId, expectedObjectId, StringComparison.Ordinal)) return false;
                 if (_nodes.Keys.Any(k => k.StartsWith(norm + "/", StringComparison.Ordinal))) return false;
                 _nodes.Remove(norm);
                 Index.Entries.TryRemove(norm, out _);
@@ -7757,7 +7760,17 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             }
         }
 
-        public async Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default)
+        public Task<string?> DirectoryObjectIdAsync(string vaultPath, CancellationToken cancellationToken = default)
+        {
+            var norm = DriveNameCodec.NormalizePath(vaultPath);
+            lock (_gate)
+                return Task.FromResult(_nodes.TryGetValue(norm, out var node) && node.IsDirectory ? node.ObjectId : null);
+        }
+
+        public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) =>
+            MoveAsync(oldPath, newPath, expectedSourceObjectId: null, expectedSourceVersion: null, cancellationToken);
+
+        public async Task<bool> MoveAsync(string oldPath, string newPath, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default)
         {
             await DelayIfNeededAsync(cancellationToken).ConfigureAwait(false);
             var oldNorm = DriveNameCodec.NormalizePath(oldPath);
@@ -7765,6 +7778,8 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             lock (_gate)
             {
                 if (!_nodes.TryGetValue(oldNorm, out var node)) return false;
+                if (!string.IsNullOrEmpty(expectedSourceObjectId) && !string.Equals(node.ObjectId, expectedSourceObjectId, StringComparison.Ordinal)) return false;
+                if (!node.IsDirectory && !string.IsNullOrEmpty(expectedSourceVersion) && !string.Equals(node.ToEntry().Revision, expectedSourceVersion, StringComparison.Ordinal)) return false;
                 _nodes.Remove(oldNorm);
                 Index.Entries.TryRemove(oldNorm, out _);
                 node.Path = newNorm;
@@ -7787,7 +7802,10 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             }
         }
 
-        public async Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default)
+        public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) =>
+            ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId: null, expectedSourceVersion: null, cancellationToken);
+
+        public async Task<bool> ReplaceAsync(string source, string target, string expectedVersion, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default)
         {
             await DelayIfNeededAsync(cancellationToken).ConfigureAwait(false);
             var srcNorm = DriveNameCodec.NormalizePath(source);
@@ -7796,6 +7814,8 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             {
                 if (!_nodes.TryGetValue(srcNorm, out var src) || !_nodes.TryGetValue(dstNorm, out var dst)) return false;
                 if (!string.IsNullOrEmpty(expectedVersion) && dst.ToEntry().Revision != expectedVersion) return false;
+                if (!string.IsNullOrEmpty(expectedSourceObjectId) && !string.Equals(src.ObjectId, expectedSourceObjectId, StringComparison.Ordinal)) return false;
+                if (!string.IsNullOrEmpty(expectedSourceVersion) && !string.Equals(src.ToEntry().Revision, expectedSourceVersion, StringComparison.Ordinal)) return false;
                 _nodes.Remove(srcNorm);
                 Index.Entries.TryRemove(srcNorm, out _);
                 src.Path = dstNorm;
@@ -8060,6 +8080,95 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         Assert.True(Volatile.Read(ref backend.OpenReadCalls) >= 1);
         ops.Cleanup(@"\guarded.txt", writeInfo);
         ops.CloseFile(@"\guarded.txt", writeInfo);
+    }
+
+    [Fact]
+    public async Task AuditRemediation_High3_Med1_OpenHandle_SourceFileAndDirectory_IdentityBinding()
+    {
+        await using var backend = new CaseSensitiveMemoryVaultBackend();
+        backend.SeedFile("draft.tmp", "draft-A"u8.ToArray(), objectId: "obj-draft-A");
+        backend.SeedFile("report.txt", "report-orig"u8.ToArray(), objectId: "obj-report");
+        backend.SeedDir("F1");
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "HandleIdentityPlain", cts.Token);
+
+        // (a) Stale open file handle MoveFile(replace: true):
+        var fileHandleA = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\draft.tmp", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, fileHandleA));
+
+        await backend.DeleteAsync("draft.tmp");
+        backend.SeedFile("draft.tmp", "unrelated-B"u8.ToArray(), objectId: "obj-draft-B");
+
+        var staleReplaceStatus = ops.MoveFile(@"\draft.tmp", @"\report.txt", replace: true, fileHandleA);
+        Assert.NotEqual(DokanResult.Success, staleReplaceStatus);
+        ops.Cleanup(@"\draft.tmp", fileHandleA);
+        ops.CloseFile(@"\draft.tmp", fileHandleA);
+
+        Assert.Equal("report-orig", Encoding.UTF8.GetString(backend.ReadBytes("report.txt")));
+        Assert.Equal("unrelated-B", Encoding.UTF8.GetString(backend.ReadBytes("draft.tmp")));
+
+        // (b) Stale open directory handle MoveFile & delete-on-close (Cleanup):
+        var dirHandle1 = new FakeFileInfo { IsDirectory = true };
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\F1", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Directory, dirHandle1));
+        var dirId1 = await backend.DirectoryObjectIdAsync("F1");
+        Assert.False(string.IsNullOrEmpty(dirId1));
+
+        await backend.DeleteEmptyDirectoryAsync("F1");
+        backend.SeedDir("F1");
+        var dirId2 = await backend.DirectoryObjectIdAsync("F1");
+        Assert.False(string.IsNullOrEmpty(dirId2));
+        Assert.NotEqual(dirId1, dirId2);
+
+        Assert.NotEqual(DokanResult.Success, ops.MoveFile(@"\F1", @"\F1-moved", replace: false, dirHandle1));
+        Assert.NotEqual(DokanResult.Success, ops.DeleteDirectory(@"\F1", dirHandle1));
+
+        dirHandle1.DeletePending = true;
+        ops.Cleanup(@"\F1", dirHandle1);
+        ops.CloseFile(@"\F1", dirHandle1);
+
+        Assert.Equal(dirId2, await backend.DirectoryObjectIdAsync("F1"));
+        Assert.Null(await backend.DirectoryObjectIdAsync("F1-moved"));
+    }
+
+    [Fact]
+    public async Task Round2_OrdinaryFileRename_EnforcesSourceObjectId_AndAllowsWriteThenRename()
+    {
+        await using var backend = new CaseSensitiveMemoryVaultBackend();
+        backend.SeedFile("source.txt", "file-A"u8.ToArray(), objectId: "obj-source-A");
+        backend.SeedFile("edit.txt", "edit-v1"u8.ToArray(), objectId: "obj-edit-1");
+
+        using var cts = new CancellationTokenSource();
+        using var ops = new VaultDokanOperations(backend, "OrdinaryRenameIdPlain", cts.Token);
+
+        // (a) Open file A, swap remote path to unrelated file B, then rename through A's handle to unused moved.txt:
+        //     MUST reject with FileNotFound and leave B untouched at source.txt.
+        var handleA = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\source.txt", DokanFileAccess.GenericRead | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, handleA));
+
+        await backend.DeleteAsync("source.txt");
+        backend.SeedFile("source.txt", "unrelated-B"u8.ToArray(), objectId: "obj-source-B");
+
+        Assert.Equal(DokanResult.FileNotFound, ops.MoveFile(@"\source.txt", @"\moved.txt", replace: false, handleA));
+        ops.Cleanup(@"\source.txt", handleA);
+        ops.CloseFile(@"\source.txt", handleA);
+
+        Assert.Null(await backend.CurrentFileAsync("moved.txt"));
+        Assert.Equal("unrelated-B", Encoding.UTF8.GetString(backend.ReadBytes("source.txt")));
+
+        // (b) Legitimate write + flush + rename on the same open handle MUST still succeed.
+        var editHandle = new FakeFileInfo();
+        Assert.Equal(DokanResult.Success, ops.CreateFile(@"\edit.txt", DokanFileAccess.GenericRead | DokanFileAccess.GenericWrite | DokanFileAccess.Delete, FileShare.ReadWrite | FileShare.Delete, FileMode.Open, FileOptions.None, FileAttributes.Normal, editHandle));
+        var updatedBytes = "edit-v2-updated"u8.ToArray();
+        Assert.Equal(DokanResult.Success, ops.WriteFile(@"\edit.txt", updatedBytes, out var written, 0, editHandle));
+        Assert.Equal(updatedBytes.Length, written);
+        Assert.Equal(DokanResult.Success, ops.FlushFileBuffers(@"\edit.txt", editHandle));
+        Assert.Equal(DokanResult.Success, ops.MoveFile(@"\edit.txt", @"\edit-renamed.txt", replace: false, editHandle));
+        ops.Cleanup(@"\edit-renamed.txt", editHandle);
+        ops.CloseFile(@"\edit-renamed.txt", editHandle);
+
+        Assert.Null(await backend.CurrentFileAsync("edit.txt"));
+        Assert.Equal("edit-v2-updated", Encoding.UTF8.GetString(backend.ReadBytes("edit-renamed.txt")));
     }
 
     public void Dispose()

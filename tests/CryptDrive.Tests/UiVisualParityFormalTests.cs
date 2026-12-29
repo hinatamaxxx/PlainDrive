@@ -431,13 +431,13 @@ public sealed class UiVisualParityFormalTests : IDisposable
                         "ItemsList" => win.ListForTesting, "FolderTree" => win.TreeForTesting, "CommandBarButton" => cmdBtn,
                         "SearchBox" => searchBox, "AddressBox" => addrBox, _ => inlineEditor
                     };
-                    if (zone == "InlineRenameEditor" && kind == "GlobalNav")
-                    { Assert.True((bool)isInlineRenameActive.Invoke(win, null)!); Assert.False(expectedAllowed); RowById(1).IsEditing = false; continue; }
                     var (key, mods) = kind switch { "ListItemMutation" => (Key.F2, ModifierKeys.None), "FolderPaste" => (Key.V, ModifierKeys.Control), _ => (Key.Up, ModifierKeys.Alt) };
                     win.ModifiersForTesting = () => mods;
                     var evt = new KeyEventArgs(Keyboard.PrimaryDevice, src, 0, key) { RoutedEvent = UIElement.PreviewKeyDownEvent };
                     win.RaiseEvent(evt);
                     win.ModifiersForTesting = null;
+                    if (zone == "InlineRenameEditor")
+                        Assert.True((bool)isInlineRenameActive.Invoke(win, null)!);
                     RowById(1).IsEditing = false;
                     Assert.Equal(expectedAllowed, evt.Handled);
                 }

@@ -623,7 +623,10 @@ public static class LockedExplorerFolder
                     else nothingLeft = false;
                     continue;
                 }
-                if (!stop.IsCancellationRequested && IsCloudOnlyFile(attributes) && TryDeleteFile((FileInfo)entry, attributes, verifyCloudHandle, stop)) files++;
+                var candidate = verifyCloudHandle
+                    ? (attributes & FileAttributes.Directory) == 0 && (attributes & (RecallOnDataAccess | FileAttributes.Offline)) != 0
+                    : IsCloudOnlyFile(attributes);
+                if (!stop.IsCancellationRequested && candidate && TryDeleteFile((FileInfo)entry, attributes, verifyCloudHandle, stop)) files++;
                 else { kept++; nothingLeft = false; }
             }
             return nothingLeft && !stop.IsCancellationRequested ? Left.Empty : Left.Something;
@@ -661,7 +664,12 @@ public static class LockedExplorerFolder
             if (verifyCloudHandle)
             {
                 var (attr, tag) = FileHandles.AttributeTag(handle);
-                if (!FileHandles.IsCloudTag(tag) || !IsCloudOnlyFile((FileAttributes)attr)) return false;
+                const uint pinnedAttribute = 0x00080000;
+                if (!FileHandles.IsCloudTag(tag)
+                    || !IsCloudOnlyFile((FileAttributes)attr)
+                    || (attr & pinnedAttribute) != 0
+                    || !FileHandles.IsInSyncOrZeroLocalData(handle, attr, tag))
+                    return false;
             }
             if (stop.IsCancellationRequested) return false;
             var cleared = FileHandles.ClearReadOnly(handle);

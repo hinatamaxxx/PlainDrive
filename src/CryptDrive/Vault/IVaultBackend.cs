@@ -70,18 +70,22 @@ public interface IVaultBackend : IAsyncDisposable
 
     Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
+    Task<bool> ReplaceAsync(string source, string target, string expectedVersion, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default) =>
+        ReplaceAsync(source, target, expectedVersion, cancellationToken);
     Task AddDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default);
     Task DeleteAsync(string vaultPath, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Deletes a directory initiated from the Windows Cloud Files sync root. Returns <see langword="false"/> without
-    /// deleting when the subtree contains hidden cloud-only items (such as hidden Google Workspace docs or Drive
-    /// shortcuts) that Windows Explorer could not display.
+    /// Deletes an empty directory initiated from the Windows Cloud Files sync root. Returns <see langword="false"/>
+    /// without deleting when the live remote path has been replaced by a regular file or still contains any live child.
     /// </summary>
     async Task<bool> DeleteDirectoryFromSyncRootAsync(string vaultPath, CancellationToken cancellationToken = default)
     {
-        await DeleteAsync(vaultPath, cancellationToken).ConfigureAwait(false);
-        return true;
+        if (await CurrentFileAsync(vaultPath, cancellationToken).ConfigureAwait(false) is { IsDirectory: false })
+            return false;
+        if ((await ListChildrenNowAsync(vaultPath, cancellationToken).ConfigureAwait(false)).Count > 0)
+            return false;
+        return await DeleteEmptyDirectoryAsync(vaultPath, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -90,6 +94,13 @@ public interface IVaultBackend : IAsyncDisposable
     /// </summary>
     Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) =>
         Task.FromResult(false);
+
+    /// <summary>
+    /// Deletes <paramref name="vaultPath"/> ONLY when it is currently an empty directory matching
+    /// <paramref name="expectedObjectId"/> (when provided).
+    /// </summary>
+    Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, string? expectedObjectId, CancellationToken cancellationToken = default) =>
+        DeleteEmptyDirectoryAsync(vaultPath, cancellationToken);
 
     /// <summary>
     /// Deletes the file at <paramref name="vaultPath"/> only while it is the version <paramref name="expectedVersion"/>
@@ -104,6 +115,13 @@ public interface IVaultBackend : IAsyncDisposable
     }
 
     Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default);
+
+    Task<bool> MoveAsync(string oldPath, string newPath, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken = default) =>
+        MoveAsync(oldPath, newPath, cancellationToken);
+
+    /// <summary>The stable backend object/directory identifier for an existing directory at <paramref name="vaultPath"/>, or null when missing/unsupported.</summary>
+    Task<string?> DirectoryObjectIdAsync(string vaultPath, CancellationToken cancellationToken = default) =>
+        Task.FromResult<string?>(null);
 
     /// <summary>
     /// Copies a file or folder inside the drive on the cloud's side; false when the source is gone. The destination must not exist.

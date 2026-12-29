@@ -85,7 +85,7 @@ internal static class LocalCleanup
                     if ((probeAttributes & (RecallOnDataAccess | Offline)) != 0)
                     {
                         if (!FileHandles.IsCloudTag(probeTag) || expectedSha256 is not null) return null;
-                        if (requireInSync && !FileHandles.IsInSyncState(probeAttributes, probeTag)) return null;
+                        if (!FileHandles.IsInSyncOrZeroLocalData(probe, probeAttributes, probeTag)) return null;
                         if (!requireInSync && (probeAttributes & Pinned) != 0) return null;
                         if (FileHandles.TryIdentity(probe) is not { } cloudIdentity) return null;
                         var cloudStamp = FileHandles.CaptureStamp(probe);
@@ -135,7 +135,7 @@ internal static class LocalCleanup
                 return !stop.IsCancellationRequested
                     && FileHandles.IsCloudTag(tag)
                     && (attributes & (RecallOnDataAccess | Offline)) != 0
-                    && (!RequireInSync || FileHandles.IsInSyncState(attributes, tag))
+                    && FileHandles.IsInSyncOrZeroLocalData(handle, attributes, tag)
                     && (!RequireUnpinned || (attributes & Pinned) == 0);
             if ((attributes & (RecallOnDataAccess | Offline)) != 0 || Sha256 is null) return false;
             if (Stamp is { } before && now.MatchesUnchanged(before)) return !stop.IsCancellationRequested;

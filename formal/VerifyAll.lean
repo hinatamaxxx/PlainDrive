@@ -178,7 +178,9 @@ example := @multi_generation_pending_preserves_all_accepted_edits
   shouldAutoPrompt sTrial == false &&
   isSisterOfferable sLic == true &&
   isSisterOfferable sTrial == true &&
-  isSisterOfferable sDef == false &&
+  isSisterSetupDeferred sDef == true &&
+  isSisterOfferable sDef == true &&
+  isSisterSetupDeferred sNew == false &&
   isSisterOfferable sNew == true &&
   isNavLocked sDef .account == false &&
   sFail.ownClientConfigured == false &&

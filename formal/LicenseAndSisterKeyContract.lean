@@ -263,12 +263,11 @@ def isNavLocked (_s : SisterKeyState) (_page : NavPage) : Bool :=
 def shouldAutoPrompt (_s : SisterKeyState) : Bool :=
   false
 
-/-- Whether the inline sister-key import button is offered in the onboarding card / Settings.
-    True iff `!s.ownClientConfigured && s.sisterClient == some sid && s.dismissedSisterClient != some sid`. -/
+/-- Whether the inline sister-key import button is offered in the onboarding card / Account page.
+    In `v1.1.9+`, inline import buttons remain clickable whenever `!s.ownClientConfigured && s.sisterClient.isSome`,
+    even after deferral (deferral only records `isSisterSetupDeferred` and never hides the inline button). -/
 def isSisterOfferable (s : SisterKeyState) : Bool :=
-  match s.ownClientConfigured, s.sisterClient with
-  | false, some sid => s.dismissedSisterClient != some sid
-  | _,     _        => false
+  !s.ownClientConfigured && s.sisterClient.isSome
 
 /-- Exact single-step transition (`ActivateSisterClientAsync` and sister-key deferral/update).
     Verification failure or user cancel (`verifiedOk = false`) leaves state completely unchanged! -/
@@ -342,12 +341,14 @@ theorem deferral_ux_contract (s : SisterKeyState) (oldId newId : Nat)
     let sDeferred := stepSisterKey s .startupDefer
     -- (1) Startup never auto-prompts a blocking wizard
     shouldAutoPrompt sDeferred = false ∧
-    -- (2) Same sister key ID suppresses inline sister-key offer after deferral
-    isSisterOfferable sDeferred = false ∧
+    -- (2) Same sister key ID is marked deferred while inline sister-key import button stays offerable
+    isSisterSetupDeferred sDeferred = true ∧
+    isSisterOfferable sDeferred = true ∧
     -- (3) All 5 navigation pages remain unconditionally open
     (∀ page : NavPage, isNavLocked sDeferred page = false) ∧
-    -- (4) Updating the sister app to a different key ID re-enables the inline sister-key offer
+    -- (4) Updating the sister app to a different key ID clears deferral and keeps inline offer enabled
     (newId ≠ oldId →
+      isSisterSetupDeferred (stepSisterKey sDeferred (.updateSisterClient (some newId))) = false ∧
       isSisterOfferable (stepSisterKey sDeferred (.updateSisterClient (some newId))) = true) ∧
     -- (5) Failed/cancelled Settings activation leaves ownClientConfigured=false and deferral intact
     (stepSisterKey sDeferred (.activateFromSettings false)).ownClientConfigured = false ∧
@@ -361,14 +362,15 @@ theorem deferral_ux_contract (s : SisterKeyState) (oldId newId : Nat)
       { s with dismissedSisterClient := some oldId } := by
     simp [stepSisterKey, hUnconf, hSister]
   rw [hDef]
-  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  refine ⟨rfl, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+  · simp [isSisterSetupDeferred, hSister]
   · simp [isSisterOfferable, hUnconf, hSister]
   · intro page
     rfl
   · intro hNe
-    have hBeq : (some oldId == some newId) = false := by
-      simp [hNe.symm]
-    simp [stepSisterKey, isSisterOfferable, hUnconf, bne, hBeq]
+    have hBeq : (newId == oldId) = false := by
+      simp [hNe]
+    exact ⟨by simp [stepSisterKey, isSisterSetupDeferred, hBeq], by simp [stepSisterKey, isSisterOfferable, hUnconf]⟩
   · simp [stepSisterKey, hUnconf]
   · simp [stepSisterKey]
   · simp [stepSisterKey, hSister]

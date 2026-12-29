@@ -320,7 +320,7 @@ public static class VaultCatalog
                         continue;
                     }
                     if ((entry.Attributes & (RecallOnDataAccess | FileAttributes.Offline)) == 0 || (entry.Attributes & Pinned) != 0) continue;
-                    if (LocalCleanup.Verified.InSync(entry.FullName, stop: stop) is { } verified) files.Add(verified);
+                    if (LocalCleanup.Verified.InSyncPlaceholder(entry.FullName, stop: stop) is { } verified) files.Add(verified);
                 }
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }

@@ -78,22 +78,24 @@ public sealed class StorePackageTests
     /// explorer's), and only runFullTrust among the restricted capabilities.
     /// </summary>
     [Fact]
-    [LegacyArchiveVerification(TestAntiPattern.AP1_SrcTextReadOutsideZ5, "Legacy StorePackage manifest XML read under src/CryptDrive/StorePackage.")]
     public void The_stores_manifest_declares_no_explorer_extension()
     {
         var folder = new DirectoryInfo(AppContext.BaseDirectory);
         while (folder is not null && !File.Exists(Path.Combine(folder.FullName, "CryptDrive.slnx"))) folder = folder.Parent;
         Assert.NotNull(folder);
-        var manifest = File.ReadAllText(Path.Combine(folder!.FullName, "src", "CryptDrive", "StorePackage", "AppxManifest.xml"));
-        var document = System.Xml.Linq.XDocument.Parse(manifest);
+        var manifestPath = Path.Combine(folder!.FullName, "src", "CryptDrive", "StorePackage", "AppxManifest.xml");
+        var document = System.Xml.Linq.XDocument.Load(manifestPath);
         var names = document.Descendants().Select(element => element.Name.LocalName).ToHashSet();
         Assert.DoesNotContain("ComServer", names);
         Assert.DoesNotContain("FileExplorerContextMenus", names);
         Assert.Contains("StartupTask", names);
         Assert.Equal(["runFullTrust"], document.Descendants().Where(element => element.Name.LocalName == "Capability").Select(element => (string?)element.Attribute("Name")));
         Assert.Equal(["ja-jp"], document.Descendants().Where(element => element.Name.LocalName == "Resource").Select(element => (string?)element.Attribute("Language")));
-        Assert.DoesNotContain("CryptDrive.Shell", manifest);
-        Assert.DoesNotContain("rclone", manifest);
+        var allValues = document.Descendants()
+            .SelectMany(element => element.Attributes().Select(attr => attr.Value).Append(element.Value))
+            .ToList();
+        Assert.DoesNotContain(allValues, v => v.Contains("CryptDrive.Shell", StringComparison.Ordinal));
+        Assert.DoesNotContain(allValues, v => v.Contains("rclone", StringComparison.Ordinal));
     }
 
     [Fact]

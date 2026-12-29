@@ -380,23 +380,26 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// once. When no answer comes although Google may have carried it out, <paramref name="alreadyMade"/> looks whether
     /// the thing is there: found, it is the answer (nothing is made twice); not found, the request goes again.
     /// </summary>
-    private Task<DriveItem> CreateOnceAsync(Func<HttpRequestMessage> create, Func<CancellationToken, Task<DriveItem?>> alreadyMade, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null) =>
+    private async Task<DriveItem> CreateOnceAsync(Func<HttpRequestMessage> create, Func<CancellationToken, Task<DriveItem?>> alreadyMade, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null) =>
+        (await CreateOnceTrackedAsync(create, alreadyMade, token, beforeRetry).ConfigureAwait(false)).Item;
+
+    private Task<(DriveItem Item, bool CreatedDirectly)> CreateOnceTrackedAsync(Func<HttpRequestMessage> create, Func<CancellationToken, Task<DriveItem?>> alreadyMade, CancellationToken token, Func<CancellationToken, Task>? beforeRetry = null) =>
         InOperationAsync(ct => CreateOnceCoreAsync(create, alreadyMade, ct, beforeRetry), token);
 
-    private async Task<DriveItem> CreateOnceCoreAsync(Func<HttpRequestMessage> create, Func<CancellationToken, Task<DriveItem?>> alreadyMade, CancellationToken token, Func<CancellationToken, Task>? beforeRetry)
+    private async Task<(DriveItem Item, bool CreatedDirectly)> CreateOnceCoreAsync(Func<HttpRequestMessage> create, Func<CancellationToken, Task<DriveItem?>> alreadyMade, CancellationToken token, Func<CancellationToken, Task>? beforeRetry)
     {
         for (var attempt = 0; ; attempt++)
         {
             try
             {
                 using var response = await SendAsync(create, token, once: true, beforeRetry: beforeRetry).ConfigureAwait(false);
-                return ToItem(JsonNode.Parse(await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false))!);
+                return (ToItem(JsonNode.Parse(await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false))!), true);
             }
             catch (Exception error) when (attempt < CreateRetries && (error is DriveOutcomeUnknownException || (error is IOException and not DriveApiException and not Vault.StorageConflictException) || Transient(error, token)))
             {
                 await Backoff(attempt, token).ConfigureAwait(false);
                 // (the look is a read, retried as any read; when it fails too, the caller forgets what it knew of the name)
-                if (await alreadyMade(token).ConfigureAwait(false) is { } made) return made;
+                if (await alreadyMade(token).ConfigureAwait(false) is { } made) return (made, false);
             }
         }
     }
@@ -591,10 +594,18 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// answer to the making is lost, a newly created non-trashed folder of the name found there (excluding any
     /// <paramref name="preExistingIds"/> already present before our create call) is the one made.
     /// </summary>
-    public Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token, IReadOnlySet<string>? preExistingIds = null)
+    public async Task<DriveItem> CreateFolderAsync(string parentId, string name, CancellationToken token, IReadOnlySet<string>? preExistingIds = null) =>
+        (await CreateFolderTrackedAsync(parentId, name, token, preExistingIds).ConfigureAwait(false)).Item;
+
+    /// <summary>
+    /// Creates a Drive folder and reports whether the returned item was created directly by this call's POST
+    /// (<c>CreatedDirectly == true</c>) versus adopted via retry name-lookup (<c>CreatedDirectly == false</c>),
+    /// so rollback paths never trash a folder whose creation ownership is unverified.
+    /// </summary>
+    public Task<(DriveItem Item, bool CreatedDirectly)> CreateFolderTrackedAsync(string parentId, string name, CancellationToken token, IReadOnlySet<string>? preExistingIds = null)
     {
         var body = new JsonObject { ["name"] = name, ["mimeType"] = FolderType, ["parents"] = new JsonArray(parentId) }.ToJsonString();
-        return CreateOnceAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{Base}/files?fields={ItemFields}&supportsAllDrives=true")
+        return CreateOnceTrackedAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{Base}/files?fields={ItemFields}&supportsAllDrives=true")
         {
             Content = new StringContent(body, Encoding.UTF8, "application/json")
         }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false))

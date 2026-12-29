@@ -4359,6 +4359,7 @@ public sealed partial class VaultExplorerWindow : Window
         // A locked vault's tab: no key reaches anything of the vault (history, the folder above, the address, search,
         // copying paths or items, the list), Opus 2. The tabs, "最新の情報に更新" and the unlock button stay.
         if (ShowsLockedVault() && IsVaultShortcut(key, ctrl, alt, shift)) { e.Handled = true; return; }
+        if (IsInlineRenameActive()) return;
         if (alt && key == Key.Left && Handle(() => _ = GoBackAsync(forward: false))) return;
         if (alt && key == Key.Right && Handle(() => _ = GoBackAsync(forward: true))) return;
         if (alt && key == Key.Up && Handle(() => _ = GoUpAsync())) return;

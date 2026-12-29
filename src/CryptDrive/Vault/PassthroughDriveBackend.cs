@@ -2220,6 +2220,14 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             if (!live.IsFolder && DriveNameCodec.IsGoogleWorkspaceDoc(live.MimeType))
                 throw new UnauthorizedAccessException(ReadOnlyDocShortcutDeleteMessage);
 
+            if (live.IsFolder != resolved.Child.Item.IsFolder
+                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal))
+            {
+                lock (_cacheGate)
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                return false;
+            }
+
             if (!string.IsNullOrEmpty(expectedVersion)
                 && !string.Equals(VersionToken(live), expectedVersion, StringComparison.Ordinal))
             {
@@ -2272,34 +2280,37 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 return true;
             }
 
-            if (resolved.Child.Item.IsFolder)
+            if (!resolved.Child.Item.IsFolder)
+                return false;
+
+            // Refuse to trash the folder if ANY non-trashed live child (ordinary file, subfolder, Google Doc, or
+            // shortcut) remains inside so out-of-root folder moves never delete unseen concurrent remote files.
+            var liveChildren = await _api.ListAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (liveChildren.Any(child => !child.Trashed))
             {
-                var visited = new HashSet<string>(StringComparer.Ordinal) { resolved.Child.Item.Id };
-                var frontier = new List<string> { resolved.Child.Item.Id };
-                while (frontier.Count > 0)
-                {
-                    var batch = frontier;
-                    frontier = [];
-                    var childrenByParent = await _api.ListParentsAsync(batch, cancellationToken).ConfigureAwait(false);
-                    foreach (var parentId in batch)
-                    {
-                        if (!childrenByParent.TryGetValue(parentId, out var children)) continue;
-                        foreach (var item in children)
-                        {
-                            if (item.Trashed) continue;
-                            if (DriveNameCodec.IsGoogleShortcut(item.MimeType)
-                                || (!item.IsFolder && DriveNameCodec.IsGoogleWorkspaceDoc(item.MimeType)))
-                            {
-                                return false;
-                            }
-                            if (item.IsFolder && visited.Add(item.Id))
-                                frontier.Add(item.Id);
-                        }
-                    }
-                }
+                lock (_cacheGate)
+                    InvalidateDirectoryCore(resolved.CanonicalPath);
+                return false;
             }
 
-            await _api.TrashAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            var liveDir = await _api.GetIncludingTrashAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (liveDir is null || liveDir.Trashed)
+            {
+                lock (_cacheGate)
+                {
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                    DropSubtreeCachesCore(resolved.CanonicalPath);
+                }
+                return true;
+            }
+            if (!liveDir.IsFolder || !string.Equals(liveDir.ParentId, resolved.ParentFolderId, StringComparison.Ordinal))
+            {
+                lock (_cacheGate)
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                return false;
+            }
+
+            await _api.TrashAsync(liveDir.Id, cancellationToken).ConfigureAwait(false);
             lock (_cacheGate)
             {
                 InvalidateDirectoryCore(resolved.ParentPath);
@@ -2316,7 +2327,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     public Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, CancellationToken cancellationToken = default) =>
         DeleteEmptyDirectoryAsync(vaultPath, expectedObjectId: null, cancellationToken);
 
-    internal async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, string? expectedObjectId, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteEmptyDirectoryAsync(string vaultPath, string? expectedObjectId, CancellationToken cancellationToken = default)
     {
         var normalized = DriveNameCodec.NormalizePath(vaultPath);
         if (normalized.Length == 0) return false;
@@ -2354,18 +2365,31 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         }
     }
 
+    public async Task<string?> DirectoryObjectIdAsync(string vaultPath, CancellationToken cancellationToken = default)
+    {
+        var normalized = DriveNameCodec.NormalizePath(vaultPath);
+        if (normalized.Length == 0) return null;
+        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false)
+            ?? await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+        return resolved is { Child.Item.IsFolder: true } ? resolved.Child.Item.Id : null;
+    }
+
     public Task<bool> MoveAsync(string oldPath, string newPath, CancellationToken cancellationToken = default) =>
-        MoveAsync(oldPath, newPath, expectedSourceObjectId: null, expectedDestinationParentId: null, cancellationToken);
+        MoveAsync(oldPath, newPath, expectedSourceObjectId: null, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion: null);
+
+    Task<bool> IVaultBackend.MoveAsync(string oldPath, string newPath, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken) =>
+        MoveAsync(oldPath, newPath, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion);
 
     internal Task<bool> MoveAsync(string oldPath, string newPath, string? expectedSourceObjectId, CancellationToken cancellationToken = default) =>
-        MoveAsync(oldPath, newPath, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken);
+        MoveAsync(oldPath, newPath, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion: null);
 
     internal async Task<bool> MoveAsync(
         string oldPath,
         string newPath,
         string? expectedSourceObjectId,
         string? expectedDestinationParentId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedSourceVersion = null)
     {
         var normalizedOld = DriveNameCodec.NormalizePath(oldPath);
         var normalizedNew = DriveNameCodec.NormalizePath(newPath);
@@ -2391,7 +2415,9 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             }
             if (src is null || !srcRecentlyConfirmed
                 || (!string.IsNullOrEmpty(expectedSourceObjectId)
-                    && !string.Equals(src.Child.Item.Id, expectedSourceObjectId, StringComparison.Ordinal)))
+                    && !string.Equals(src.Child.Item.Id, expectedSourceObjectId, StringComparison.Ordinal))
+                || (!string.IsNullOrEmpty(expectedSourceVersion)
+                    && (src.Child.Item.IsFolder || !string.Equals(VersionToken(src.Child.Item), expectedSourceVersion, StringComparison.Ordinal))))
             {
                 src = await ResolvePathAsync(normalizedOld, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
             }
@@ -2402,6 +2428,31 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 lock (_cacheGate)
                     InvalidateDirectoryCore(src.ParentPath);
                 return false;
+            }
+            if (!string.IsNullOrEmpty(expectedSourceVersion))
+            {
+                if (src.Child.Item.IsFolder)
+                {
+                    lock (_cacheGate)
+                    {
+                        InvalidateDirectoryCore(src.ParentPath);
+                        DropSubtreeCachesCore(src.CanonicalPath);
+                    }
+                    return false;
+                }
+                var liveSrc = await _api.GetIncludingTrashAsync(src.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+                if (liveSrc is null || liveSrc.Trashed || liveSrc.IsFolder
+                    || !string.Equals(liveSrc.ParentId, src.ParentFolderId, StringComparison.Ordinal)
+                    || !string.Equals(VersionToken(liveSrc), expectedSourceVersion, StringComparison.Ordinal))
+                {
+                    lock (_cacheGate)
+                    {
+                        InvalidateDirectoryCore(src.ParentPath);
+                        Index.Entries.TryRemove(src.CanonicalPath, out _);
+                        _idToPath.TryRemove(new KeyValuePair<string, string>(src.Child.Item.Id, src.CanonicalPath));
+                    }
+                    return false;
+                }
             }
 
             if (string.Equals(src.CanonicalPath, normalizedNew, StringComparison.Ordinal))
@@ -2674,10 +2725,13 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     }
 
     public Task<bool> ReplaceAsync(string source, string target, string expectedVersion, CancellationToken cancellationToken = default) =>
-        ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId: null, expectedDestinationParentId: null, cancellationToken);
+        ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId: null, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion: null);
+
+    Task<bool> IVaultBackend.ReplaceAsync(string source, string target, string expectedVersion, string? expectedSourceObjectId, string? expectedSourceVersion, CancellationToken cancellationToken) =>
+        ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion);
 
     internal Task<bool> ReplaceAsync(string source, string target, string expectedVersion, string? expectedSourceObjectId, CancellationToken cancellationToken = default) =>
-        ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken);
+        ReplaceAsync(source, target, expectedVersion, expectedSourceObjectId, expectedDestinationParentId: null, cancellationToken, expectedSourceVersion: null);
 
     internal async Task<bool> ReplaceAsync(
         string source,
@@ -2685,7 +2739,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         string expectedVersion,
         string? expectedSourceObjectId,
         string? expectedDestinationParentId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedSourceVersion = null)
     {
         var normalizedSource = DriveNameCodec.NormalizePath(source);
         var normalizedTarget = DriveNameCodec.NormalizePath(target);
@@ -2698,7 +2753,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 _ = await ResolveOrEnsureParentAsync(DriveNameCodec.ParentPath(normalizedTarget), expectedDestinationParentId, cancellationToken).ConfigureAwait(false);
             var src = await ResolvePathAsync(normalizedSource, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
             var dst = await ResolvePathAsync(normalizedTarget, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
-            if (src is null || dst is null || dst.Child.Item.IsFolder || dst.Child.IsGoogleDocShortcut)
+            if (src is null || dst is null || src.Child.Item.IsFolder || dst.Child.Item.IsFolder || dst.Child.IsGoogleDocShortcut)
                 return false;
             if (expectedDestinationParentId is not null
                 && !string.Equals(dst.ParentFolderId, expectedDestinationParentId, StringComparison.Ordinal))
@@ -2717,14 +2772,30 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             if (string.Equals(src.Child.Item.Id, dst.Child.Item.Id, StringComparison.Ordinal))
                 return true;
 
+            var liveSrc = await _api.GetIncludingTrashAsync(src.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (liveSrc is null || liveSrc.Trashed || liveSrc.IsFolder
+                || liveSrc.IsFolder != src.Child.Item.IsFolder
+                || !string.Equals(liveSrc.ParentId, src.ParentFolderId, StringComparison.Ordinal)
+                || DriveNameCodec.IsGoogleWorkspaceDoc(liveSrc.MimeType))
+                return false;
+            if (!string.IsNullOrEmpty(expectedSourceVersion)
+                && !string.Equals(VersionToken(liveSrc), expectedSourceVersion, StringComparison.Ordinal))
+            {
+                lock (_cacheGate)
+                    InvalidateDirectoryCore(src.ParentPath);
+                return false;
+            }
+
             var liveDst = await _api.GetIncludingTrashAsync(dst.Child.Item.Id, cancellationToken).ConfigureAwait(false);
-            if (liveDst is null || liveDst.Trashed || liveDst.IsFolder)
+            if (liveDst is null || liveDst.Trashed || liveDst.IsFolder
+                || !string.Equals(liveDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal))
                 return false;
             if (!string.IsNullOrEmpty(expectedVersion)
                 && !string.Equals(VersionToken(liveDst), expectedVersion, StringComparison.Ordinal))
             {
                 return false;
             }
+            var expectedDstVersion = !string.IsNullOrEmpty(expectedVersion) ? expectedVersion : VersionToken(liveDst);
 
             var dstParentSnapshot = await GetDirectorySnapshotAsync(dst.ParentFolderId, dst.ParentPath, forceRefresh: true, cancellationToken).ConfigureAwait(false);
             var dstBaseWindowsName = BaseWindowsNameFor(dst.Child);
@@ -2738,44 +2809,66 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             var sourceTrashed = true;
             if (!hasDuplicateSibling)
             {
+                var preUpdateDst = await _api.GetIncludingTrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
+                if (preUpdateDst is null || preUpdateDst.Trashed || preUpdateDst.IsFolder
+                    || !string.Equals(preUpdateDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                    || !string.Equals(VersionToken(preUpdateDst), expectedDstVersion, StringComparison.Ordinal))
+                {
+                    lock (_cacheGate)
+                        InvalidateDirectoryCore(dst.ParentPath);
+                    return false;
+                }
+
                 updated = await _api.UpdateAsync(
-                    src.Child.Item.Id,
-                    string.Equals(liveDst.Name, src.Child.Item.Name, StringComparison.Ordinal) ? null : liveDst.Name,
+                    liveSrc.Id,
+                    string.Equals(liveDst.Name, liveSrc.Name, StringComparison.Ordinal) ? null : liveDst.Name,
                     src.ParentFolderId,
                     dst.ParentFolderId,
                     cancellationToken).ConfigureAwait(false);
 
-                await _api.TrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
+                var postUpdateDst = await _api.GetIncludingTrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
+                if (postUpdateDst is not null && !postUpdateDst.Trashed)
+                {
+                    var dstStillMatches = !postUpdateDst.IsFolder
+                        && string.Equals(postUpdateDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                        && string.Equals(VersionToken(postUpdateDst), expectedDstVersion, StringComparison.Ordinal);
+                    if (!dstStillMatches)
+                    {
+                        lock (_cacheGate)
+                        {
+                            InvalidateDirectoryCore(src.ParentPath);
+                            InvalidateDirectoryCore(dst.ParentPath);
+                            DropSubtreeCachesCore(src.CanonicalPath);
+                            DropSubtreeCachesCore(dst.CanonicalPath);
+                        }
+                        return false;
+                    }
+                    await _api.TrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
+                }
             }
             else
             {
                 // Preserve liveDst.Id and CreatedUtc by uploading src's content as a new revision onto liveDst.Id
                 // so duplicate-named siblings cannot steal liveDst's clean Windows name or shift disambiguation suffixes.
-                var liveSrc = await _api.GetIncludingTrashAsync(src.Child.Item.Id, cancellationToken).ConfigureAwait(false);
-                if (liveSrc is null || liveSrc.Trashed || liveSrc.IsFolder)
-                    return false;
                 var liveSrcVersion = VersionToken(liveSrc);
 
-                Action<DriveItem?>? verifyBeforeRetry = null;
-                Func<Task>? beforeFinalChunk = null;
-                if (!string.IsNullOrEmpty(expectedVersion))
+                var capturedId = liveDst.Id;
+                var capturedParentId = dst.ParentFolderId;
+                var capturedRev = expectedDstVersion;
+                Action<DriveItem?> verifyBeforeRetry = current =>
                 {
-                    var capturedId = liveDst.Id;
-                    var capturedRev = expectedVersion;
-                    verifyBeforeRetry = current =>
+                    if (current is null || current.Trashed || current.IsFolder
+                        || !string.Equals(current.ParentId, capturedParentId, StringComparison.Ordinal)
+                        || !string.Equals(VersionToken(current), capturedRev, StringComparison.Ordinal))
                     {
-                        if (current is null || current.Trashed || current.IsFolder
-                            || !string.Equals(VersionToken(current), capturedRev, StringComparison.Ordinal))
-                        {
-                            throw new StorageConflictException(dst.CanonicalPath, "changed during upload");
-                        }
-                    };
-                    beforeFinalChunk = async () =>
-                    {
-                        var current = await _api.GetIncludingTrashAsync(capturedId, cancellationToken).ConfigureAwait(false);
-                        verifyBeforeRetry(current);
-                    };
-                }
+                        throw new StorageConflictException(dst.CanonicalPath, "changed during upload");
+                    }
+                };
+                Func<Task> beforeFinalChunk = async () =>
+                {
+                    var current = await _api.GetIncludingTrashAsync(capturedId, cancellationToken).ConfigureAwait(false);
+                    verifyBeforeRetry(current);
+                };
 
                 long sentLength = -1;
                 string? sentMd5 = null;
@@ -2956,7 +3049,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 rootFolderDriveName = DriveNameCodec.ToDriveName(destLeaf);
             }
             var preExistingDestIds = destSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
-            var rootCopy = await _api.CreateFolderAsync(destParentId, rootFolderDriveName, cancellationToken, preExistingDestIds).ConfigureAwait(false);
+            var (rootCopy, rootCreatedDirectly) = await _api.CreateFolderTrackedAsync(destParentId, rootFolderDriveName, cancellationToken, preExistingDestIds).ConfigureAwait(false);
             try
             {
                 var queue = new Queue<(string SrcFolderId, string DstFolderId, int Depth)>();
@@ -2994,7 +3087,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             }
             catch
             {
-                if (!preExistingDestIds.Contains(rootCopy.Id))
+                if (rootCreatedDirectly && !preExistingDestIds.Contains(rootCopy.Id))
                 {
                     try { await _api.TrashAsync(rootCopy.Id, CancellationToken.None).ConfigureAwait(false); } catch { }
                 }

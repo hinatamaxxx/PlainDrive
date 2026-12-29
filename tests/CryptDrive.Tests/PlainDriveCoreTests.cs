@@ -4509,6 +4509,315 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         }
     }
 
+    [Fact]
+    public async Task DeepAudit_C1_NullBaselineDelete_FolderTypeFlip_LiveParentDelete_And_ReplaceRace_Invariants()
+    {
+        // 1) C-1 #3: Null baseline + unindexed remote file B MUST NOT self-match via CurrentFileAsync writing Index.Entries.
+        {
+            var drive = new FakePassthroughDrive();
+            var remoteB = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "target.txt", "remote-B-precious"u8.ToArray(), id: "file-B");
+            var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "c1-3-root")).FullName;
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                VaultId = "v-c1-3",
+                BaselineFile = Path.Combine(_root, "c1-3.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+            // Seed an unrelated baseline so SyncState is loaded (Known), while "target.txt" has null baseline and is NOT in backend.Index.Entries.
+            provider.SyncState.SetBaseline("other.txt", new SyncBaseline("v-c1-3", "id-other", "rev-other", null, 1, null), flushNow: true);
+            Assert.False(backend.Index.Entries.ContainsKey("target.txt"));
+
+            Assert.False(await provider.DeleteFromVaultAsync("target.txt", isDirectory: false));
+            Assert.False(remoteB.Trashed);
+            Assert.DoesNotContain(remoteB.Id, drive.TrashedIds);
+        }
+
+        // 2) C-1 #4: Folder move-out / DeleteDirectoryFromSyncRootAsync MUST NEVER trash a regular file when remote type flipped.
+        {
+            var drive = new FakePassthroughDrive();
+            var flippedFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "MovedFolder", "replaced-with-file"u8.ToArray(), id: "file-flipped");
+            var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "c1-4-root")).FullName;
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                VaultId = "v-c1-4",
+                BaselineFile = Path.Combine(_root, "c1-4.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+            provider.SyncState.SetBaseline("seed.txt", new SyncBaseline("v-c1-4", "seed-id", "seed-rev", null, 1, null), flushNow: true);
+
+            Assert.False(await backend.DeleteDirectoryFromSyncRootAsync("MovedFolder"));
+            Assert.False(flippedFile.Trashed);
+
+            await provider.CompleteOutOfRootRenameAsync(
+                Path.Combine(syncRoot, "MovedFolder"),
+                Path.Combine(_root, "outside", "MovedFolder"),
+                isDirectory: true);
+            Assert.False(flippedFile.Trashed);
+            Assert.DoesNotContain(flippedFile.Id, drive.TrashedIds);
+        }
+
+        // 3) C-1 #5: DeleteVersionAsync normal branch MUST verify live ParentId so a file moved between LIST and GET is never trashed.
+        {
+            var drive = new FakePassthroughDrive();
+            var dirA = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "DirA", id: "dir-A");
+            var dirB = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "DirB", id: "dir-B");
+            var doc = drive.AddFile(dirA.Id, "doc.txt", "same-bytes"u8.ToArray(), id: "file-doc");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var entriesA = await backend.ListChildrenNowAsync("DirA");
+            var docEntry = Assert.Single(entriesA, e => e.ObjectId == doc.Id);
+
+            var movedBetweenListAndGet = false;
+            drive.BeforeRequest = req =>
+            {
+                if (!movedBetweenListAndGet
+                    && req.Method == HttpMethod.Get
+                    && req.RequestUri!.AbsolutePath.EndsWith($"/files/{doc.Id}", StringComparison.Ordinal))
+                {
+                    movedBetweenListAndGet = true;
+                    doc.Parent = dirB.Id; // Moved to DirB with identical content & version token!
+                }
+                return Task.CompletedTask;
+            };
+
+            Assert.False(await backend.DeleteVersionAsync("DirA/doc.txt", docEntry.Revision!));
+            Assert.True(movedBetweenListAndGet);
+            Assert.False(doc.Trashed);
+            Assert.Equal(dirB.Id, doc.Parent);
+            Assert.DoesNotContain(doc.Id, drive.TrashedIds);
+        }
+
+        // 4) C-1 #6 & #7: ReplaceAsync rejects folder source, and never trashes a concurrently moved/updated destination (normal & duplicate branches).
+        {
+            // (4a) Source is a folder -> rejected without trashing destination file.
+            var drive = new FakePassthroughDrive();
+            _ = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "SrcFolder", id: "src-folder");
+            var dstFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "dst.txt", "dst-data"u8.ToArray(), id: "dst-file");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var rootEntries = await backend.ListChildrenNowAsync("");
+            var dstEntry = Assert.Single(rootEntries, e => e.ObjectId == dstFile.Id);
+
+            Assert.False(await backend.ReplaceAsync("SrcFolder", "dst.txt", dstEntry.Revision!));
+            Assert.False(dstFile.Trashed);
+        }
+
+        {
+            // (4b) Normal (no duplicate sibling) replace: destination moved to OtherDir during UpdateAsync -> MUST NOT trash moved destination!
+            var drive = new FakePassthroughDrive();
+            var otherDir = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "OtherDir", id: "other-dir");
+            var src = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "draft.tmp", "new-content"u8.ToArray(), id: "src-normal");
+            var dst = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "old-content"u8.ToArray(), id: "dst-normal");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var rootEntries = await backend.ListChildrenNowAsync("");
+            var dstEntry = Assert.Single(rootEntries, e => e.ObjectId == dst.Id);
+
+            var movedDuringUpdate = false;
+            drive.AfterRequest = (req, _) =>
+            {
+                if (!movedDuringUpdate
+                    && req.Method == HttpMethod.Patch
+                    && req.RequestUri!.AbsolutePath.EndsWith($"/files/{src.Id}", StringComparison.Ordinal))
+                {
+                    movedDuringUpdate = true;
+                    dst.Parent = otherDir.Id;
+                }
+                return Task.CompletedTask;
+            };
+
+            Assert.False(await backend.ReplaceAsync("draft.tmp", "report.txt", dstEntry.Revision!));
+            Assert.True(movedDuringUpdate);
+            Assert.False(dst.Trashed);
+            Assert.Equal(otherDir.Id, dst.Parent);
+            Assert.DoesNotContain(dst.Id, drive.TrashedIds);
+        }
+
+        {
+            // (4c) Duplicate-sibling replace: destination moved to OtherDir before final chunk check -> MUST abort without overwriting!
+            var drive = new FakePassthroughDrive();
+            var otherDir = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "OtherDir", id: "other-dir-dup");
+            var dst1 = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "dup.txt", "orig-v1"u8.ToArray(), new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc), id: "dup-dst-1");
+            _ = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "dup.txt", "orig-v2"u8.ToArray(), new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc), id: "dup-dst-2");
+            var src = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "src.tmp", "replacement-bytes"u8.ToArray(), new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc), id: "dup-src-1");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var rootEntries = await backend.ListChildrenNowAsync("");
+            var dst1Entry = Assert.Single(rootEntries, e => e.ObjectId == dst1.Id);
+
+            var movedBeforeUpload = false;
+            drive.BeforeRequest = req =>
+            {
+                if (!movedBeforeUpload && req.RequestUri!.Query.Contains("alt=media", StringComparison.Ordinal))
+                {
+                    movedBeforeUpload = true;
+                    dst1.Parent = otherDir.Id;
+                }
+                return Task.CompletedTask;
+            };
+
+            Assert.False(await backend.ReplaceAsync("src.tmp", dst1Entry.Path, dst1Entry.Revision!));
+            Assert.True(movedBeforeUpload);
+            Assert.False(dst1.Trashed);
+            Assert.False(src.Trashed);
+            Assert.Equal("orig-v1", Encoding.UTF8.GetString(dst1.Content));
+        }
+    }
+
+    [Fact]
+    public async Task AuditRemediation_High1_High2_High4_NullBaselineUrl_FolderMoveOutToctou_And_FolderCopy503Rollback()
+    {
+        // 1) HIGH-1: Ordinary .url file on Drive with null SyncState baseline MUST NOT be trashed even though
+        //    IsProtectedDocShortcutAsync("target.url") populates backend.Index.Entries before the baseline check.
+        {
+            var drive = new FakePassthroughDrive();
+            var urlFile = drive.AddFile(
+                FakePassthroughDrive.CanonicalRootId,
+                "target.url",
+                "[InternetShortcut]\r\nURL=https://example.com\r\n"u8.ToArray(),
+                id: "ordinary-url-file",
+                mimeType: "text/plain");
+            var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "high1-url-root")).FullName;
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                VaultId = "v-high1-url",
+                BaselineFile = Path.Combine(_root, "high1-url.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+            provider.SyncState.SetBaseline("other.txt", new SyncBaseline("v-high1-url", "id-other", "rev-other", null, 1, null), flushNow: true);
+
+            // Cold listing: IsProtectedDocShortcutAsync("target.url") runs first and populates Index.Entries.
+            Assert.False(await provider.DeleteFromVaultAsync("target.url", isDirectory: false));
+            Assert.False(urlFile.Trashed);
+            Assert.DoesNotContain(urlFile.Id, drive.TrashedIds);
+
+            // Warm listing: Index.Entries already contains target.url -> STILL must refuse without SyncState baseline.
+            _ = await backend.ListChildrenNowAsync("");
+            Assert.True(backend.Index.Entries.ContainsKey("target.url"));
+            Assert.False(await provider.DeleteFromVaultAsync("target.url", isDirectory: false));
+            Assert.False(urlFile.Trashed);
+            Assert.DoesNotContain(urlFile.Id, drive.TrashedIds);
+        }
+
+        // 2) HIGH-2: Folder move-out TOCTOU: ordinary file injected into subfolder right during out-of-root move completion
+        //    MUST survive along with its containing subfolder & parent, AND DeleteDirectoryFromSyncRootAsync must refuse non-empty folders.
+        {
+            var drive = new FakePassthroughDrive();
+            var topFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "MovedTree", id: "tree-top");
+            var subFolder = drive.AddFolder(topFolder.Id, "Sub", id: "tree-sub");
+            var syncedFile = drive.AddFile(subFolder.Id, "known.txt", "known-bytes"u8.ToArray(), id: "tree-known");
+            var syncRoot = Directory.CreateDirectory(Path.Combine(_root, "high2-tree-root")).FullName;
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            using var provider = new CloudFilesProvider(syncRoot, backend)
+            {
+                VaultId = "v-high2-tree",
+                BaselineFile = Path.Combine(_root, "high2-tree.sync"),
+                SyncStateFlushDelay = TimeSpan.Zero
+            };
+
+            // Direct DeleteDirectoryFromSyncRootAsync on a folder containing an ordinary file MUST refuse.
+            Assert.False(await backend.DeleteDirectoryFromSyncRootAsync("MovedTree/Sub"));
+            Assert.False(subFolder.Trashed);
+            Assert.False(syncedFile.Trashed);
+
+            var subEntries = await backend.ListChildrenNowAsync("MovedTree/Sub");
+            var knownEntry = Assert.Single(subEntries, e => e.ObjectId == syncedFile.Id);
+            provider.SyncState.SetBaseline("MovedTree/Sub/known.txt", new SyncBaseline("v-high2-tree", syncedFile.Id, knownEntry.Revision!, null, syncedFile.Content.Length, null), flushNow: true);
+
+            FakePassthroughDrive.Node? injectedFile = null;
+            drive.AfterRequest = (req, _) =>
+            {
+                if (injectedFile is null
+                    && req.Method == HttpMethod.Patch
+                    && req.RequestUri!.AbsolutePath.EndsWith($"/files/{syncedFile.Id}", StringComparison.Ordinal))
+                {
+                    injectedFile = drive.AddFile(subFolder.Id, "arrived-mid-move.txt", "precious-unseen"u8.ToArray(), id: "tree-unseen");
+                }
+                return Task.CompletedTask;
+            };
+
+            await provider.CompleteOutOfRootRenameAsync(
+                Path.Combine(syncRoot, "MovedTree"),
+                Path.Combine(_root, "outside", "MovedTree"),
+                isDirectory: true);
+
+            Assert.NotNull(injectedFile);
+            Assert.False(injectedFile!.Trashed);
+            Assert.False(subFolder.Trashed);
+            Assert.False(topFolder.Trashed);
+            Assert.DoesNotContain(injectedFile.Id, drive.TrashedIds);
+            Assert.DoesNotContain(subFolder.Id, drive.TrashedIds);
+            Assert.DoesNotContain(topFolder.Id, drive.TrashedIds);
+        }
+
+        // 3) HIGH-4: Folder copy rollback MUST NOT trash a third-party folder adopted via retry name-lookup after 503.
+        {
+            var drive = new FakePassthroughDrive();
+            var srcFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "SrcFolder", id: "copy-src");
+            var srcChild = drive.AddFile(srcFolder.Id, "big.bin", "payload"u8.ToArray(), id: "copy-src-child");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+
+            FakePassthroughDrive.Node? thirdPartyFolder = null;
+            var failedPostOnce = false;
+            drive.CustomResponse = req =>
+            {
+                if (!failedPostOnce
+                    && req.Method == HttpMethod.Post
+                    && req.RequestUri!.AbsolutePath.EndsWith("/files", StringComparison.Ordinal))
+                {
+                    failedPostOnce = true;
+                    // Simulate another client creating a same-named folder during retry backoff after HTTP 503.
+                    thirdPartyFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "DestFolder", id: "third-party-dest");
+                    return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable) { Content = new StringContent("{}") };
+                }
+                return null;
+            };
+            drive.CopyErrorDetailForId = id => id == srcChild.Id ? (HttpStatusCode.Forbidden, "storageQuotaExceeded") : null;
+
+            await Assert.ThrowsAsync<DriveLimitException>(() => backend.CopyAsync("SrcFolder", "DestFolder"));
+            Assert.True(failedPostOnce);
+            Assert.NotNull(thirdPartyFolder);
+            Assert.False(thirdPartyFolder!.Trashed);
+            Assert.DoesNotContain(thirdPartyFolder.Id, drive.TrashedIds);
+
+            // Positive control: when POST /files succeeds directly (CreatedDirectly == true) and child copy fails,
+            // rollback DOES trash the directly-created copy folder.
+            drive.CustomResponse = null;
+            await Assert.ThrowsAsync<DriveLimitException>(() => backend.CopyAsync("SrcFolder", "DirectDestFolder"));
+            var directDest = Assert.Single(drive.Nodes.Values, n => n.Name == "DirectDestFolder");
+            Assert.True(directDest.Trashed);
+            Assert.Contains(directDest.Id, drive.TrashedIds);
+        }
+
+        // 4) HIGH-3 & MED-1 on real PassthroughDriveBackend: DirectoryObjectIdAsync, version-bound MoveAsync/ReplaceAsync,
+        //    and object-id-bound DeleteEmptyDirectoryAsync reject swapped/mutated remote sources.
+        {
+            var drive = new FakePassthroughDrive();
+            var draftA = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "draft.tmp", "draft-A"u8.ToArray(), id: "pt-draft-A");
+            var report = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "report-orig"u8.ToArray(), id: "pt-report");
+            var f1 = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "F1", id: "pt-f1");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var rootEntries = await backend.ListChildrenNowAsync("");
+            var draftEntry = Assert.Single(rootEntries, e => e.ObjectId == draftA.Id);
+            var reportEntry = Assert.Single(rootEntries, e => e.ObjectId == report.Id);
+            Assert.Equal(f1.Id, await backend.DirectoryObjectIdAsync("F1"));
+
+            // Mutate draft.tmp in-place (same ID, new revision): version-bound MoveAsync & ReplaceAsync MUST reject!
+            drive.OverwriteRemote(draftA.Id, "draft-A-modified-remotely"u8.ToArray());
+            IVaultBackend vaultBackend = backend;
+            Assert.False(await vaultBackend.MoveAsync("draft.tmp", "draft-renamed.tmp", draftEntry.ObjectId, draftEntry.Revision));
+            Assert.False(await vaultBackend.ReplaceAsync("draft.tmp", "report.txt", reportEntry.Revision!, draftEntry.ObjectId, draftEntry.Revision));
+            Assert.Equal("report-orig", Encoding.UTF8.GetString(report.Content));
+            Assert.False(report.Trashed);
+
+            // Replace F1 with F2: object-id-bound DeleteEmptyDirectoryAsync MUST NOT trash F2!
+            f1.Trashed = true;
+            var f2 = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "F1", id: "pt-f2");
+            Assert.False(await backend.DeleteEmptyDirectoryAsync("F1", f1.Id));
+            Assert.False(f2.Trashed);
+            Assert.Equal(f2.Id, await backend.DirectoryObjectIdAsync("F1"));
+        }
+    }
+
     private sealed class DelayedListHandler(Func<Task> onList) : HttpMessageHandler
     {
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
