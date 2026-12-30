@@ -53,6 +53,7 @@ public static class FileHandles
 {
     public const uint GenericRead = 0x80000000;
     public const uint Delete = 0x00010000;
+    public const uint WriteData = 0x0002;
     public const uint ReadAttributes = 0x0080;
     public const uint WriteAttributes = 0x0100;
     private const uint OpenExisting = 3;
@@ -369,6 +370,38 @@ public static class FileHandles
 
     /// <summary>A reparse point that is no Cloud Files placeholder: a junction, a symbolic link, or a tag this code does not know. Never followed, never removed.</summary>
     public static bool IsForeignReparse(uint tag) => tag != 0 && !IsCloudTag(tag);
+
+    /// <summary>Returns true when <paramref name="fullPath"/> is a directory with a foreign reparse point (junction/symlink/unknown tag) or cannot be probed safely.</summary>
+    public static bool IsForeignReparseDirectory(string fullPath)
+    {
+        try
+        {
+            using var handle = Open(fullPath, ReadAttributes, FileShare.ReadWrite | FileShare.Delete, directory: true);
+            return IsForeignReparse(AttributeTag(handle).ReparseTag);
+        }
+        catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return false; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return true; }
+    }
+
+    /// <summary>
+    /// Walks every directory segment from <paramref name="root"/> down to the parent of <paramref name="fullPath"/>
+    /// without following links and returns true if any intermediate directory is a foreign reparse point (junction/symlink).
+    /// </summary>
+    public static bool HasForeignReparseAncestor(string root, string fullPath)
+    {
+        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var dir = Path.GetDirectoryName(Path.GetFullPath(fullPath));
+        while (!string.IsNullOrEmpty(dir))
+        {
+            var trimmed = Path.TrimEndingDirectorySeparator(dir);
+            if (IsForeignReparseDirectory(trimmed)) return true;
+            if (string.Equals(trimmed, normalizedRoot, StringComparison.OrdinalIgnoreCase)) return false;
+            if (!trimmed.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                return false;
+            dir = Path.GetDirectoryName(trimmed);
+        }
+        return false;
+    }
 
     /// <summary>
     /// Whether the attributes and reparse tag read on a handle (<see cref="AttributeTag"/>) are those of a Cloud Files

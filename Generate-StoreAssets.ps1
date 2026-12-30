@@ -83,8 +83,8 @@ function Write-Art([int]$width, [int]$height, [double]$iconSize, [bool]$title, [
     $dc.Pop()
     if ($title) {
         $typeface = [Windows.Media.Typeface]::new([Windows.Media.FontFamily]::new('Segoe UI Variable Display, Segoe UI'), 'Normal', 'SemiBold', 'Normal')
-        $text = [Windows.Media.FormattedText]::new('PlainDrive', [Globalization.CultureInfo]::InvariantCulture, 'LeftToRight', $typeface, [Math]::Min($width, $height) * 0.12,
-            (Brush '#0C4A6E'), 1.0)
+        $text = [Windows.Media.FormattedText]::new('PlainDrive', [Globalization.CultureInfo]::InvariantCulture, 'LeftToRight', $typeface, [Math]::Min($width, $height) * 0.13,
+            (Brush '#082F49'), 1.0)
         $dc.DrawText($text, [Windows.Point]::new(($width - $text.Width) / 2, $centerY + $iconSize / 2 + $height * 0.04))
     }
     $dc.Close()

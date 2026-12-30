@@ -480,12 +480,16 @@ public sealed partial class CryptDriveWindow
     // ---------------------------------------------------------------- updates
 
     /// <summary>
-    /// "更新": CryptDrive is distributed through the Microsoft Store, which delivers updates automatically (<see cref="StoreUpdateCard"/>).
+    /// "更新": PlainDrive is distributed through the Microsoft Store, which delivers updates automatically (<see cref="StoreUpdateCard"/>).
     /// </summary>
     private void BuildUpdates(AppSettings settings)
     {
         PageTitle(Loc.T("更新"));
-        _content.Children.Add(StoreUpdateCard());
+        _content.Children.Add(StoreUpdateCard(settings));
+#if !STORE_BUILD
+        if (StoreUpdatePreviewCard() is { } previewCard)
+            _content.Children.Add(previewCard);
+#endif
     }
 
     // ---------------------------------------------------------------- about

@@ -33,6 +33,10 @@ public sealed partial class CryptDriveWindow
                 _content.Children.Add(DemoGoogleAccountCard());
             }
             _content.Children.Add(DirectGoogleConnectCard());
+#if !STORE_BUILD
+            if (SisterOAuthPreviewCard() is { } sisterPreviewUnlicensed)
+                _content.Children.Add(sisterPreviewUnlicensed);
+#endif
             return;
         }
         // (one snapshot of the accounts for the whole page: it never disagrees with itself half way, Fable §5.5)
@@ -52,6 +56,10 @@ public sealed partial class CryptDriveWindow
         if (sessions.Count == 0 && signedOut.Count == 0 && !registry.AnyUnread)
         {
             _content.Children.Add(DirectGoogleConnectCard());
+#if !STORE_BUILD
+            if (SisterOAuthPreviewCard() is { } sisterPreviewEmpty)
+                _content.Children.Add(sisterPreviewEmpty);
+#endif
             return;
         }
         _content.Children.Add(AddAccountBar());
@@ -75,7 +83,16 @@ public sealed partial class CryptDriveWindow
             foreach (var session in reauthSessions) _content.Children.Add(GoogleAccountCard(session, vaults, sessions));
             foreach (var (identity, count) in signedOut) _content.Children.Add(SignedOutAccountCard(identity, count));
         }
+#if !STORE_BUILD
+        if (GoogleAuth.IsSisterPreviewActive && !GoogleAuth.HasClient)
+            _content.Children.Add(DirectGoogleConnectCard());
+        else
+            _content.Children.Add(GoogleApiCard());
+        if (SisterOAuthPreviewCard() is { } sisterPreview)
+            _content.Children.Add(sisterPreview);
+#else
         _content.Children.Add(GoogleApiCard());
+#endif
     }
 
     /// <summary>

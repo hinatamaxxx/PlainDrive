@@ -231,7 +231,7 @@
           "name": "なぜ最初に無料の OAuth 接続キー（JSON）を自分で作るのですか？",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "共有ログインの維持に伴う外部審査コストを避けて買い切りを実現し、他ユーザーとの API 通信枠共有による速度制限も防ぐためです。Google Cloud の無料枠のみで完結し、クレジットカード登録は不要。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます。"
+            "text": "最初は普通に Google でログインさせてほしいと感じる部分だと思います。ただ、アプリ側で共通のログイン枠を維持すると毎年高額な外部審査コストがかかってしまい、買い切りアプリとして続けるのが難しかったんですよね。そこで各自の無料 OAuth 接続キー（JSON）を使う方式に落ち着きました。他人と通信枠を分け合わないので速度制限も受けにくいですし、Google Cloud の無料枠だけで完結（クレジットカード登録不要）、無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます。"
           }
         },
         {
@@ -584,9 +584,10 @@
   .platform-group > span + span { border-left: 1px solid var(--border-strong); padding-left: 10px; }
   .hero h1 {
     width: 100%; margin: clamp(12px, 2svh, 20px) 0 clamp(12px, 1.8svh, 18px);
-    font-size: clamp(1.6rem, 0.95rem + 1.9vw, 2.55rem);
-    line-height: 1.28; letter-spacing: -.05em; font-weight: 850; text-wrap: balance;
+    font-size: clamp(1.75rem, 1rem + 2.1vw, 2.95rem);
+    line-height: 1.22; letter-spacing: -.05em; font-weight: 850; text-wrap: balance;
   }
+  :lang(ja) .hero h1 { font-size: clamp(1.6rem, 0.95rem + 1.9vw, 2.55rem); line-height: 1.28; }
   .nw { white-space: nowrap; }
   .hero em { font-style: normal; color: var(--accent); }
   .vault-art { display: block; width: 100%; max-width: 440px; height: auto; justify-self: center; align-self: center; color: var(--text); }
@@ -718,7 +719,8 @@
     .hero-copy { padding: 24px 0 24px; }
     .platform { font-size: 0.8rem; gap: 3px 9px; }
     .platform-group > span + span { padding-left: 9px; }
-    .hero h1 { margin: 7px 0 8px; font-size: clamp(1.4rem, 0.88rem + 1.38vw, 1.9rem); line-height: 1.25; }
+    .hero h1 { margin: 7px 0 8px; font-size: clamp(1.42rem, 0.88rem + 1.45vw, 1.96rem); line-height: 1.22; }
+    :lang(ja) .hero h1 { font-size: clamp(1.4rem, 0.88rem + 1.38vw, 1.9rem); line-height: 1.25; }
     .hero-lead { margin-bottom: 11px; font-size: 0.925rem; line-height: 1.72; }
     .hero-pills { margin-top: 12px; gap: 5px; }
     .hero-pills li { padding-left: 18px; font-size: 0.82rem; line-height: 1.46; }
@@ -727,7 +729,8 @@
   @media (max-width: 960px) and (max-height: 700px) {
     .hero-copy { padding: 20px 0 22px; }
     .platform { font-size: 0.78rem; gap: 3px 8px; }
-    .hero h1 { margin: 9px 0 10px; font-size: clamp(1.42rem, 0.9rem + 1.5vw, 1.95rem); line-height: 1.26; }
+    .hero h1 { margin: 9px 0 10px; font-size: clamp(1.38rem, 0.88rem + 1.5vw, 1.9rem); line-height: 1.22; }
+    :lang(ja) .hero h1 { font-size: clamp(1.42rem, 0.9rem + 1.5vw, 1.95rem); line-height: 1.26; }
     .hero-lead { margin-bottom: 14px; font-size: 0.915rem; line-height: 1.66; }
     .hero-pills { margin-top: 12px; gap: 5px; }
     .hero-pills li { padding-left: 18px; font-size: 0.82rem; line-height: 1.46; }
@@ -1329,6 +1332,8 @@
       <a href="#faq" data-section-link="faq" data-i18n="navFaq">よくある質問</a>
       <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="navArticles">活用ガイド</a>
       <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="navGuide" target="_blank" rel="noopener noreferrer">API 設定ガイド</a>
+      <a href="./verification.html" data-nav-page="verification.html" data-i18n="navVerify">検証設計</a>
+      <a href="./changelog.html" data-nav-page="changelog.html" data-i18n="navChangelog">更新履歴</a>
       <a href="./support.html" data-nav-page="support.html" data-i18n="navSupport">サポート</a>
     </nav>
     <div class="header-controls">
@@ -1722,7 +1727,7 @@
   <section class="lp-section" id="pricing">
     <div class="section-head">
       <h2>価格と導入の流れ</h2>
-      <p>まずは初期設定・ログイン不要の無料デモドライブで使い心地をお試しいただけます。ご自身の Google ドライブでの利用は、アプリ内から一度の買い切りでずっと解放されます（月額課金なし）。</p>
+      <p>まずは初期設定もログインもいらない無料デモドライブで、操作感をそのまま試せます。自分の Google ドライブで使う場合は、アプリ内から買い切りライセンスを購入する形です（月額課金なし／ソースコードは GitHub で公開しているので自前ビルドもできます）。</p>
     </div>
 
     <div class="pricing-stack">
@@ -1771,7 +1776,7 @@
   <section class="lp-section" id="faq">
     <div class="section-head">
       <h2>よくある質問</h2>
-      <p>導入前によくいただく疑問をまとめました。トラブル時の対処法は <a href="./support.html">サポート＆トラブル解決ガイド</a> もあわせてご覧ください。</p>
+      <p>アプリの紹介ページによくある Q&amp;A コーナーって、あれ本当によくある質問なんですかね。まだ誰にも聞かれていませんが、体験版の『デモドライブ』の <code>README.txt</code> に書いた話から、気になりそうなところだけ短く置いておきます（トラブル時の対処法は <a href="./support.html">サポート＆トラブル解決ガイド</a> もあわせてご覧ください）。</p>
     </div>
 
     <div class="faq-list">
@@ -1797,7 +1802,7 @@
 
       <details class="faq-item">
         <summary>Q. なぜ最初に無料の OAuth 接続キー（JSON）を自分で作るのですか？ 難しくありませんか？</summary>
-        <div class="faq-body"><p>共有ログインの維持に伴う高額な外部セキュリティ審査コストを回避して「月額なしの完全買い切り」を実現し、他ユーザーとの API 通信枠共有による速度制限も防ぐためです。Google Cloud の無料枠のみで完結し、クレジットカード登録は不要です。無料 Chrome 拡張 Muse を使えば約 9〜10 分で作成できます（詳しくは <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> をご覧ください）。</p></div>
+        <div class="faq-body"><p>最初は普通に Google でログインさせてほしいと感じる部分だと思います。ただ、アプリ側で共通のログイン枠を維持すると毎年高額な外部審査コストがかかってしまい、買い切りアプリとして続けるのが難しかったんですよね。そこで各自の無料 OAuth 接続キー（JSON）を使う方式に落ち着きました。他人と通信枠を分け合わないので速度制限も受けにくいですし、Google Cloud の無料枠だけで完結（クレジットカード登録不要）、無料 Chrome 拡張 Muse を使えばプロンプトをコピペするだけで約 9〜10 分ほどで作成できます（詳しくは <a href="./google-api-setup-guide.html" target="_blank" rel="noopener noreferrer">API 設定ガイド</a> をご覧ください）。</p></div>
       </details>
 
       <details class="faq-item">
@@ -1918,7 +1923,7 @@
         <dt>セキュリティ検証と配布基盤</dt>
         <dd>
           <ul class="spec-bullets">
-            <li>有償の第三者セキュリティ診断会社による手動監査は未実施ですが、以下の 4 層の検証可能な体制により透明性と安全性を確保しています。</li>
+            <li>有償の第三者セキュリティ診断会社による手動監査は未実施ですが、コードと検証方法を公開し、誰でも手元の AI やテストで直接確認できるようにしています（詳しくは <a href="./verification.html" data-nav-page="verification.html">検証設計ページ</a> をご覧ください）。</li>
             <li>① <strong><span data-when-store="pending">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（Microsoft Store 公式配布・野良インストーラー非配布）</span><span data-when-store="live">Microsoft Store の認定審査・自動マルウェア検査を経た Microsoft デジタル署名付き MSIX パッケージのみで配布します（野良インストーラー非配布）</span></strong> ／ ② <strong>GitHub 全ソースコード公開 ＆ 公式非公開脆弱性報告窓口</strong>（<a href="https://github.com/hinatamaxxx/PlainDrive/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>）／ ③ <strong>GitHub Secret Scanning ＆ Dependabot 脆弱性監視</strong> ／ ④ <strong>開発者サーバーゼロ設計</strong>（PC ⇄ Google 公式 API 間の直接 HTTPS 通信・<code>http://127.0.0.1:47821</code>（使用中時は空きポート）排他バインド＋CSPRNG <code>state</code>＋PKCE <code>S256</code>・完了後 <code>https://hinatamaxxx.github.io/PlainDrive/auth-complete.html</code> またはローカル HTML 経由で <code>plaindrive://auth-complete</code> へ復帰）。</li>
           </ul>
         </dd>
@@ -1939,8 +1944,8 @@
 
   <!-- ================= 12. BOTTOM CTA ================= -->
   <section class="cta-box" aria-labelledby="cta-heading">
-    <h2 id="cta-heading">まずは体験版で触ってみよう</h2>
-    <p>Google ログインも初期設定もインターネット接続も不要（※起動時の Microsoft Store ライセンス確認やデモ内 <code>.url</code> 起動時を除く）。<span data-when-store="pending">現在 Microsoft Store の公開審査中で、公開後は無料でダウンロードして</span><span data-when-store="live">Microsoft Store から無料でダウンロードして</span>アプリ内蔵「デモドライブ」で専用エクスプローラーの操作性をお試しいただけます。</p>
+    <h2 id="cta-heading">まずは体験版で触ってみてください</h2>
+    <p>Google ログインも初期設定もインターネット接続もいりません（※起動時の Microsoft Store ライセンス確認やデモ内 <code>.url</code> 起動時を除く）。<span data-when-store="pending">現在 Microsoft Store の公開審査中で、公開後は無料でダウンロードして</span><span data-when-store="live">Microsoft Store から無料でダウンロードして</span>アプリ内蔵「デモドライブ」で専用エクスプローラーの操作感をそのまま試せます。</p>
     <div class="cta-row">
       <a class="store-badge-link" href="https://apps.microsoft.com/detail/9NVXQS885BFS" data-store-cta="1" target="_blank" rel="noopener noreferrer">
         <span>無料でダウンロード（体験版）</span>
@@ -2357,7 +2362,7 @@
   <section class="lp-section" id="faq-en" data-section="faq">
     <div class="section-head">
       <h2>Frequently Asked Questions</h2>
-      <p>Common questions before getting started. For troubleshooting, see the <a href="./support.html?lang=en">Support &amp; Troubleshooting Guide</a>.</p>
+      <p>Are the Q&amp;A sections on app websites ever actually frequently asked questions? Nobody has asked these yet, so here are a few short answers pulled from the Trial Demo Drive’s <code>README.txt</code> for things you might wonder about (for troubleshooting, see the <a href="./support.html?lang=en">Support &amp; Troubleshooting Guide</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -2943,7 +2948,7 @@
   <section class="lp-section" id="faq-zh-Hans" data-section="faq">
     <div class="section-head">
       <h2>常见问题</h2>
-      <p>汇总了使用前大家最关心的问题。故障排查请同时参阅 <a href="./support.html?lang=zh-Hans">支持与故障排查指南</a>。</p>
+      <p>应用介绍页里常见的问答区，真的都是大家常问的问题吗？其实目前还没人问过我这些，但还是从体验版「演示云盘」的 <code>README.txt</code> 里挑出大家可能会好奇的地方，简短放在这里（故障排查请同时参阅 <a href="./support.html?lang=zh-Hans">支持与故障排查指南</a>）。</p>
     </div>
 
     <div class="faq-list">
@@ -3529,7 +3534,7 @@
   <section class="lp-section" id="faq-zh-Hant" data-section="faq">
     <div class="section-head">
       <h2>常見問題</h2>
-      <p>整理導入前常見疑問。故障排除請一併參閱 <a href="./support.html?lang=zh-Hant">支援與疑難排解指南</a>。</p>
+      <p>應用程式介紹頁裡常見的問答區，真的都是大家常問的問題嗎？其實目前還沒人問過我這些，但還是從體驗版「示範雲端硬碟」的 <code>README.txt</code> 裡挑出大家可能會好奇的地方，簡短放在這裡（故障排除請一併參閱 <a href="./support.html?lang=zh-Hant">支援與疑難排解指南</a>）。</p>
     </div>
 
     <div class="faq-list">
@@ -4115,7 +4120,7 @@
   <section class="lp-section" id="faq-ko" data-section="faq">
     <div class="section-head">
       <h2>자주 묻는 질문</h2>
-      <p>도입 전 자주 묻는 질문을 모았습니다. 문제 해결 방법은 <a href="./support.html?lang=ko">지원 및 문제 해결 가이드</a>를 참고하세요.</p>
+      <p>앱 소개 페이지에 흔히 있는 Q&amp;A 코너, 정말로 자주 들어오는 질문이 맞을까요? 아직 아무도 물어본 적은 없지만, 체험판 ‘데모 드라이브’의 <code>README.txt</code>에 적어 둔 내용 중 궁금해하실 만한 부분만 짧게 정리해 두었습니다(문제 해결 방법은 <a href="./support.html?lang=ko">지원 및 문제 해결 가이드</a>를 참고하세요).</p>
     </div>
 
     <div class="faq-list">
@@ -4701,7 +4706,7 @@
   <section class="lp-section" id="faq-es" data-section="faq">
     <div class="section-head">
       <h2>Preguntas frecuentes</h2>
-      <p>Respuestas rápidas antes de empezar. Para resolución de incidencias consulta la <a href="./support.html?lang=es">Guía de soporte y solución de problemas</a>.</p>
+      <p>¿Las secciones de preguntas frecuentes en las páginas de apps son realmente preguntas que alguien hizo? Todavía nadie me las ha preguntado, así que aquí dejo unas respuestas breves sacadas del <code>README.txt</code> de la Unidad de prueba por si te surge la duda (para resolución de incidencias consulta la <a href="./support.html?lang=es">Guía de soporte y solución de problemas</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -5287,7 +5292,7 @@
   <section class="lp-section" id="faq-pt-BR" data-section="faq">
     <div class="section-head">
       <h2>Perguntas frequentes</h2>
-      <p>Dúvidas comuns antes de começar. Para solução de problemas consulte o <a href="./support.html?lang=pt-BR">Guia de suporte e solução de problemas</a>.</p>
+      <p>Será que as seções de perguntas frequentes em sites de apps são mesmo perguntas que alguém já fez? Ninguém me perguntou ainda, mas deixei aqui algumas respostas curtas tiradas do <code>README.txt</code> do Drive de demonstração da versão de teste para o que pode gerar dúvida (para solução de problemas consulte o <a href="./support.html?lang=pt-BR">Guia de suporte e solução de problemas</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -5873,7 +5878,7 @@
   <section class="lp-section" id="faq-fr" data-section="faq">
     <div class="section-head">
       <h2>Questions fréquentes</h2>
-      <p>Les réponses aux questions les plus courantes. En cas de souci, consultez le <a href="./support.html?lang=fr">Guide de support et dépannage</a>.</p>
+      <p>Les sections FAQ sur les pages d’applications regroupent-elles vraiment des questions souvent posées ? Personne ne m’a encore posé celles-ci, mais voici quelques réponses courtes tirées du <code>README.txt</code> du Lecteur de démonstration d’essai sur ce qui pourrait vous intriguer (en cas de souci, consultez le <a href="./support.html?lang=fr">Guide de support et dépannage</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -6459,7 +6464,7 @@
   <section class="lp-section" id="faq-de" data-section="faq">
     <div class="section-head">
       <h2>Häufig gestellte Fragen</h2>
-      <p>Wichtige Antworten vor dem Start. Bei Problemen hilft unser <a href="./support.html?lang=de">Support- &amp; Fehlerbehebungsleitfaden</a>.</p>
+      <p>Sind die Q&amp;A-Abschnitte auf App-Webseiten eigentlich jemals wirklich häufig gestellte Fragen? Mich hat noch niemand danach gefragt, aber hier sind ein paar kurze Antworten aus der <code>README.txt</code> des Test-Demo-Laufwerks zu Dingen, die Sie vielleicht interessieren (bei Problemen hilft unser <a href="./support.html?lang=de">Support- &amp; Fehlerbehebungsleitfaden</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -7045,7 +7050,7 @@
   <section class="lp-section" id="faq-id" data-section="faq">
     <div class="section-head">
       <h2>Pertanyaan yang Sering Diajukan</h2>
-      <p>Jawaban atas pertanyaan umum sebelum mulai. Untuk pemecahan masalah, lihat <a href="./support.html?lang=id">Panduan Dukungan &amp; Pemecahan Masalah</a>.</p>
+      <p>Bagian tanya jawab di halaman pengenalan aplikasi itu beneran pertanyaan yang sering ditanyakan, ya? Sejauh ini belum ada yang bertanya, tapi saya rangkum singkat beberapa hal yang mungkin membuat penasaran dari <code>README.txt</code> di Drive Demo uji coba (untuk pemecahan masalah, lihat <a href="./support.html?lang=id">Panduan Dukungan &amp; Pemecahan Masalah</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -7631,7 +7636,7 @@
   <section class="lp-section" id="faq-th" data-section="faq">
     <div class="section-head">
       <h2>คำถามที่พบบ่อย</h2>
-      <p>รวมคำถามที่พบบ่อยก่อนเริ่มต้นใช้งาน หากพบปัญหาดูเพิ่มเติมได้ที่ <a href="./support.html?lang=th">คู่มือความช่วยเหลือและการแก้ปัญหา</a></p>
+      <p>มุมถาม-ตอบตามหน้าแนะนำแอปนี่เป็นคำถามที่คนถามบ่อยจริง ๆ หรือเปล่านะครับ ยังไม่มีใครถามผมเลยสักข้อ แต่ผมคัดเรื่องที่น่าจะสงสัยกันสั้น ๆ จาก <code>README.txt</code> ในไดรฟ์ทดลองมาวางไว้ตรงนี้ให้ครับ (หากพบปัญหาดูเพิ่มเติมได้ที่ <a href="./support.html?lang=th">คู่มือความช่วยเหลือและการแก้ปัญหา</a>)</p>
     </div>
 
     <div class="faq-list">
@@ -8217,7 +8222,7 @@
   <section class="lp-section" id="faq-vi" data-section="faq">
     <div class="section-head">
       <h2>Câu hỏi Thường gặp</h2>
-      <p>Giải đáp các thắc mắc phổ biến trước khi bắt đầu. Khi cần xử lý sự cố, xem thêm <a href="./support.html?lang=vi">Hướng dẫn Hỗ trợ &amp; Khắc phục Sự cố</a>.</p>
+      <p>Mục hỏi đáp trên các trang giới thiệu ứng dụng liệu có thật sự là những câu hay được hỏi không nhỉ? Chưa ai hỏi tôi những câu này cả, nhưng tôi trích ngắn gọn vài điểm bạn có thể thắc mắc từ tệp <code>README.txt</code> trong Ổ đĩa dùng thử để sẵn ở đây (khi cần xử lý sự cố, xem thêm <a href="./support.html?lang=vi">Hướng dẫn Hỗ trợ &amp; Khắc phục Sự cố</a>).</p>
     </div>
 
     <div class="faq-list">
@@ -8404,6 +8409,8 @@
     <a href="./index.html" data-nav-page="index.html" data-i18n="footHome" aria-current="page">ホーム</a>
     <a href="./guides/index.html" data-nav-page="guides/index.html" data-i18n="footArticles">活用ガイド</a>
     <a href="./google-api-setup-guide.html" data-nav-page="google-api-setup-guide.html" data-i18n="footGuide" target="_blank" rel="noopener noreferrer">Google API 設定ガイド</a>
+    <a href="./verification.html" data-nav-page="verification.html" data-i18n="footVerify">検証設計</a>
+    <a href="./changelog.html" data-nav-page="changelog.html" data-i18n="footChangelog">バージョン履歴</a>
     <a href="./support.html" data-nav-page="support.html" data-i18n="footSupport">サポート</a>
     <a href="./contact.html" data-nav-page="contact.html" data-i18n="footContact" target="_blank" rel="noopener noreferrer">お問い合わせ</a>
     <a href="./privacy.html" data-nav-page="privacy.html" data-i18n="footPrivacy" target="_blank" rel="noopener noreferrer">プライバシーポリシー</a>
@@ -8485,6 +8492,8 @@
     "navFaq": "よくある質問",
     "navArticles": "活用ガイド",
     "navGuide": "API 設定ガイド",
+    "navVerify": "検証設計",
+    "navChangelog": "更新履歴",
     "navSupport": "サポート",
     "themeGroup": "外観テーマ",
     "themeLight": "ライト",
@@ -8496,6 +8505,8 @@
     "footHome": "ホーム",
     "footArticles": "活用ガイド",
     "footGuide": "Google API 設定ガイド",
+    "footVerify": "検証設計",
+    "footChangelog": "バージョン履歴",
     "footSupport": "サポート",
     "footContact": "お問い合わせ",
     "footPrivacy": "プライバシーポリシー",
@@ -8515,6 +8526,8 @@
     "navFaq": "FAQ",
     "navArticles": "Guides",
     "navGuide": "API Setup",
+    "navVerify": "Verification",
+    "navChangelog": "Changelog",
     "navSupport": "Support",
     "themeGroup": "Color theme",
     "themeLight": "Light",
@@ -8526,6 +8539,8 @@
     "footHome": "Home",
     "footArticles": "Guides",
     "footGuide": "Google API Setup Guide",
+    "footVerify": "Verification",
+    "footChangelog": "Changelog",
     "footSupport": "Support",
     "footContact": "Contact",
     "footPrivacy": "Privacy Policy",
@@ -8545,6 +8560,8 @@
     "navFaq": "常见问题",
     "navArticles": "使用指南",
     "navGuide": "API 指南",
+    "navVerify": "验证设计",
+    "navChangelog": "更新日志",
     "navSupport": "支持",
     "themeGroup": "外观主题",
     "themeLight": "浅色",
@@ -8556,6 +8573,8 @@
     "footHome": "首页",
     "footArticles": "使用指南",
     "footGuide": "Google API 配置指南",
+    "footVerify": "验证设计",
+    "footChangelog": "更新日志",
     "footSupport": "支持",
     "footContact": "联系我们",
     "footPrivacy": "隐私政策",
@@ -8575,6 +8594,8 @@
     "navFaq": "常見問題",
     "navArticles": "活用指南",
     "navGuide": "API 指南",
+    "navVerify": "驗證設計",
+    "navChangelog": "版本歷程",
     "navSupport": "支援",
     "themeGroup": "外觀主題",
     "themeLight": "淺色",
@@ -8586,6 +8607,8 @@
     "footHome": "首頁",
     "footArticles": "活用指南",
     "footGuide": "Google API 設定指南",
+    "footVerify": "驗證設計",
+    "footChangelog": "版本歷程",
     "footSupport": "支援",
     "footContact": "聯絡我們",
     "footPrivacy": "隱私權政策",
@@ -8605,6 +8628,8 @@
     "navFaq": "자주 묻는 질문",
     "navArticles": "활용 가이드",
     "navGuide": "API 가이드",
+    "navVerify": "검증 설계",
+    "navChangelog": "업데이트 내역",
     "navSupport": "지원",
     "themeGroup": "테마",
     "themeLight": "라이트",
@@ -8616,6 +8641,8 @@
     "footHome": "홈",
     "footArticles": "활용 가이드",
     "footGuide": "Google API 설정 가이드",
+    "footVerify": "검증 설계",
+    "footChangelog": "업데이트 내역",
     "footSupport": "지원",
     "footContact": "문의하기",
     "footPrivacy": "개인정보 처리방침",
@@ -8635,6 +8662,8 @@
     "navFaq": "Preguntas frecuentes",
     "navArticles": "Guías",
     "navGuide": "Guía API",
+    "navVerify": "Verificación",
+    "navChangelog": "Historial",
     "navSupport": "Soporte",
     "themeGroup": "Tema visual",
     "themeLight": "Claro",
@@ -8646,6 +8675,8 @@
     "footHome": "Inicio",
     "footArticles": "Guías",
     "footGuide": "Guía de Google API",
+    "footVerify": "Verificación",
+    "footChangelog": "Historial",
     "footSupport": "Soporte",
     "footContact": "Contacto",
     "footPrivacy": "Privacidad",
@@ -8665,6 +8696,8 @@
     "navFaq": "Perguntas frequentes",
     "navArticles": "Guias",
     "navGuide": "Guia da API",
+    "navVerify": "Verificação",
+    "navChangelog": "Histórico",
     "navSupport": "Suporte",
     "themeGroup": "Tema visual",
     "themeLight": "Claro",
@@ -8676,6 +8709,8 @@
     "footHome": "Início",
     "footArticles": "Guias",
     "footGuide": "Guia da API do Google",
+    "footVerify": "Verificação",
+    "footChangelog": "Histórico",
     "footSupport": "Suporte",
     "footContact": "Contato",
     "footPrivacy": "Privacidade",
@@ -8695,6 +8730,8 @@
     "navFaq": "FAQ",
     "navArticles": "Guides",
     "navGuide": "Guide API",
+    "navVerify": "Vérification",
+    "navChangelog": "Historique",
     "navSupport": "Support",
     "themeGroup": "Thème visuel",
     "themeLight": "Clair",
@@ -8706,6 +8743,8 @@
     "footHome": "Accueil",
     "footArticles": "Guides",
     "footGuide": "Guide Google API",
+    "footVerify": "Vérification",
+    "footChangelog": "Historique",
     "footSupport": "Support",
     "footContact": "Contact",
     "footPrivacy": "Confidentialité",
@@ -8725,6 +8764,8 @@
     "navFaq": "FAQ",
     "navArticles": "Ratgeber",
     "navGuide": "API-Setup",
+    "navVerify": "Verifikation",
+    "navChangelog": "Verlauf",
     "navSupport": "Support",
     "themeGroup": "Farbdesign",
     "themeLight": "Hell",
@@ -8736,6 +8777,8 @@
     "footHome": "Start",
     "footArticles": "Ratgeber",
     "footGuide": "Google-API-Anleitung",
+    "footVerify": "Verifikation",
+    "footChangelog": "Versionsverlauf",
     "footSupport": "Support",
     "footContact": "Kontakt",
     "footPrivacy": "Datenschutz",
@@ -8755,6 +8798,8 @@
     "navFaq": "FAQ",
     "navArticles": "Panduan",
     "navGuide": "Panduan API",
+    "navVerify": "Verifikasi",
+    "navChangelog": "Riwayat",
     "navSupport": "Dukungan",
     "themeGroup": "Tema tampilan",
     "themeLight": "Terang",
@@ -8766,6 +8811,8 @@
     "footHome": "Beranda",
     "footArticles": "Panduan",
     "footGuide": "Panduan Google API",
+    "footVerify": "Verifikasi",
+    "footChangelog": "Riwayat Versi",
     "footSupport": "Dukungan",
     "footContact": "Kontak",
     "footPrivacy": "Kebijakan Privasi",
@@ -8785,6 +8832,8 @@
     "navFaq": "คำถามที่พบบ่อย",
     "navArticles": "คู่มือ",
     "navGuide": "คู่มือ API",
+    "navVerify": "การพิสูจน์",
+    "navChangelog": "ประวัติเวอร์ชัน",
     "navSupport": "ความช่วยเหลือ",
     "themeGroup": "ธีมสี",
     "themeLight": "สว่าง",
@@ -8796,6 +8845,8 @@
     "footHome": "หน้าแรก",
     "footArticles": "คู่มือ",
     "footGuide": "คู่มือตั้งค่า Google API",
+    "footVerify": "การพิสูจน์ระบบ",
+    "footChangelog": "ประวัติเวอร์ชัน",
     "footSupport": "ความช่วยเหลือ",
     "footContact": "ติดต่อ",
     "footPrivacy": "นโยบายความเป็นส่วนตัว",
@@ -8815,6 +8866,8 @@
     "navFaq": "Câu hỏi thường gặp",
     "navArticles": "Hướng dẫn",
     "navGuide": "Hướng dẫn API",
+    "navVerify": "Kiểm chứng",
+    "navChangelog": "Phiên bản",
     "navSupport": "Hỗ trợ",
     "themeGroup": "Chủ đề giao diện",
     "themeLight": "Sáng",
@@ -8826,6 +8879,8 @@
     "footHome": "Trang chủ",
     "footArticles": "Hướng dẫn",
     "footGuide": "Hướng dẫn Google API",
+    "footVerify": "Kiểm chứng",
+    "footChangelog": "Lịch sử phiên bản",
     "footSupport": "Hỗ trợ",
     "footContact": "Liên hệ",
     "footPrivacy": "Chính sách quyền riêng tư",

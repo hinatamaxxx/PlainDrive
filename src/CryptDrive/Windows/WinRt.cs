@@ -27,6 +27,7 @@ internal static unsafe class WinRt
     // IAsyncOperation<T>: put_Completed, get_Completed, GetResults.
     private const int AsyncOperationGetResults = FirstMethod + 2;
     // IAsyncOperationWithProgress<TResult, TProgress>: put_Progress, get_Progress, put_Completed, get_Completed, GetResults.
+    internal const int AsyncOperationWithProgressPutProgress = FirstMethod;
     internal const int AsyncOperationWithProgressGetResults = FirstMethod + 4;
 
     private enum AsyncStatus { Started = 0, Completed = 1, Canceled = 2, Error = 3 }
@@ -201,11 +202,22 @@ internal static unsafe class WinRt
 
     /// <summary>
     /// Waits for an IAsyncOperationWithProgress (which is released) and gives its result, an interface pointer the caller releases.
+    /// When <paramref name="progressHandler"/> is non-zero, attaches it via <c>put_Progress</c> before waiting.
     /// </summary>
-    public static nint WaitForPointerWithProgress(nint operation, TimeSpan timeout, CancellationToken cancellation, string what)
+    public static nint WaitForPointerWithProgress(
+        nint operation,
+        TimeSpan timeout,
+        CancellationToken cancellation,
+        string what,
+        nint progressHandler = 0)
     {
         try
         {
+            if (operation != 0 && progressHandler != 0)
+            {
+                var hr = CallWithHandle(operation, AsyncOperationWithProgressPutProgress, progressHandler);
+                if (hr < 0) Console.Error.WriteLine($"{what} put_Progress failed (0x{hr:X8}).");
+            }
             Wait(operation, timeout, cancellation, what);
             return CallForPointer(operation, AsyncOperationWithProgressGetResults, what);
         }

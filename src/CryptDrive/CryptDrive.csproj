@@ -7,6 +7,7 @@
     <NoWarn>$(NoWarn);WPF0001</NoWarn>
     <DisableWinExeOutputInference>true</DisableWinExeOutputInference>
     <ApplicationIcon>Assets\PlainDrive.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <!-- No Windows SDK version in the target: its C# projection (24 MB) is not needed (see Windows\SyncRootManager.cs). -->
     <TargetFramework>net10.0-windows</TargetFramework>
     <!-- Default local dev build is framework-dependent; Microsoft Store MSIX (Pack-StoreMsix.ps1) publishes self-contained win-x64. -->

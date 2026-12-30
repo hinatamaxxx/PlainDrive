@@ -154,4 +154,174 @@ public sealed class WindowPagesTests
             try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
         }
     }
+
+    private static DependencyObject? FindByAutomationId(DependencyObject root, string id)
+    {
+        if (System.Windows.Automation.AutomationProperties.GetAutomationId(root) == id)
+            return root;
+        foreach (var child in LogicalDescendants(root))
+        {
+            if (System.Windows.Automation.AutomationProperties.GetAutomationId(child) == id)
+                return child;
+        }
+        return null;
+    }
+
+    [Theory]
+    [InlineData("ja")]
+    [InlineData("en")]
+    [InlineData("de")]
+    [InlineData("fr")]
+    public void StoreUpdateCard_locks_primary_button_width_with_zero_horizontal_shift(string lang)
+    {
+        var tempRoot = Path.Combine(TestIsolation.Root, $"store-width-{lang}-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempRoot);
+        var settingsPath = Path.Combine(tempRoot, "settings.json");
+        AppSettings.PathForTesting.Value = settingsPath;
+        MsixPackage.KindForTesting.Value = PackageKind.Store;
+        StoreLicense.LicensedForTesting.Value = true;
+        StorePackageUpdater.ResetForTesting();
+        new AppSettings().Save();
+
+        try
+        {
+            OnSta(() =>
+            {
+                Loc.SetForTesting(lang);
+                var window = new CryptDriveWindow(_ => null, () => []) { ThemeMode = ThemeMode.Light, AllowClose = true };
+                UiFonts.Apply(window);
+                try
+                {
+                    (double PrimaryWidth, double StoreX) Measure(string expectedPrimaryId)
+                    {
+                        var page = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        page.Measure(new Size(page.Width, double.PositiveInfinity));
+                        page.Arrange(new Rect(0, 0, page.Width, page.DesiredSize.Height));
+                        page.UpdateLayout();
+
+                        var card = Assert.IsType<Border>(FindByAutomationId(page, "StoreUpdateCard"));
+                        var primary = Assert.IsType<Button>(FindByAutomationId(card, expectedPrimaryId));
+                        var storeBtn = Assert.IsType<Button>(FindByAutomationId(card, "OpenMicrosoftStoreButton"));
+                        return (primary.ActualWidth, storeBtn.TranslatePoint(new Point(0, 0), card).X);
+                    }
+
+                    window.SetUpdateUiState(default);
+                    var idle = Measure("StoreCheckUpdateButton");
+
+                    StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
+                    window.SetUpdateUiState(default);
+                    var pending = Measure("StoreInstallUpdateButton");
+
+                    Assert.Equal(idle.PrimaryWidth, pending.PrimaryWidth);
+                    Assert.Equal(idle.StoreX, pending.StoreX);
+                    Assert.True(idle.PrimaryWidth > 0);
+                }
+                finally
+                {
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+            MsixPackage.KindForTesting.Value = null;
+            StoreLicense.LicensedForTesting.Value = null;
+            AppSettings.PathForTesting.Value = null;
+            Loc.SetForTesting(Loc.Source);
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
+
+#if !STORE_BUILD
+    [Fact]
+    public void SisterOAuthPreviewToggle_simulates_sister_detection_and_restores_real_client_on_off()
+    {
+        var tempRoot = Path.Combine(TestIsolation.Root, "sister-preview-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tempRoot);
+        var settingsPath = Path.Combine(tempRoot, "settings.json");
+        var realClientPath = Path.Combine(tempRoot, "google-client.json");
+        const string realClientJson = """{"installed":{"client_id":"real-client.apps.googleusercontent.com","client_secret":"real-secret","project_id":"real-project-id"}}""";
+        File.WriteAllText(realClientPath, realClientJson);
+
+        AppSettings.PathForTesting.Value = settingsPath;
+        GoogleAuth.ClientFileForTesting.Value = realClientPath;
+        GoogleAuth.SisterClientCandidatesForTesting.Value = [];
+        GoogleAccount.SignedInForTesting.Value = null;
+        GoogleAccounts.ForTesting.Value = null;
+        MsixPackage.KindForTesting.Value = PackageKind.None;
+        StoreLicense.LicensedForTesting.Value = false;
+        Loc.SetForTesting(Loc.Source);
+        new AppSettings().Save();
+
+        try
+        {
+            OnSta(() =>
+            {
+                var window = new CryptDriveWindow(_ => null, () => []) { ThemeMode = ThemeMode.Light, AllowClose = true };
+                try
+                {
+                    // Check StoreUpdatePreviewToggle also has accessible UIA Name.
+                    var updatesPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                    var updateToggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(updatesPage, "StoreUpdatePreviewToggle"));
+                    Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(updateToggle)));
+
+                    // Default OFF: real client is visible, OnboardingImportSisterClientButton is absent.
+                    Assert.True(GoogleAuth.HasClient);
+                    Assert.Equal("real-project-id", GoogleAuth.ClientProject);
+                    var offPage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.Null(FindByAutomationId(offPage, "OnboardingImportSisterClientButton"));
+                    var sisterToggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(offPage, "SisterOAuthPreviewToggle"));
+                    Assert.False(sisterToggle.IsChecked == true);
+                    Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(sisterToggle)));
+
+                    // Toggle ON -> SisterAvailableUnconfigured: HasClient/CurrentClient report unconfigured, OnboardingImportSisterClientButton visible!
+                    sisterToggle.IsChecked = true;
+                    Assert.Equal(GoogleAuth.DevSisterPreviewMode.SisterAvailableUnconfigured, GoogleAuth.SisterPreviewMode);
+                    Assert.False(GoogleAuth.HasClient);
+                    Assert.Null(GoogleAuth.CurrentClient);
+                    var detected = GoogleAuth.TryFindSisterClient(excludeRegisteredClient: true);
+                    Assert.NotNull(detected);
+                    Assert.Equal("cryptdrive-plaindrive-demo", detected!.Project);
+
+                    var onPage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.NotNull(FindByAutomationId(onPage, "OnboardingImportSisterClientButton"));
+                    Assert.NotNull(FindByAutomationId(onPage, "ImportSisterGoogleClientButton"));
+                    Assert.NotNull(FindByAutomationId(onPage, "SisterOAuthPreviewStartupDialogButton"));
+                    Assert.NotNull(FindByAutomationId(onPage, "SisterOAuthPreviewWizardButton"));
+
+                    // Toggle OFF -> restores real client untouched on disk.
+                    var toggleOn = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(onPage, "SisterOAuthPreviewToggle"));
+                    Assert.True(toggleOn.IsChecked == true);
+                    toggleOn.IsChecked = false;
+                    Assert.Equal(GoogleAuth.DevSisterPreviewMode.Off, GoogleAuth.SisterPreviewMode);
+                    Assert.True(GoogleAuth.HasClient);
+                    Assert.Equal("real-project-id", GoogleAuth.ClientProject);
+                    Assert.Equal(realClientJson, File.ReadAllText(realClientPath));
+
+                    var restoredPage = window.BuildPageForTesting(CryptDriveWindow.Page.Account, CryptDriveWindow.DefaultWidth);
+                    Assert.Null(FindByAutomationId(restoredPage, "OnboardingImportSisterClientButton"));
+                }
+                finally
+                {
+                    GoogleAuth.SisterPreviewMode = GoogleAuth.DevSisterPreviewMode.Off;
+                    window.Close();
+                }
+            });
+        }
+        finally
+        {
+            GoogleAuth.SisterPreviewMode = GoogleAuth.DevSisterPreviewMode.Off;
+            AppSettings.PathForTesting.Value = null;
+            GoogleAuth.ClientFileForTesting.Value = null;
+            GoogleAuth.SisterClientCandidatesForTesting.Value = null;
+            GoogleAccount.SignedInForTesting.Value = null;
+            GoogleAccounts.ForTesting.Value = null;
+            MsixPackage.KindForTesting.Value = null;
+            StoreLicense.LicensedForTesting.Value = null;
+            Loc.SetForTesting(Loc.Source);
+            try { Directory.Delete(tempRoot, recursive: true); } catch (IOException) { }
+        }
+    }
+#endif
 }

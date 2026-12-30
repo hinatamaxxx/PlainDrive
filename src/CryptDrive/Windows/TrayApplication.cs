@@ -1706,8 +1706,9 @@ public sealed class TrayApplication : IDisposable
                 Dialogs.Message(_window.IsVisible ? _window : null, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
                 return;
             }
+            var startupEnabled = (await StartupRegistration.ReadAsync()).IsEnabled;
             if (!Dialogs.Confirm(_window.IsVisible ? _window : null, Loc.T("PlainDrive を終了しますか？"),
-                    Loc.F("終了すると、マウント中のドライブを開けなくなります。{0}\n\nもう一度使うときはスタートメニューから PlainDrive を起動してください。{1}", (_window.Busy ? Loc.T("実行中の転送も中止されます（送信済みのファイルは Google ドライブに残ります）。") : ""), (StartupRegistration.IsEnabled ? Loc.T("次回 Windows にサインインしたときは自動で起動します。") : "")), Loc.T("終了する"), cancelFirst: true, cancelText: Loc.T("しない"))) return;
+                    Loc.F("終了すると、マウント中のドライブを開けなくなります。{0}\n\nもう一度使うときはスタートメニューから PlainDrive を起動してください。{1}", (_window.Busy ? Loc.T("実行中の転送も中止されます（送信済みのファイルは Google ドライブに残ります）。") : ""), (startupEnabled ? Loc.T("次回 Windows にサインインしたときは自動で起動します。") : "")), Loc.T("終了する"), cancelFirst: true, cancelText: Loc.T("しない"))) return;
             var unlockedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsUnlocked).ToList();
             if (await Task.Run(() => VaultFilesInUse.FindInAnyVault(unlockedAfter)) is var (_, openAfter))
             {
@@ -1725,8 +1726,14 @@ public sealed class TrayApplication : IDisposable
             _clickWait.Stop();
             var applying = await _applying.WaitAsync(TimeSpan.FromSeconds(30));
             Bridge[] bridges;
-            lock (_bridges) bridges = _bridges.Values.ToArray();
-            if (applying) _applying.Release();
+            try
+            {
+                lock (_bridges) bridges = _bridges.Values.ToArray();
+            }
+            finally
+            {
+                if (applying) _applying.Release();
+            }
             // The transfers stop writing (and close the vaults they opened) before the vaults' views are closed.
             try { await _window.CancelAllAsync().WaitAsync(TimeSpan.FromSeconds(15)); }
             catch (TimeoutException) { Console.Error.WriteLine("Some transfers did not stop in time."); }

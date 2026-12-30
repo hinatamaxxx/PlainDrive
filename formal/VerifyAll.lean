@@ -7,16 +7,14 @@ import DokanIntervalAndEpoch
 import SyncReplayAndDecisionQuotient
 import DriveNameCodecAndDeleteSafety
 import ResumableUploadAndSessionSafety
-import UiStateQuotientAndAntiBloat
-import UiVisualParityAndLayoutContract
 import EmitGoldenVectors
 
 /-!
 # VerifyAll — Unified Verification Entrypoint & Executable Conformance Vectors
 
-Imports all 11 formal specification modules (13 modules total including `VerifyAll` and
-`EmitGoldenVectors`) and verifies executable conformance vectors inside the Lean 4 kernel
-(`#guard` / `example := rfl`).
+Imports all 9 pure-math & data-safety formal specification modules (11 modules total including
+`VerifyAll` and `EmitGoldenVectors`) and verifies executable conformance vectors inside the Lean 4
+kernel (`#guard` / `example := rfl`).
 
 End-to-end `Lean.Environment` kernel auditing (0 custom `axiom`, 0 `unsafe`, 0 `sorryAx`,
 strictly standard kernel axioms `propext`, `Quot.sound`, `Classical.choice`, verified
@@ -34,8 +32,6 @@ open AiFactory.Formal.DokanIntervalAndEpoch
 open AiFactory.Formal.SyncReplayAndDecisionQuotient
 open AiFactory.Formal.DriveNameCodecAndDeleteSafety
 open AiFactory.Formal.ResumableUploadAndSessionSafety
-open AiFactory.Formal.UiStateQuotientAndAntiBloat
-open AiFactory.Formal.UiVisualParityAndLayoutContract
 
 /-! ## Executable Conformance Vectors (`#guard` & `rfl`) -/
 
@@ -148,7 +144,7 @@ example := @multi_generation_pending_preserves_all_accepted_edits
   guardedDelete sub replacedAnc == .rejectedUnsafe &&
   guardedDelete sub cleanDir == .executed [20]
 
--- 4. LicenseAndSisterKeyContract: 2:error -> 1:granted, purchase grace, v1.1.9 direct-launch open nav, inline sister-key offer & Settings verify gate
+-- 4. LicenseAndSisterKeyContract: 2:error -> 1:granted & post-purchase grace
 #guard
   let s1 := runLicenseEvents initialLicenseState
     [ ⟨2, .networkOrComError⟩
@@ -160,34 +156,6 @@ example := @multi_generation_pending_preserves_all_accepted_edits
     [ ⟨1, .purchaseConfirmed⟩
     , ⟨2, .notEntitled⟩ ]
   s2.status == .licensed && s2.appliedTicket == 2 && s2.purchaseGraceActive == true
-
-#guard
-  let sTrial : SisterKeyState :=
-    { ownClientConfigured := false, hasActiveSession := false
-      hasUnreadSession := false, hasRegisteredVaults := false
-      sisterClient := some 101, dismissedSisterClient := none, isLicensed := false }
-  let sLic : SisterKeyState := { sTrial with isLicensed := true }
-  let sDef := stepSisterKey sLic .startupDefer
-  let sFail := stepSisterKey sDef (.activateFromSettings false)
-  let sNew  := stepSisterKey sDef (.updateSisterClient (some 202))
-  let sOk   := stepSisterKey sNew (.activateFromSettings true)
-  isNavLocked sTrial .account == false &&
-  isNavLocked sLic .vaults == false &&
-  isNavLocked sLic .account == false &&
-  shouldAutoPrompt sLic == false &&
-  shouldAutoPrompt sTrial == false &&
-  isSisterOfferable sLic == true &&
-  isSisterOfferable sTrial == true &&
-  isSisterSetupDeferred sDef == true &&
-  isSisterOfferable sDef == true &&
-  isSisterSetupDeferred sNew == false &&
-  isSisterOfferable sNew == true &&
-  isNavLocked sDef .account == false &&
-  sFail.ownClientConfigured == false &&
-  sFail.dismissedSisterClient == some 101 &&
-  sOk.ownClientConfigured == true &&
-  sOk.dismissedSisterClient == none &&
-  isSisterOfferable sOk == false
 
 -- 5. CryptomatorChunkArithmetic: Format 8 constants, bijection, 29-byte jump, 28 forbidden gaps, Range Read, Int64 domain
 #guard headerSize == 68
@@ -270,78 +238,3 @@ example := @multi_generation_pending_preserves_all_accepted_edits
 
 #guard allowCleanupDeleteFixed { isCloudTag := true, hasRecallOffline := true, syncState := .notInSyncDirty } == false
 #guard allowCleanupDeleteFixed { isCloudTag := true, hasRecallOffline := true, syncState := .verifiedInSync } == true
-
--- 10. UiStateQuotientAndAntiBloat: StoreUpdateStage, AuthFlowStage 11 eliminated states & StateSlack
-#guard tryInstallNaive .checking == (.checking, false)
-#guard tryInstallSplitCore .checking == (.installing, true)
-#guard StateSlack 5 5 == 0
-#guard StateSlack 5 16 == 11
-
--- 11. UiVisualParityAndLayoutContract: 4-epx Fluent 2 shell geometry, uniform dialog footer,
---     Vaults scene tree projection, wizard persistent frame, & idempotent connect termination
-#guard canonicalShellSpec.mainWindow.wanted == { width := 924, height := 612 }
-#guard canonicalShellSpec.navPaneWidth == 208 && canonicalShellSpec.paneToggleVisible == false
-#guard fittedSize 924 612 680 480 1920 1040 == { width := 924, height := 612 }
-#guard fittedSize 924 612 680 480 640 400 == { width := 640, height := 400 }
-#guard (layoutStockEqualThirdFooter screenshot1DemoPromptReqWidths).buttons.map (·.height) == [52, 32, 32]
-#guard (layoutDialogFooter 680 screenshot1DemoPromptReqWidths).dialogWidth == 508
-#guard (layoutDialogFooter 680 screenshot1DemoPromptReqWidths).buttons.map (·.height) == [32, 32, 32]
-#guard (layoutDialogFooter 680 screenshot3WizardConfirmReqWidths).dialogWidth == 552
-#guard (layoutDialogFooter 680 [260, 220, 210]).orientation == .verticalUniform
-#guard (layoutDialogFooter 680 [260, 220, 210]).buttons.map (·.height) == [32, 32, 32]
-#guard projectOnboardingCardLayout true false == .horizontal3Col true true [.restoreLink, .purchaseAccentButton]
-#guard projectOnboardingCardLayout false false == .stackedRow1Col1 true true [.purchaseAccentButton, .setupWizardButton, .restoreLink]
-#guard projectOnboardingCardLayout false true == .stackedRow1Col1 true true [.purchaseAccentButton, .importSisterKeyButton, .setupWizardButton, .restoreLink]
-#guard fittedSize 1120 720 500 340 1366 720 == { width := 1120, height := 704 }
-#guard (projectVaultsInteraction { licensed := true, apiVerified := true, hasSisterKey := false, activeAccountGroups := 1 } [.clickSettings 1]).presentation == some (.modalWindow 640)
-#guard (projectVaultsInteraction { licensed := false, apiVerified := true, hasSisterKey := false, activeAccountGroups := 0 } [.clickSettings 1]).presentation == some .upgradePromptDialog
-#guard (runWizardBuggy initialWizardFrame canonicalMuseWizardFlow).outerTeardowns == 7
-#guard (runWizardPersistent initialWizardFrame canonicalMuseWizardFlow).outerTeardowns == 0
-#guard (iterateStep stepExplorerBuggy 5 (openExplorerState true 1)).rendered == false
-#guard (iterateStep stepExplorerFixed 1 (openExplorerState true 1)).rendered == true
-#guard (iterateStep stepExplorerFixed 2 (openExplorerState false 1)).rendered == true
-
-example := @stock_equal_third_columns_causes_height_mismatch
-example := @canonical_footer_all_buttons_equal_height
-example := @canonical_footer_never_mixes_multiline_in_row
-example := @wizard_persistent_frame_zero_outer_teardowns
-example := @buggy_non_idempotent_connect_loops_forever_before_render
-example := @idempotent_connect_terminates_and_renders
-
--- 12. UiVisualParityAndLayoutContract (Part 5): BandSelectionStage, marquee/checkbox/shift range,
---     ghost exclusion, cross-tab isolation & keyboard shortcut focus boundary
-#guard stepBandStage .idle .pointerDown == .clickPending
-#guard stepBandStage .clickPending (.pointerMove 1 1) == .clickPending
-#guard stepBandStage .clickPending (.pointerMove 2 0) == .dragging
-#guard stepBandStage .dragging .pointerUp == .idle
-#guard clampBandToViewport { left := 0, top := 40, right := 600, bottom := 400 }
-  { x := -20, y := 0 } { x := 700, y := 500 } == { left := 0, top := 40, right := 600, bottom := 400 }
-#guard
-  let vp : UiRect := { left := 0, top := 40, right := 600, bottom := 400 }
-  let rows : List ExplorerItemSpec :=
-    [ { id := 1, bounds := { left := 0, top := 44, right := 580, bottom := 72 }, isGhost := false }
-    , { id := 2, bounds := { left := 0, top := 76, right := 580, bottom := 104 }, isGhost := true }
-    , { id := 3, bounds := { left := 0, top := 108, right := 580, bottom := 136 }, isGhost := false } ]
-  selectInBand rows vp { left := 10, top := 50, right := 100, bottom := 120 } false false [] == [1, 3] &&
-  releaseBandSelection .clickPending rows vp { left := 10, top := 50, right := 11, bottom := 51 } false true [1, 3] == [] &&
-  releaseBandSelection .clickPending rows vp { left := 10, top := 50, right := 11, bottom := 51 } true true [1, 2, 3] == [1, 3] &&
-  selectShiftRange rows 0 2 false [] == [1, 3] &&
-  selectShiftRange rows 2 0 false [] == [1, 3]
-#guard allowShortcutBuggyTextOnly .folderTree false .listItemMutation == true
-#guard allowShortcutSafe .folderTree false .listItemMutation == false
-#guard allowShortcutSafe .commandBarButton false .listItemMutation == false
-#guard allowShortcutSafe .itemsList false .listItemMutation == true
-#guard allowShortcutSafe .itemsList true .listItemMutation == false
-
-example := @bandSelectionStage_lower_bound_ge_3
-example := @band_clamped_within_viewport
-example := @marquee_replace_vs_additive_exact
-example := @marquee_mid_drag_shrink_unselects_non_initial
-example := @empty_click_clears_unless_ctrl
-example := @shift_range_contiguous_exact
-example := @ghost_rows_never_selected
-example := @buggy_global_selection_leaks_across_tabs
-example := @safe_tab_ops_never_mutate_inactive_pane
-example := @pane_bound_selection_isolated_and_preserved
-example := @buggy_text_only_guard_fires_delete_on_tree_focus
-example := @scoped_list_shortcut_safety

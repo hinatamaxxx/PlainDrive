@@ -149,7 +149,7 @@ New-Item -ItemType Directory -Path $priStaging | Out-Null
 Copy-Item -LiteralPath $assets -Destination (Join-Path $priStaging 'Assets') -Recurse
 Copy-Item -LiteralPath $manifestPath -Destination $priStaging
 $priConfig = Join-Path $root 'artifacts/store-priconfig.xml'
-& $makepri createconfig /cf $priConfig /dq 'ja-JP' /pv 10.0.0 /o | Out-Null
+& $makepri createconfig /cf $priConfig /dq 'ja-JP_en-US_zh-Hans_zh-Hant_ko-KR_es-ES_pt-BR_fr-FR_de-DE_id-ID_th-TH_vi-VN' /pv 10.0.0 /o | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "makepri createconfig failed with exit code $LASTEXITCODE." }
 # One package for every PC: all the scales and languages in the one resources.pri (the default configuration would split
 # them into resource packs, which only a bundle carries, leaving this package with the 100 % images alone).

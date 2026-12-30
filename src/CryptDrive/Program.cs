@@ -532,7 +532,7 @@ internal partial class Program
             : args[0] == "tray" ? TrayStartMode.Hidden : TrayStartMode.Window;
 
     /// <summary>
-    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from
+    /// Strips dev-only launch flags (<c>--dev-relaunch</c>, <c>--dev-clean</c>, <c>--dev-sandbox</c>, <c>--dev-experimental</c>, <c>--dev-no-dokan</c>, <c>--dev-license=*</c>) from
     /// <paramref name="args"/> in all builds, and applies them only in non-Store dev builds without Store identity.
     /// </summary>
     internal static string[] ApplyDevLaunchFlags(string[] args, bool hasStoreIdentity, bool storeBuild)
@@ -543,6 +543,7 @@ internal partial class Program
 #if !STORE_BUILD
         var devRelaunch = false;
         var devClean = false;
+        var devSandbox = false;
         var devExperimental = false;
         var devNoDokan = false;
         string? devLicense = null;
@@ -552,6 +553,7 @@ internal partial class Program
             var arg = args[i];
             var isDevFlag = arg.Equals("--dev-relaunch", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-clean", StringComparison.OrdinalIgnoreCase)
+                || arg.Equals("--dev-sandbox", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase)
                 || arg.Equals("--dev-no-dokan", StringComparison.OrdinalIgnoreCase)
                 || arg.StartsWith("--dev-license=", StringComparison.OrdinalIgnoreCase);
@@ -576,6 +578,10 @@ internal partial class Program
             else if (arg.Equals("--dev-clean", StringComparison.OrdinalIgnoreCase))
             {
                 devClean = true;
+            }
+            else if (arg.Equals("--dev-sandbox", StringComparison.OrdinalIgnoreCase))
+            {
+                devSandbox = true;
             }
             else if (arg.Equals("--dev-experimental", StringComparison.OrdinalIgnoreCase))
             {
@@ -631,6 +637,14 @@ internal partial class Program
                 try { File.WriteAllText(Path.Combine(cleanDir, CleanTestOwnershipMarkerFile), "PlainDrive --dev-clean sandbox"); }
                 catch (Exception) { }
                 Environment.SetEnvironmentVariable(SandboxDirVariable, cleanDir);
+            }
+            else if (devSandbox)
+            {
+                var devProfileDir = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "PlainDrive-DevProfile");
+                Directory.CreateDirectory(devProfileDir);
+                Environment.SetEnvironmentVariable(SandboxDirVariable, devProfileDir);
             }
         }
 #endif

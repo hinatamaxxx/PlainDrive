@@ -89,42 +89,82 @@ public sealed class GoogleAuth
     /// <summary>For the tests: the folder of the client and the single-slot sign-in for every test (never this PC's own).</summary>
     internal static string? AllTestsFolder { get; set; }
 
+#if !STORE_BUILD
+    internal enum DevSisterPreviewMode
+    {
+        Off,
+        SisterAvailableUnconfigured,
+        CleanUnconfigured
+    }
+
+    internal static readonly SisterClientInfo SyntheticPreviewSisterClient = new(
+        AppBrand.SisterName,
+        "<dev-preview>/CryptDrive/google-client.json",
+        "preview-sister-client.apps.googleusercontent.com",
+        "preview-secret",
+        "cryptdrive-plaindrive-demo");
+
+    private static int _devSisterPreviewMode;
+    private static int _devSisterPreviewImported;
+
+    internal static DevSisterPreviewMode SisterPreviewMode
+    {
+        get => (DevSisterPreviewMode)Volatile.Read(ref _devSisterPreviewMode);
+        set
+        {
+            Volatile.Write(ref _devSisterPreviewImported, 0);
+            Volatile.Write(ref _devSisterPreviewMode, (int)value);
+            Changed?.Invoke();
+        }
+    }
+
+    internal static bool IsSisterPreviewActive => SisterPreviewMode != DevSisterPreviewMode.Off;
+
+    internal static void ResetSisterPreviewImported()
+    {
+        Volatile.Write(ref _devSisterPreviewImported, 0);
+    }
+#endif
+
     /// <summary>Whether the Google Cloud client (google-client.json) is registered.</summary>
-    public static bool HasClient => File.Exists(ClientFile);
+    public static bool HasClient
+    {
+        get
+        {
+#if !STORE_BUILD
+            if (IsSisterPreviewActive)
+                return Volatile.Read(ref _devSisterPreviewImported) != 0;
+#endif
+            return File.Exists(ClientFile);
+        }
+    }
+
+    /// <summary>The registered Google Cloud client (id, secret, project), or null when unconfigured.</summary>
+    internal static (string Id, string Secret, string? Project)? CurrentClient
+    {
+        get
+        {
+#if !STORE_BUILD
+            if (IsSisterPreviewActive)
+            {
+                return Volatile.Read(ref _devSisterPreviewImported) != 0
+                    ? (SyntheticPreviewSisterClient.Id, SyntheticPreviewSisterClient.Secret, SyntheticPreviewSisterClient.Project)
+                    : null;
+            }
+#endif
+            try { return HasClient ? ReadClientJson(File.ReadAllText(ClientFile)) : null; }
+            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
+        }
+    }
 
     /// <summary>The Google Cloud project of the registered client (not secret), or null.</summary>
-    public static string? ClientProject
-    {
-        get
-        {
-            try { return HasClient ? ReadClientJson(File.ReadAllText(ClientFile)).Project : null; }
-            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
-        }
-    }
+    public static string? ClientProject => CurrentClient?.Project;
 
     /// <summary>The id of the registered client (not secret), or null when there is none or it cannot be read now.</summary>
-    internal static string? RegisteredClientId
-    {
-        get
-        {
-            try { return HasClient ? ReadClientJson(File.ReadAllText(ClientFile)).Id : null; }
-            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
-        }
-    }
+    internal static string? RegisteredClientId => CurrentClient?.Id;
 
-    private static (string Id, string Secret)? RegisteredClientCredentials
-    {
-        get
-        {
-            try
-            {
-                if (!HasClient) return null;
-                var (id, secret, _) = ReadClientJson(File.ReadAllText(ClientFile));
-                return (id, secret);
-            }
-            catch (Exception error) when (error is IOException or InvalidOperationException or UnauthorizedAccessException) { return null; }
-        }
-    }
+    private static (string Id, string Secret)? RegisteredClientCredentials =>
+        CurrentClient is { } current ? (current.Id, current.Secret) : null;
 
     private const int MaxSisterClientFileBytes = 64 * 1024;
 
@@ -179,6 +219,16 @@ public sealed class GoogleAuth
     /// </summary>
     public static SisterClientInfo? TryFindSisterClient(bool excludeRegisteredClient = true)
     {
+#if !STORE_BUILD
+        if (IsSisterPreviewActive)
+        {
+            if (SisterPreviewMode != DevSisterPreviewMode.SisterAvailableUnconfigured)
+                return null;
+            if (excludeRegisteredClient && Volatile.Read(ref _devSisterPreviewImported) != 0)
+                return null;
+            return SyntheticPreviewSisterClient;
+        }
+#endif
         string? ownClientPath = null;
         try { ownClientPath = Path.GetFullPath(ClientFile); }
         catch (Exception error) when (error is ArgumentException or NotSupportedException or PathTooLongException or SecurityException) { }
@@ -280,6 +330,14 @@ public sealed class GoogleAuth
             await stub(clientId, clientSecret, cancellationToken);
             return;
         }
+#if !STORE_BUILD
+        if (IsSisterPreviewActive
+            && string.Equals(clientId, SyntheticPreviewSisterClient.Id, StringComparison.Ordinal)
+            && string.Equals(clientSecret, SyntheticPreviewSisterClient.Secret, StringComparison.Ordinal))
+        {
+            return;
+        }
+#endif
         var form = new Dictionary<string, string>
         {
             ["grant_type"] = "authorization_code",
@@ -336,6 +394,14 @@ public sealed class GoogleAuth
     /// </summary>
     public static void RegisterClient(string clientId, string clientSecret, string? project)
     {
+#if !STORE_BUILD
+        if (IsSisterPreviewActive)
+        {
+            Volatile.Write(ref _devSisterPreviewImported, 1);
+            Changed?.Invoke();
+            return;
+        }
+#endif
         // (under the accounts' store mutex, after any cut-short client change is settled: post-audit §7)
         GoogleAccounts.Current.ClientFileTransaction(() =>
         {

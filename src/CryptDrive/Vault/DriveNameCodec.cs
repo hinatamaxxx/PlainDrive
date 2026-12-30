@@ -27,6 +27,7 @@ public static class DriveNameCodec
     public const string ShortcutMimeType = "application/vnd.google-apps.shortcut";
     public const string GoogleAppsMimePrefix = "application/vnd.google-apps.";
     public const int MaxDepth = 64;
+    public const int MaxWindowsNameLength = 255;
 
     private const char FullwidthBackslash = '\uFF3C'; // ＼
     private const char FullwidthSlash = '\uFF0F';     // ／
@@ -428,36 +429,113 @@ public static class DriveNameCodec
         return uri.AbsoluteUri;
     }
 
+    /// <summary>Removes one trailing Unicode scalar value without ever splitting a UTF-16 surrogate pair.</summary>
+    private static string TrimOneScalarEnd(string value)
+    {
+        if (value.Length == 0) return "";
+        if (value.Length >= 2 && char.IsLowSurrogate(value[^1]) && char.IsHighSurrogate(value[^2]))
+            return value[..^2];
+        return value[..^1];
+    }
+
+    /// <summary>Slices <paramref name="value"/> to at most <paramref name="maxLength"/> UTF-16 code units without splitting a surrogate pair.</summary>
+    private static string SliceScalarsMaxLength(string value, int maxLength)
+    {
+        if (value.Length <= maxLength) return value;
+        if (maxLength <= 0) return "";
+        if (char.IsHighSurrogate(value[maxLength - 1]))
+            maxLength--;
+        return value[..maxLength];
+    }
+
+    private static string EncodeNormalized(string raw, string literalTail)
+    {
+        var encoded = ToWindowsName(raw);
+        if (!encoded.IsNormalized(NormalizationForm.FormC))
+            encoded = encoded.Normalize(NormalizationForm.FormC);
+        return literalTail.Length == 0 ? encoded : encoded + literalTail;
+    }
+
+    /// <summary>
+    /// Encodes <paramref name="rawStem"/> + <paramref name="suffix"/> + <paramref name="rawExt"/> (+ <paramref name="literalTail"/>)
+    /// via <see cref="ToWindowsName"/> + NFC, iteratively trimming whole Unicode scalar values from <paramref name="rawStem"/>
+    /// (and overlong <paramref name="rawExt"/> if <paramref name="rawStem"/> is exhausted) so the result is always
+    /// <c>&lt;= MaxWindowsNameLength</c> UTF-16 code units and <see cref="IsSafeName"/> holds.
+    /// </summary>
+    private static string FitEncodedName(string rawStem, string suffix, string rawExt, string literalTail)
+    {
+        var full = EncodeNormalized(rawStem + suffix + rawExt, literalTail);
+        if (full.Length <= MaxWindowsNameLength && IsSafeName(full))
+            return full;
+
+        var stem = SliceScalarsMaxLength(rawStem, MaxWindowsNameLength * 2);
+        var ext = SliceScalarsMaxLength(rawExt, MaxWindowsNameLength * 2);
+
+        while (true)
+        {
+            var raw = stem.Length > 0 ? stem + suffix + ext : suffix.TrimStart() + ext;
+            var candidate = EncodeNormalized(raw, literalTail);
+            if (candidate.Length <= MaxWindowsNameLength && IsSafeName(candidate))
+                return candidate;
+            if (stem.Length == 0) break;
+            stem = TrimOneScalarEnd(stem);
+        }
+
+        while (ext.Length > 0)
+        {
+            ext = TrimOneScalarEnd(ext);
+            if (ext == ".") ext = "";
+            var candidate = EncodeNormalized(suffix.TrimStart() + ext, literalTail);
+            if (candidate.Length <= MaxWindowsNameLength && IsSafeName(candidate))
+                return candidate;
+        }
+
+        var trimmedSuffix = suffix.TrimStart();
+        while (trimmedSuffix.Length > 0)
+        {
+            var candidate = EncodeNormalized(trimmedSuffix, literalTail);
+            if (candidate.Length <= MaxWindowsNameLength && IsSafeName(candidate))
+                return candidate;
+            trimmedSuffix = trimmedSuffix.Length >= 2 && char.IsHighSurrogate(trimmedSuffix[0]) && char.IsLowSurrogate(trimmedSuffix[1])
+                ? trimmedSuffix[2..]
+                : trimmedSuffix[1..];
+        }
+
+        return literalTail.Length > 0 ? "item" + literalTail : "item";
+    }
+
     /// <summary>
     /// Appends <paramref name="suffix"/> before the filename extension on the underlying raw Drive name
-    /// and re-encodes via <see cref="ToWindowsName"/> + NFC so position-dependent escapes stay canonical.
+    /// and re-encodes via <see cref="ToWindowsName"/> + NFC so position-dependent escapes stay canonical,
+    /// clamping the output to <see cref="MaxWindowsNameLength"/> UTF-16 code units on whole Unicode scalar boundaries.
     /// </summary>
     public static string AppendSuffixBeforeExtension(string windowsName, string suffix, bool isFolder = false)
     {
         ArgumentNullException.ThrowIfNull(windowsName);
         ArgumentNullException.ThrowIfNull(suffix);
 
-        string result;
         if (!isFolder
             && windowsName.EndsWith(".url", StringComparison.OrdinalIgnoreCase)
             && windowsName.Length > 4
             && !IsCanonicalWindowsName(windowsName))
         {
             var rawDocStem = ToDriveName(windowsName[..^4]);
-            result = ToWindowsName(rawDocStem + suffix) + windowsName[^4..];
+            return FitEncodedName(rawDocStem, suffix, "", windowsName[^4..]);
+        }
+
+        var raw = ToDriveName(windowsName);
+        string rawStem, rawExt;
+        if (!isFolder && raw.LastIndexOf('.') is var dot and > 0)
+        {
+            rawStem = raw[..dot];
+            rawExt = raw[dot..];
         }
         else
         {
-            var raw = ToDriveName(windowsName);
-            string combined;
-            if (!isFolder && raw.LastIndexOf('.') is var dot and > 0)
-                combined = raw[..dot] + suffix + raw[dot..];
-            else
-                combined = raw + suffix;
-            result = ToWindowsName(combined);
+            rawStem = raw;
+            rawExt = "";
         }
-
-        return result.IsNormalized(NormalizationForm.FormC) ? result : result.Normalize(NormalizationForm.FormC);
+        return FitEncodedName(rawStem, suffix, rawExt, "");
     }
 
     /// <summary>
@@ -517,7 +595,9 @@ public static class DriveNameCodec
             .OrderBy(static e => e.Item.CreatedUtc ?? DateTime.MinValue)
             .ThenBy(static e => e.Item.Id, StringComparer.Ordinal))
         {
-            if (usedNames.Add(entry.PinnedName!))
+            if (entry.PinnedName!.Length <= MaxWindowsNameLength
+                && IsSafeName(entry.PinnedName!)
+                && usedNames.Add(entry.PinnedName!))
             {
                 var isDisambiguated = !string.Equals(entry.PinnedName!, entry.BaseName, StringComparison.OrdinalIgnoreCase);
                 resolved.Add(new ResolvedDriveChild(entry.Item, entry.PinnedName!, isDisambiguated, entry.IsDocShortcut, entry.ShortcutBytes));
@@ -554,13 +634,16 @@ public static class DriveNameCodec
 
         var needDisambiguation = new List<(DriveItem Item, string BaseName, bool IsDocShortcut, byte[]? ShortcutBytes)>();
 
-        // Pass 1: assign earliest unpinned item of each group its clean base name if still unoccupied.
+        // Pass 1: assign earliest unpinned item of each group its clean base name if valid (<= 255 chars) and still unoccupied.
+        // Any overlong encoded name (> 255 chars, even a single non-duplicate item) is routed into Pass 2's pinned (~id) alias path.
         foreach (var group in orderedGroups)
         {
             var startDisambig = 0;
-            if (usedNames.Add(group[0].BaseName))
+            var first = group[0];
+            if (first.BaseName.Length <= MaxWindowsNameLength
+                && IsSafeName(first.BaseName)
+                && usedNames.Add(first.BaseName))
             {
-                var first = group[0];
                 resolved.Add(new ResolvedDriveChild(first.Item, first.BaseName, IsDisambiguated: false, first.IsDocShortcut, first.ShortcutBytes));
                 startDisambig = 1;
             }
@@ -568,7 +651,8 @@ public static class DriveNameCodec
                 needDisambiguation.Add(group[i]);
         }
 
-        // Pass 2: disambiguate remaining colliding items deterministically against all occupied names.
+        // Pass 2: disambiguate remaining colliding or overlong items deterministically against all occupied names,
+        // reserving exact suffix + extension space and trimming whole Unicode scalar values so every entry is <= 255 chars.
         foreach (var entry in needDisambiguation)
         {
             var rawDriveName = string.IsNullOrEmpty(entry.Item.Name)
@@ -586,22 +670,16 @@ public static class DriveNameCodec
                 rawExt = "";
             }
 
-            string EncodeCandidate(string rawCandidate)
-            {
-                var encoded = ToWindowsName(rawCandidate);
-                if (!encoded.IsNormalized(NormalizationForm.FormC))
-                    encoded = encoded.Normalize(NormalizationForm.FormC);
-                return entry.IsDocShortcut ? encoded + ".url" : encoded;
-            }
-
+            var literalTail = entry.IsDocShortcut ? ".url" : "";
             var id = entry.Item.Id;
-            var prefixLen = Math.Min(8, id.Length);
+            var maxIdLen = Math.Min(id.Length, 128);
+            var prefixLen = Math.Min(8, maxIdLen);
             string candidate;
             while (true)
             {
-                candidate = EncodeCandidate($"{rawStem} (~{id[..prefixLen]}){rawExt}");
+                candidate = FitEncodedName(rawStem, $" (~{id[..prefixLen]})", rawExt, literalTail);
                 if (usedNames.Add(candidate)) break;
-                if (prefixLen < id.Length)
+                if (prefixLen < maxIdLen)
                 {
                     prefixLen++;
                     continue;
@@ -609,7 +687,7 @@ public static class DriveNameCodec
                 var counter = 2;
                 while (true)
                 {
-                    candidate = EncodeCandidate($"{rawStem} (~{id}-{counter}){rawExt}");
+                    candidate = FitEncodedName(rawStem, $" (~{id[..maxIdLen]}-{counter})", rawExt, literalTail);
                     if (usedNames.Add(candidate)) break;
                     counter++;
                 }
@@ -691,10 +769,10 @@ public static class DriveNameCodec
         && candidate[folder.Length] == '/'
         && candidate.StartsWith(folder, StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>True when <paramref name="name"/> is a safe single Windows filename (no separators, forbidden chars, controls, bidi controls, or reserved device names).</summary>
+    /// <summary>True when <paramref name="name"/> is a safe single Windows filename (&lt;= 255 UTF-16 code units, no separators, forbidden chars, controls, bidi controls, or reserved device names).</summary>
     public static bool IsSafeName(string name)
     {
-        if (name.Length == 0 || name is "." or ".." || name[^1] is '.' or ' ') return false;
+        if (name.Length == 0 || name.Length > MaxWindowsNameLength || name is "." or ".." || name[^1] is '.' or ' ') return false;
         foreach (var c in name)
             if (c is '/' or '\\' or ':' or '*' or '?' or '"' or '<' or '>' or '|' || char.IsControl(c) || IsBidiControl(c))
                 return false;
@@ -705,13 +783,11 @@ public static class DriveNameCodec
     public static bool IsBidiControl(char c) =>
         c is >= '\u202A' and <= '\u202E' or >= '\u2066' and <= '\u2069' or '\u200E' or '\u200F' or '\u061C';
 
-    /// <summary>Generates a unique temporary aside name for safe rename/replace staging.</summary>
+    /// <summary>Generates a unique temporary aside name for safe rename/replace staging, clamped to <see cref="MaxWindowsNameLength"/> on whole Unicode scalar boundaries.</summary>
     public static string MakeAsideName(string name, DateTime utcNow)
     {
         var raw = ToDriveName(name);
-        var encoded = ToWindowsName($"{raw}{AsideMark}{utcNow:yyyyMMdd'T'HHmmss'Z'}-{Guid.NewGuid().ToString("N")[..8]}");
-        if (!encoded.IsNormalized(NormalizationForm.FormC))
-            encoded = encoded.Normalize(NormalizationForm.FormC);
-        return encoded.Length <= 255 ? encoded : $"{AsideMark}{Guid.NewGuid():N}";
+        var suffix = $"{AsideMark}{utcNow:yyyyMMdd'T'HHmmss'Z'}-{Guid.NewGuid().ToString("N")[..8]}";
+        return FitEncodedName(raw, suffix, "", "");
     }
 }

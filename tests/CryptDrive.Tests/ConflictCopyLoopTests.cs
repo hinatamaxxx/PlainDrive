@@ -1382,6 +1382,23 @@ public sealed class ConflictCopyLoopTests : IDisposable
             return count;
         }
 
+        public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default)
+        {
+            if (await CurrentFileAsync(vaultPath, cancellationToken) is not { IsDirectory: false } now
+                || now.PlaintextSize != expectedSize
+                || (expectedVersion is not null && !string.Equals(now.Revision, expectedVersion, StringComparison.Ordinal)))
+                throw new StorageFileChangedException(vaultPath);
+            var snapshot = Bytes(vaultPath);
+            return new VaultReadHandle(async (offset, destination, token) =>
+            {
+                if (offset == 0) Interlocked.Increment(ref ReadsStarted);
+                if (BeforeRead is { } gate) await gate.WaitAsync(token);
+                var count = (int)Math.Max(0, Math.Min(destination.Length, snapshot.Length - offset));
+                snapshot.AsMemory((int)offset, count).CopyTo(destination);
+                return count;
+            });
+        }
+
         public async Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default)
         {
             if (BeforePut is { } before) await before(vaultPath);

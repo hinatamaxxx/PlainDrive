@@ -1811,7 +1811,13 @@ public sealed partial class CryptDriveWindow
         if (!proceedPending) return;
         if (!await IdleOrToldAsync(vault, includePendingVirtualUsbSaves: !discardPending)) return;
         if (!ConfirmRemove(DialogOwner, vault)) return;
-        // (something may have started while the dialog was open)
+        // (something may have started while the dialog was open, including new pending virtual USB saves)
+        if (!discardPending && Windows.DokanUsbDriveProvider.PendingSaveCountFor(vault.Id) > 0)
+        {
+            var (proceedAfter, discardAfter) = await ConfirmDiscardPendingVirtualUsbSavesAsync(DialogOwner, [vault.Id]);
+            if (!proceedAfter) return;
+            discardPending = discardAfter;
+        }
         if (!await IdleOrToldAsync(vault, includePendingVirtualUsbSaves: !discardPending)) return;
         // Locked first, while it is still in the list (opus M-9, run-5-opus N2): its transfers are called off, its
         // bridge disconnects and takes its folder out of Explorer (LockedExplorerFolder.HideWhileLocked, which notes the
@@ -1918,39 +1924,42 @@ public sealed partial class CryptDriveWindow
                 Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: Explorer still uses the vault's folder; it was left as it is.");
                 return false;
             }
-            // Re-load current settings right before cleanup (P1-6a): if settings cannot be read, or another registered
-            // vault or active provider now claims this folder (e.g. immediate re-import with the same name), abort safely.
-            var current = AppSettings.Load();
-            if (current.Unread)
+            var deleted = false;
+            await RunSyncFolderCleanupExclusivelyAsync(vault.Id, folder, _ =>
             {
-                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: settings.json could not be read; its folder on this PC was left as it is.");
-                return false;
-            }
-            var others = current.Vaults.Where(other => other.Id != vault.Id).ToList();
-            var fullFolder = Normalize(folder);
-            if (VaultCatalog.VaultFolderDeletionProblem(folder, others) is not null
-                || others.Any(other => _providerFor(other.Id) is { } active && Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
-                || _providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
-            {
-                Console.WriteLine($"{AppLog.Redacted(vault.Id)}: folder is now claimed by another vault or cannot be deleted; background cleanup skipped.");
-                return false;
-            }
-            try
-            {
-                // (the files the vault holds, read before the note of those kept in sync at the lock goes)
-                var verified = CloudFilesProvider.InSyncFiles(folder, localOnly, vaultId: vault.Id);
-                var deleted = VaultCatalog.DeleteVaultFolder(folder, others, verified, localOnly);
-                Windows.LockedExplorerFolder.TakeHiddenMark(folder);
-                // (the vault's sync baselines and conflict-copy records on this PC go too: they named its files, and the vault is
-                // no longer on this PC's list, Fable N-6. Its provider has let go of the folder above, so nothing writes them again)
-                Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
-                return deleted;
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local folder: {AppLog.Describe(error)}");
-                return false;
-            }
+                // Re-load current settings inside the exclusive cleanup gate (P1-6a): if settings cannot be read, or another
+                // registered vault or active provider now claims this folder (e.g. immediate re-import with the same name), abort safely.
+                var current = AppSettings.Load();
+                if (current.Unread)
+                {
+                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: settings.json could not be read; its folder on this PC was left as it is.");
+                    return;
+                }
+                var others = current.Vaults.Where(other => other.Id != vault.Id).ToList();
+                var fullFolder = Normalize(folder);
+                if (VaultCatalog.VaultFolderDeletionProblem(folder, others) is not null
+                    || others.Any(other => _providerFor(other.Id) is { } active && Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase))
+                    || _providers().Any(active => Normalize(active.Root).Equals(fullFolder, StringComparison.OrdinalIgnoreCase)))
+                {
+                    Console.WriteLine($"{AppLog.Redacted(vault.Id)}: folder is now claimed by another vault or cannot be deleted; background cleanup skipped.");
+                    return;
+                }
+                try
+                {
+                    // (the files the vault holds, read before the note of those kept in sync at the lock goes)
+                    var verified = CloudFilesProvider.InSyncFiles(folder, localOnly, vaultId: vault.Id);
+                    deleted = VaultCatalog.DeleteVaultFolder(folder, others, verified, localOnly);
+                    Windows.LockedExplorerFolder.TakeHiddenMark(folder);
+                    // (the vault's sync baselines and conflict-copy records on this PC go too: they named its files, and the vault is
+                    // no longer on this PC's list, Fable N-6. Its provider has let go of the folder above, so nothing writes them again)
+                    Windows.SyncState.ForgetRecordsOf(folder, vault.Id);
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+                {
+                    Console.Error.WriteLine($"{AppLog.Redacted(vault.Id)}: could not clean up local folder: {AppLog.Describe(error)}");
+                }
+            });
+            return deleted;
         });
         LastLocalFolderDeletion = deletion;
         return deletion;

@@ -58,6 +58,9 @@ public sealed class DriveOutcomeUnknownException(string message, Exception? inne
 /// <summary>A change Google Drive reports (see <see cref="DriveApi.ChangesAsync"/>).</summary>
 public sealed record DriveChange(string FileId, bool Removed, DriveItem? Item);
 
+/// <summary>A stored binary content revision reported by Google Drive <c>revisions.list</c>.</summary>
+public sealed record DriveRevision(string Id, string? Md5Checksum, long Size, DateTime ModifiedUtc);
+
 /// <summary>
 /// The parts of the Google Drive API (v3) CryptDrive uses, signed in with <see cref="GoogleAuth"/>. Busy answers (429,
 /// 403 rate limits, 5xx) are retried with growing waits, as Google asks. An access token Google refuses (401) before it
@@ -247,7 +250,12 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
                 throw new DriveOutcomeUnknownException(Loc.T("Google ドライブに接続できませんでした。もう一度お試しください。"), error);
             }
             // A dropped connection, or no answer in time (not a cancellation): try again.
-            catch (Exception error) when (attempt < 5 && Transient(error, token)) { await Backoff(attempt, token).ConfigureAwait(false); continue; }
+            catch (Exception error) when (attempt < 5 && Transient(error, token))
+            {
+                await Backoff(attempt, token).ConfigureAwait(false);
+                if (beforeRetry is not null) await beforeRetry(token).ConfigureAwait(false);
+                continue;
+            }
             catch (OperationCanceledException error) when (Cancellation.IsTimeout(error, token)) { throw Cancellation.AsFailure(error); }
             // (an answer that came after the sign-in changed is not looked at)
             if (!Admitted())
@@ -655,30 +663,54 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
     /// Copies a file inside Google Drive (files.copy): Google makes the copy on its side, so not a byte is downloaded or
     /// uploaded. The copy is named <paramref name="name"/> in <paramref name="parentId"/>, with <paramref name="modifiedUtc"/>
     /// as its modified time when given. The caller has just asked that nothing has the name: when the answer is lost, a
-    /// file of the name found there with <paramref name="source"/>'s content (its checksum, else its size) is the copy.
+    /// newly created non-trashed file (excluding <paramref name="preExistingIds"/>) of the name found there with strict
+    /// MD5 / Google-Doc MIME matching against <paramref name="source"/> is the copy.
     /// </summary>
-    public Task<DriveItem> CopyFileAsync(string id, string parentId, string name, DateTime? modifiedUtc, CancellationToken token, DriveItem? source = null)
+    public Task<DriveItem> CopyFileAsync(string id, string parentId, string name, DateTime? modifiedUtc, CancellationToken token, DriveItem? source = null, IReadOnlySet<string>? preExistingIds = null)
     {
         var body = new JsonObject { ["name"] = name, ["parents"] = new JsonArray(parentId) };
         if (modifiedUtc is { } modified) body["modifiedTime"] = modified.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ", System.Globalization.CultureInfo.InvariantCulture);
         var json = body.ToJsonString();
+        static bool MatchesCopySource(DriveItem candidate, DriveItem src)
+        {
+            if (Vault.DriveNameCodec.IsGoogleWorkspaceDoc(src.MimeType))
+                return string.Equals(candidate.MimeType, src.MimeType, StringComparison.OrdinalIgnoreCase);
+            if (Vault.DriveNameCodec.IsGoogleWorkspaceDoc(candidate.MimeType))
+                return false;
+            if (src.Md5Checksum is { Length: > 0 } srcMd5)
+                return candidate.Md5Checksum is { Length: > 0 } candMd5
+                    && string.Equals(candMd5, srcMd5, StringComparison.OrdinalIgnoreCase)
+                    && candidate.Size == src.Size;
+            return candidate.Size == src.Size;
+        }
         return CreateOnceAsync(() => new HttpRequestMessage(HttpMethod.Post, $"{Base}/files/{Uri.EscapeDataString(id)}/copy?fields={ItemFields}&supportsAllDrives=true")
         {
             Content = new StringContent(json, Encoding.UTF8, "application/json")
-        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false)).Where(item => !item.IsFolder && item.Id != id && (source is null ||
-            (item.Md5Checksum is not null && source.Md5Checksum is not null ? item.Md5Checksum == source.Md5Checksum : item.Size == source.Size)))), token);
+        }, async look => NewestOf((await ListAsync(parentId, look, name).ConfigureAwait(false)).Where(item =>
+            !item.Trashed
+            && !item.IsFolder
+            && item.Id != id
+            && (preExistingIds is null || !preExistingIds.Contains(item.Id))
+            && (source is null || MatchesCopySource(item, source)))), token);
     }
 
     /// <summary>Moves a file or folder to Google Drive's trash (restorable there for 30 days). Never uses files.delete. Returns the item's post-trash version when reported by Drive.</summary>
-    public Task<long?> TrashAsync(string id, CancellationToken token) =>
-        InOperationAsync(ct => TrashCoreAsync(id, ct), token);
+    public Task<long?> TrashAsync(string id, CancellationToken token, Func<CancellationToken, Task<bool>>? beforeRetry = null) =>
+        InOperationAsync(ct => TrashCoreAsync(id, ct, beforeRetry), token);
 
-    private async Task<long?> TrashCoreAsync(string id, CancellationToken token)
+    private async Task<long?> TrashCoreAsync(string id, CancellationToken token, Func<CancellationToken, Task<bool>>? beforeRetry)
     {
+        Func<CancellationToken, Task>? retryGuard = beforeRetry is null
+            ? null
+            : async ct =>
+            {
+                if (!await beforeRetry(ct).ConfigureAwait(false))
+                    throw new Vault.StorageConflictException(id, "target changed before trash retry");
+            };
         using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"{Base}/files/{Uri.EscapeDataString(id)}?fields=version&supportsAllDrives=true")
         {
             Content = new StringContent("{\"trashed\":true}", Encoding.UTF8, "application/json")
-        }, token).ConfigureAwait(false);
+        }, token, beforeRetry: retryGuard).ConfigureAwait(false);
         var body = await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(body)) return null;
         try
@@ -687,6 +719,76 @@ public sealed class DriveApi(Func<CancellationToken, Task<string>> accessToken, 
             return node is not null && long.TryParse(node.ToString(), System.Globalization.CultureInfo.InvariantCulture, out var version) ? version : null;
         }
         catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    /// <summary>Restores a trashed file or folder (<c>PATCH {"trashed":false}</c>).</summary>
+    public Task<DriveItem> UntrashAsync(string id, CancellationToken token) =>
+        InOperationAsync(ct => UntrashCoreAsync(id, ct), token);
+
+    private async Task<DriveItem> UntrashCoreAsync(string id, CancellationToken token)
+    {
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Patch, $"{Base}/files/{Uri.EscapeDataString(id)}?fields={ItemFields}&supportsAllDrives=true")
+        {
+            Content = new StringContent("{\"trashed\":false}", Encoding.UTF8, "application/json")
+        }, token).ConfigureAwait(false);
+        return ToItem(JsonNode.Parse(await ReadStringIdleAsync(response.Content, token).ConfigureAwait(false))!);
+    }
+
+    /// <summary>Lists content revisions of a binary file (<c>revisions.list</c>), ordered as returned by Google Drive.</summary>
+    public Task<IReadOnlyList<DriveRevision>> ListRevisionsAsync(string fileId, CancellationToken token) =>
+        InOperationAsync(ct => ListRevisionsCoreAsync(fileId, ct), token);
+
+    private async Task<IReadOnlyList<DriveRevision>> ListRevisionsCoreAsync(string fileId, CancellationToken token)
+    {
+        var revisions = new List<DriveRevision>();
+        string? page = null;
+        do
+        {
+            var url = $"{Base}/files/{Uri.EscapeDataString(fileId)}/revisions?fields=nextPageToken,revisions(id,md5Checksum,size,modifiedTime)&pageSize=1000" +
+                      (page is null ? "" : "&pageToken=" + Uri.EscapeDataString(page));
+            var json = await JsonAsync(() => new HttpRequestMessage(HttpMethod.Get, url), token).ConfigureAwait(false);
+            if (json["revisions"] is JsonArray arr)
+            {
+                foreach (var rev in arr)
+                {
+                    if (rev is null) continue;
+                    var revId = (string?)rev["id"];
+                    if (string.IsNullOrEmpty(revId)) continue;
+                    var md5 = (string?)rev["md5Checksum"] is { Length: > 0 } m ? m : null;
+                    var size = long.TryParse((string?)rev["size"], out var s) ? s : 0L;
+                    var modified = DateTime.TryParse((string?)rev["modifiedTime"], System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var dt)
+                        ? dt : DateTime.MinValue;
+                    revisions.Add(new DriveRevision(revId, md5, size, modified));
+                }
+            }
+            page = (string?)json["nextPageToken"];
+        } while (page is not null);
+        return revisions;
+    }
+
+    /// <summary>Downloads a specific revision's bytes (<c>revisions.get?alt=media</c>) into <paramref name="destination"/>.</summary>
+    public Task DownloadRevisionAsync(string fileId, string revisionId, Stream destination, CancellationToken token) =>
+        InOperationAsync(async ct =>
+        {
+            await DownloadRevisionCoreAsync(fileId, revisionId, destination, ct).ConfigureAwait(false);
+            return true;
+        }, token);
+
+    private async Task DownloadRevisionCoreAsync(string fileId, string revisionId, Stream destination, CancellationToken token)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        using var response = await SendAsync(() => new HttpRequestMessage(HttpMethod.Get,
+            $"{Base}/files/{Uri.EscapeDataString(fileId)}/revisions/{Uri.EscapeDataString(revisionId)}?alt=media&supportsAllDrives=true"), token).ConfigureAwait(false);
+        await using var stream = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false);
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(token);
+        var buffer = new byte[64 * 1024];
+        while (true)
+        {
+            var read = await ReadStreamIdleAsync(stream, buffer, idle, token).ConfigureAwait(false);
+            if (read == 0) break;
+            await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Resolves a standard IANA MIME type from a filename extension for plain-file uploads (never triggers Google Docs conversion).</summary>

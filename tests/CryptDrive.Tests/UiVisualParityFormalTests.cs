@@ -42,17 +42,8 @@ public sealed class UiVisualParityFormalTests : IDisposable
 
     private static JsonObject LoadGoldenRoot()
     {
-        var repoRoot = FindRepoRoot();
-        string path;
-        if (Environment.GetEnvironmentVariable("AIFACTORY_GOLDEN_VECTORS") is { Length: > 0 } envPath)
-            path = envPath;
-        else
-        {
-            var bundled = Path.Combine(repoRoot, "formal", "golden-vectors.json");
-            var sibling = Path.GetFullPath(Path.Combine(repoRoot, "..", "ai-factory", "formal", "golden-vectors.json"));
-            path = File.Exists(bundled) ? bundled : File.Exists(sibling) ? sibling : bundled;
-        }
-        Assert.True(File.Exists(path), $"Lean golden-vectors.json must exist at '{path}' (Fail-Closed).");
+        var path = Path.Combine(FindRepoRoot(), "tests", "CryptDrive.Tests", "Fixtures", "ui-visual-contract.json");
+        Assert.True(File.Exists(path), $"UI visual contract fixture must exist at '{path}' (Fail-Closed).");
         var root = Assert.IsType<JsonObject>(JsonNode.Parse(File.ReadAllText(path)));
         Assert.NotNull(root["uiVisualParity"]);
         Assert.NotNull(root["explorerInteraction"]);
@@ -734,7 +725,6 @@ public sealed class UiVisualParityFormalTests : IDisposable
             "CryptomatorChunkArithmetic.lean", "DokanIntervalAndEpoch.lean", "DokanSafetyContract.lean",
             "DriveNameCodecAndDeleteSafety.lean", "EmitGoldenVectors.lean", "LicenseAndSisterKeyContract.lean",
             "ResumableUploadAndSessionSafety.lean", "SyncReplayAndDecisionQuotient.lean",
-            "UiStateQuotientAndAntiBloat.lean", "UiVisualParityAndLayoutContract.lean",
             "VaultDeleteSafety.lean", "VerifyAll.lean", "VfsStateMinimization.lean",
             "golden-vectors.json", "theorem-statements.json"
         };

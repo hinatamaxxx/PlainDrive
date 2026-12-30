@@ -1414,13 +1414,13 @@ public sealed class TransferQueue
     /// </summary>
     internal static string UniqueName(string name, bool isDirectory, Func<string, bool> taken)
     {
-        if (!taken(name)) return name;
-        var stem = isDirectory ? name : Path.GetFileNameWithoutExtension(name);
-        var extension = isDirectory ? "" : Path.GetExtension(name);
-        if (stem.Length == 0) (stem, extension) = (name, "");
+        var initial = name.Length <= CryptDrive.Vault.DriveNameCodec.MaxWindowsNameLength
+            ? name
+            : CryptDrive.Vault.DriveNameCodec.AppendSuffixBeforeExtension(name, "", isDirectory);
+        if (!taken(initial)) return initial;
         for (var index = 2; ; index++)
         {
-            var candidate = $"{stem} ({index}){extension}";
+            var candidate = CryptDrive.Vault.DriveNameCodec.AppendSuffixBeforeExtension(name, $" ({index})", isDirectory);
             if (!taken(candidate)) return candidate;
         }
     }
@@ -1459,6 +1459,7 @@ public sealed class TransferQueue
             var saved = new List<(string Local, bool IsDirectory)>();
             foreach (var item in items)
             {
+                if (!CryptDrive.Vault.DriveNameCodec.IsSafeName(item.Name)) continue;
                 // (the names this save has given out count as taken too: two items of one name, from different folders
                 // of the vault, are two files here, never one refused or one folder holding both)
                 var local = FreeLocalName(localFolder, item.Name, taken, item.IsDirectory);
@@ -1673,14 +1674,15 @@ public sealed class TransferQueue
     internal static string FreeLocalName(string folder, string name, ISet<string>? taken = null, bool isDirectory = false)
     {
         bool Free(string candidate) => !File.Exists(candidate) && !Directory.Exists(candidate) && taken?.Contains(candidate) != true;
-        var path = Path.Combine(folder, name);
+        var initial = name.Length <= CryptDrive.Vault.DriveNameCodec.MaxWindowsNameLength
+            ? name
+            : CryptDrive.Vault.DriveNameCodec.AppendSuffixBeforeExtension(name, "", isDirectory);
+        var path = Path.Combine(folder, initial);
         if (Free(path)) return path;
-        var stem = isDirectory ? name : Path.GetFileNameWithoutExtension(name);
-        var extension = isDirectory ? "" : Path.GetExtension(name);
-        if (stem.Length == 0) (stem, extension) = (name, "");
         for (var index = 2; ; index++)
         {
-            path = Path.Combine(folder, $"{stem} ({index}){extension}");
+            var candidateName = CryptDrive.Vault.DriveNameCodec.AppendSuffixBeforeExtension(name, $" ({index})", isDirectory);
+            path = Path.Combine(folder, candidateName);
             if (Free(path)) return path;
         }
     }

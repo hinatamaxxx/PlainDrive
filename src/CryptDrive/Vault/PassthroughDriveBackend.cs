@@ -318,10 +318,12 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     private void DropSubtreeCachesCore(string normalizedPath)
     {
         BumpSubtreeGenerationCore(normalizedPath);
-        _dirCache.TryRemove(normalizedPath, out _);
+        if (_dirCache.TryRemove(normalizedPath, out var removedRootSnap) && !string.IsNullOrEmpty(removedRootSnap.FolderId))
+            _pinnedNamesByFolder.Remove(removedRootSnap.FolderId);
         foreach (var key in _dirCache.Keys.Where(k => DriveNameCodec.IsInside(k, normalizedPath)).ToArray())
         {
-            _dirCache.TryRemove(key, out _);
+            if (_dirCache.TryRemove(key, out var descSnap) && !string.IsNullOrEmpty(descSnap.FolderId))
+                _pinnedNamesByFolder.Remove(descSnap.FolderId);
         }
         foreach (var key in Index.Entries.Keys.Where(k =>
             k.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) || DriveNameCodec.IsInside(k, normalizedPath)).ToArray())
@@ -329,7 +331,10 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         foreach (var pair in _idToPath.ToArray())
         {
             if (pair.Value.Equals(normalizedPath, StringComparison.OrdinalIgnoreCase) || DriveNameCodec.IsInside(pair.Value, normalizedPath))
-                _idToPath.TryRemove(pair);
+            {
+                if (_idToPath.TryRemove(pair))
+                    _pinnedNamesByFolder.Remove(pair.Key);
+            }
         }
     }
 
@@ -782,6 +787,73 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         return child.IsGoogleDocShortcut ? rawBase + ".url" : rawBase;
     }
 
+    /// <summary>
+    /// Verifies that <paramref name="live"/> still corresponds to <paramref name="expectedWindowsLeaf"/>
+    /// (either its clean base Windows name, its session-pinned disambiguated name with unchanged raw Drive name,
+    /// or its deterministic <c>(~&lt;idPrefix&gt;)</c> disambiguated form), preventing silent overwrite or deletion
+    /// after an in-folder rename by a collaborator (e.g. <c>draft.txt</c> -&gt; <c>FINAL_SPEC.txt</c>).
+    /// </summary>
+    private bool MatchesWindowsLeafOrDisambiguation(DriveItem live, string expectedWindowsLeaf)
+    {
+        if (string.IsNullOrEmpty(expectedWindowsLeaf)) return false;
+        var leafNfc = expectedWindowsLeaf.IsNormalized(NormalizationForm.FormC)
+            ? expectedWindowsLeaf
+            : expectedWindowsLeaf.Normalize(NormalizationForm.FormC);
+
+        var isDoc = !live.IsFolder && DriveNameCodec.IsGoogleWorkspaceDoc(live.MimeType);
+        var rawBase = string.IsNullOrEmpty(live.Name)
+            ? "Untitled_" + live.Id[..Math.Min(8, live.Id.Length)]
+            : DriveNameCodec.ToWindowsName(live.Name);
+        if (!rawBase.IsNormalized(NormalizationForm.FormC))
+            rawBase = rawBase.Normalize(NormalizationForm.FormC);
+        var liveBase = isDoc ? rawBase + ".url" : rawBase;
+
+        if (string.Equals(liveBase, leafNfc, StringComparison.OrdinalIgnoreCase))
+            return true;
+
+        if (live.ParentId is { Length: > 0 } parentId)
+        {
+            lock (_cacheGate)
+            {
+                if (_pinnedNamesByFolder.TryGetValue(parentId, out var pins)
+                    && pins.TryGetValue(live.Id, out var pin)
+                    && string.Equals(pin.RawDriveName, live.Name, StringComparison.Ordinal)
+                    && string.Equals(pin.WindowsName, leafNfc, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        // Check deterministic disambiguation syntax: "{stem} (~{idPrefix}[ -counter]){ext}" (or "(~{idPrefix}){ext}").
+        var marker = leafNfc.LastIndexOf("(~", StringComparison.Ordinal);
+        if (marker < 0) return false;
+        var closeParen = leafNfc.IndexOf(')', marker + 2);
+        if (closeParen <= marker + 2) return false;
+        var tagSpan = leafNfc.AsSpan(marker + 2, closeParen - (marker + 2));
+        var idSpan = live.Id.AsSpan();
+        var tagMatchesId = false;
+        if (tagSpan.Length <= idSpan.Length && idSpan.StartsWith(tagSpan, StringComparison.Ordinal))
+        {
+            tagMatchesId = tagSpan.Length >= Math.Min(8, idSpan.Length);
+        }
+        else if (tagSpan.LastIndexOf('-') is var dash and > 0)
+        {
+            var idPart = tagSpan[..dash];
+            var numPart = tagSpan[(dash + 1)..];
+            tagMatchesId = idPart.Length > 0 && idSpan.StartsWith(idPart, StringComparison.Ordinal) && int.TryParse(numPart, out _);
+        }
+        if (!tagMatchesId) return false;
+
+        var stemPart = marker > 0 && leafNfc[marker - 1] == ' ' ? leafNfc[..(marker - 1)] : leafNfc[..marker];
+        var tailPart = leafNfc[(closeParen + 1)..];
+        if (stemPart.Length > 0 && !liveBase.StartsWith(stemPart, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (tailPart.Length > 0 && !liveBase.EndsWith(tailPart, StringComparison.OrdinalIgnoreCase))
+            return false;
+        return stemPart.Length > 0 || liveBase.Length > DriveNameCodec.MaxWindowsNameLength;
+    }
+
     internal async Task<ResolvedPath?> ResolvePathAsync(string path, CancellationToken cancellationToken, bool refreshLeaf = false, bool refreshAll = false)
     {
         var normalized = DriveNameCodec.NormalizePath(path);
@@ -859,6 +931,21 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         return resolved is null ? null : ToVaultEntry(resolved.CanonicalPath, resolved.Child);
     }
 
+    internal VaultEntry? TryGetEntryById(string? objectId)
+    {
+        if (string.IsNullOrEmpty(objectId)) return null;
+        lock (_cacheGate)
+        {
+            if (_idToPath.TryGetValue(objectId, out var mappedPath)
+                && Index.Entries.TryGetValue(mappedPath, out var entry)
+                && string.Equals(entry.ObjectId, objectId, StringComparison.Ordinal))
+            {
+                return entry;
+            }
+        }
+        return null;
+    }
+
     // ---------------------------------------------------------------- Listings
 
     public Task<IReadOnlyList<VaultEntry>> ListChildrenAsync(string directory, CancellationToken cancellationToken = default) =>
@@ -910,8 +997,13 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default)
     {
         var normalized = DriveNameCodec.NormalizePath(vaultPath);
-        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false)
-            ?? await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+        var resolvedFromRefresh = false;
+        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false);
+        if (resolved is null)
+        {
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            resolvedFromRefresh = true;
+        }
 
         if (resolved is null || resolved.Child.Item.IsFolder)
             throw new StorageFileChangedException(normalized);
@@ -936,7 +1028,30 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         }
 
         var live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
-        if (live is null || live.IsFolder || live.Size != expectedSize)
+        if (live is null || live.IsFolder
+            || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+            || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+        {
+            lock (_cacheGate)
+            {
+                InvalidateDirectoryCore(resolved.ParentPath);
+                Index.Entries.TryRemove(resolved.CanonicalPath, out _);
+            }
+            if (resolvedFromRefresh)
+                throw new StorageFileChangedException(resolved.CanonicalPath);
+
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            if (resolved is null || resolved.Child.Item.IsFolder || resolved.Child.IsGoogleDocShortcut)
+                throw new StorageFileChangedException(normalized);
+
+            live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (live is null || live.IsFolder
+                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+                throw new StorageFileChangedException(resolved.CanonicalPath);
+        }
+
+        if (live.Size != expectedSize)
             throw new StorageFileChangedException(resolved.CanonicalPath);
         if (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(VersionToken(live), expectedVersion, StringComparison.Ordinal))
             throw new StorageFileChangedException(resolved.CanonicalPath);
@@ -948,8 +1063,13 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     public async Task<int> ReadRangeAsync(string vaultPath, long offset, Memory<byte> destination, CancellationToken cancellationToken = default)
     {
         var normalized = DriveNameCodec.NormalizePath(vaultPath);
-        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false)
-            ?? await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+        var resolvedFromRefresh = false;
+        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false);
+        if (resolved is null)
+        {
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            resolvedFromRefresh = true;
+        }
         if (resolved is null || resolved.Child.Item.IsFolder)
             throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
 
@@ -962,18 +1082,53 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             return count;
         }
 
-        var size = resolved.Child.Item.Size;
-        if (offset < 0 || offset >= size || destination.Length == 0) return 0;
-        using var handle = await OpenReadAsync(resolved.CanonicalPath, size, null, cancellationToken).ConfigureAwait(false);
-        return await handle.ReadAsync(offset, destination, cancellationToken).ConfigureAwait(false);
+        var live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+        if (live is null || live.IsFolder
+            || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+            || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+        {
+            lock (_cacheGate)
+            {
+                InvalidateDirectoryCore(resolved.ParentPath);
+                Index.Entries.TryRemove(resolved.CanonicalPath, out _);
+            }
+            if (resolvedFromRefresh)
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            if (resolved is null || resolved.Child.Item.IsFolder)
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+            if (resolved.Child.IsGoogleDocShortcut)
+            {
+                var bytes = resolved.Child.ShortcutBytes!;
+                if (offset < 0 || offset >= bytes.Length || destination.Length == 0) return 0;
+                var count = (int)Math.Min(destination.Length, bytes.Length - offset);
+                bytes.AsSpan((int)offset, count).CopyTo(destination.Span);
+                return count;
+            }
+            live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (live is null || live.IsFolder
+                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+        }
+
+        if (offset < 0 || offset >= live.Size || destination.Length == 0) return 0;
+        using var session = new PassthroughReadSession(_api, live, resolved.CanonicalPath);
+        return await session.ReadAsync(offset, destination, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task ReadFileAsync(string vaultPath, Stream destination, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(destination);
         var normalized = DriveNameCodec.NormalizePath(vaultPath);
-        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false)
-            ?? await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+        var resolvedFromRefresh = false;
+        var resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: false).ConfigureAwait(false);
+        if (resolved is null)
+        {
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            resolvedFromRefresh = true;
+        }
         if (resolved is null || resolved.Child.Item.IsFolder)
             throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
 
@@ -984,8 +1139,32 @@ public sealed class PassthroughDriveBackend : IVaultBackend
         }
 
         var live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
-        if (live is null || live.IsFolder)
-            throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+        if (live is null || live.IsFolder
+            || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+            || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+        {
+            lock (_cacheGate)
+            {
+                InvalidateDirectoryCore(resolved.ParentPath);
+                Index.Entries.TryRemove(resolved.CanonicalPath, out _);
+            }
+            if (resolvedFromRefresh)
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+
+            resolved = await ResolvePathAsync(normalized, cancellationToken, refreshLeaf: true).ConfigureAwait(false);
+            if (resolved is null || resolved.Child.Item.IsFolder)
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+            if (resolved.Child.IsGoogleDocShortcut)
+            {
+                await destination.WriteAsync(resolved.Child.ShortcutBytes!, cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            live = await _api.GetAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            if (live is null || live.IsFolder
+                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
+                throw new FileNotFoundException(Loc.T("ファイルが見つかりません。"), normalized);
+        }
         if (live.Size == 0) return;
 
         using var session = new PassthroughReadSession(_api, live, resolved.CanonicalPath);
@@ -1483,7 +1662,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
 
                     var live = await _api.GetIncludingTrashAsync(targetId, cancellationToken).ConfigureAwait(false);
                     if (live is null || live.Trashed || live.IsFolder
-                        || !string.Equals(live.ParentId, parentFolderId, StringComparison.Ordinal))
+                        || !string.Equals(live.ParentId, parentFolderId, StringComparison.Ordinal)
+                        || !MatchesWindowsLeafOrDisambiguation(live, leafName))
                     {
                         lock (_cacheGate)
                         {
@@ -1512,7 +1692,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     {
                         var liveExisting = await _api.GetIncludingTrashAsync(existingChild.Item.Id, cancellationToken).ConfigureAwait(false);
                         if (liveExisting is not null && !liveExisting.Trashed && !liveExisting.IsFolder
-                            && string.Equals(liveExisting.ParentId, parentFolderId, StringComparison.Ordinal))
+                            && string.Equals(liveExisting.ParentId, parentFolderId, StringComparison.Ordinal)
+                            && string.Equals(liveExisting.Name, existingChild.Item.Name, StringComparison.Ordinal))
                         {
                             existingFileId = liveExisting.Id;
                             driveName = liveExisting.Name;
@@ -1551,27 +1732,52 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     }
                 }
 
+                HashSet<string>? preUploadRevisionIds = null;
                 Action<DriveItem?>? verifyBeforeRetry = null;
                 Func<Task>? beforeFinalChunk = null;
-                if (existingFileId is not null && !string.IsNullOrEmpty(expectedRevision))
+                if (existingFileId is not null)
                 {
                     var capturedId = existingFileId;
-                    var capturedRev = expectedRevision;
-                    var capturedParentId = parentFolderId;
-                    verifyBeforeRetry = current =>
+                    var shouldSnapshotRevisions = priorItem?.Md5Checksum is { Length: > 0 };
+                    if (!string.IsNullOrEmpty(expectedRevision))
                     {
-                        if (current is null || current.Trashed || current.IsFolder
-                            || !string.Equals(current.ParentId, capturedParentId, StringComparison.Ordinal)
-                            || !string.Equals(VersionToken(current), capturedRev, StringComparison.Ordinal))
+                        var capturedRev = expectedRevision;
+                        var capturedParentId = parentFolderId;
+                        var capturedDriveName = driveName;
+                        verifyBeforeRetry = current =>
                         {
-                            throw new StorageConflictException(normalized, "changed during upload");
-                        }
-                    };
-                    beforeFinalChunk = async () =>
+                            if (current is null || current.Trashed || current.IsFolder
+                                || !string.Equals(current.ParentId, capturedParentId, StringComparison.Ordinal)
+                                || !string.Equals(current.Name, capturedDriveName, StringComparison.Ordinal)
+                                || !string.Equals(VersionToken(current), capturedRev, StringComparison.Ordinal))
+                            {
+                                throw new StorageConflictException(normalized, "changed during upload");
+                            }
+                        };
+                    }
+                    if (shouldSnapshotRevisions || verifyBeforeRetry is not null)
                     {
-                        var current = await _api.GetIncludingTrashAsync(capturedId, cancellationToken).ConfigureAwait(false);
-                        verifyBeforeRetry(current);
-                    };
+                        beforeFinalChunk = async () =>
+                        {
+                            if (shouldSnapshotRevisions && preUploadRevisionIds is null)
+                            {
+                                try
+                                {
+                                    var preRevs = await _api.ListRevisionsAsync(capturedId, cancellationToken).ConfigureAwait(false);
+                                    preUploadRevisionIds = preRevs.Select(r => r.Id).Where(id => !string.IsNullOrEmpty(id)).ToHashSet(StringComparer.Ordinal);
+                                }
+                                catch (Exception ex) when (ex is IOException or HttpRequestException)
+                                {
+                                    preUploadRevisionIds = null;
+                                }
+                            }
+                            if (verifyBeforeRetry is not null)
+                            {
+                                var current = await _api.GetIncludingTrashAsync(capturedId, cancellationToken).ConfigureAwait(false);
+                                verifyBeforeRetry(current);
+                            }
+                        };
+                    }
                 }
 
                 var effectiveModified = modifiedUtc ?? TryGetSourceModifiedUtc(plaintext);
@@ -1698,6 +1904,24 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     if (!sizeMatches || !md5Matches || !parentMatches)
                         throw new IOException(Loc.T("Google ドライブへのアップロード後の整合性確認に失敗しました（サイズ・チェックサムまたは保存先が一致しません）。"));
                 }
+
+                // Post-upload concurrent overwrite rescue: if another device committed a revision in the race window
+                // between pre-commit snapshot and our PATCH landing, compute exact revision-ID set subtraction
+                // R_post \ (R_pre U {r_own}) and rescue any newly introduced rival revision as a conflict copy.
+                if (existingFileId is not null
+                    && !uploaded.Trashed
+                    && preUploadRevisionIds is not null
+                    && sentMd5 is not null
+                    && (priorItem?.Version is null || uploaded.Version is null || uploaded.Version > priorItem.Version + 1))
+                {
+                    await TryRescueOverwrittenPredecessorRevisionAsync(
+                        uploaded,
+                        preUploadRevisionIds,
+                        sentMd5,
+                        uploaded.ParentId ?? parentFolderId,
+                        canonicalLeaf,
+                        cancellationToken).ConfigureAwait(false);
+                }
             }
             finally
             {
@@ -1808,6 +2032,106 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             {
                 _changeLock.Release();
             }
+        }
+    }
+
+    private async Task TryRescueOverwrittenPredecessorRevisionAsync(
+        DriveItem uploaded,
+        IReadOnlySet<string> preUploadRevisionIds,
+        string uploadedMd5,
+        string parentFolderId,
+        string canonicalLeaf,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var revisions = await _api.ListRevisionsAsync(uploaded.Id, cancellationToken).ConfigureAwait(false);
+            if (revisions.Count < 2) return;
+
+            string? ownRevisionId = null;
+            if (!string.IsNullOrEmpty(uploaded.HeadRevisionId)
+                && revisions.Any(r => string.Equals(r.Id, uploaded.HeadRevisionId, StringComparison.Ordinal)))
+            {
+                ownRevisionId = uploaded.HeadRevisionId;
+            }
+            else
+            {
+                for (var i = revisions.Count - 1; i >= 0; i--)
+                {
+                    var rev = revisions[i];
+                    if (!preUploadRevisionIds.Contains(rev.Id)
+                        && string.Equals(rev.Md5Checksum, uploadedMd5, StringComparison.OrdinalIgnoreCase))
+                    {
+                        ownRevisionId = rev.Id;
+                        break;
+                    }
+                }
+            }
+
+            var rivals = new List<DriveRevision>();
+            var seenIds = new HashSet<string>(StringComparer.Ordinal);
+            var seenMd5s = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var rev in revisions)
+            {
+                if (preUploadRevisionIds.Contains(rev.Id)) continue;
+                if (ownRevisionId is not null && string.Equals(rev.Id, ownRevisionId, StringComparison.Ordinal)) continue;
+                if (string.IsNullOrEmpty(rev.Md5Checksum)) continue;
+                if (string.Equals(rev.Md5Checksum, uploadedMd5, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!seenIds.Add(rev.Id) || !seenMd5s.Add(rev.Md5Checksum)) continue;
+                rivals.Add(rev);
+            }
+
+            if (rivals.Count == 0)
+                return;
+
+            var siblings = await _api.ListAsync(parentFolderId, cancellationToken).ConfigureAwait(false);
+            var taken = siblings.Where(s => !s.Trashed).Select(s => s.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var mark = Loc.F(" (競合コピー {0:yyyy-MM-dd HHmmss})", DateTime.UtcNow);
+
+            foreach (var rival in rivals)
+            {
+                var conflictWinName = DriveNameCodec.AppendSuffixBeforeExtension(canonicalLeaf, mark, isFolder: false);
+                var conflictDriveName = DriveNameCodec.ToDriveName(conflictWinName);
+                for (var n = 2; taken.Contains(conflictDriveName); n++)
+                {
+                    conflictWinName = DriveNameCodec.AppendSuffixBeforeExtension(canonicalLeaf, $"{mark} ({n})", isFolder: false);
+                    conflictDriveName = DriveNameCodec.ToDriveName(conflictWinName);
+                }
+                taken.Add(conflictDriveName);
+
+                if (rival.Size >= 0 && rival.Size <= DriveApi.SmallUpload)
+                {
+                    using var ms = new MemoryStream(rival.Size > 0 ? (int)rival.Size : 0);
+                    await _api.DownloadRevisionAsync(uploaded.Id, rival.Id, ms, cancellationToken).ConfigureAwait(false);
+                    var length = ms.Length;
+                    await _api.UploadAsync(
+                        parentFolderId,
+                        conflictDriveName,
+                        length,
+                        rival.ModifiedUtc == DateTime.MinValue ? null : rival.ModifiedUtc,
+                        async dst =>
+                        {
+                            ms.Position = 0;
+                            await ms.CopyToAsync(dst, cancellationToken).ConfigureAwait(false);
+                        },
+                        cancellationToken).ConfigureAwait(false);
+                }
+                else
+                {
+                    await _api.UploadAsync(
+                        parentFolderId,
+                        conflictDriveName,
+                        rival.Size > 0 ? rival.Size : -1,
+                        rival.ModifiedUtc == DateTime.MinValue ? null : rival.ModifiedUtc,
+                        dst => _api.DownloadRevisionAsync(uploaded.Id, rival.Id, dst, cancellationToken),
+                        cancellationToken).ConfigureAwait(false);
+                }
+            }
+        }
+        catch (Exception ex) when (!Cancellation.IsRequested(ex, cancellationToken))
+        {
+            // Best-effort rescue: ignore 403/404/unsupported revisions.list responses without failing the committed upload.
+            Console.Error.WriteLine($"Predecessor revision rescue skipped: {Windows.AppLog.Describe(ex)}");
         }
     }
 
@@ -2161,7 +2485,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
     public async Task<bool> DeleteVersionAsync(string vaultPath, string expectedVersion, CancellationToken cancellationToken = default)
     {
         var normalized = DriveNameCodec.NormalizePath(vaultPath);
-        if (normalized.Length == 0) return false;
+        if (normalized.Length == 0 || string.IsNullOrEmpty(expectedVersion)) return false;
 
         await _changeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -2172,6 +2496,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 if (TryExtractObjectIdFromVersionToken(expectedVersion) is { Length: > 0 } targetId)
                 {
                     var parentDir = DriveNameCodec.ParentPath(normalized);
+                    var leafName = DriveNameCodec.LeafName(normalized);
                     var parentFolderId = await ResolveDirectoryIdAsync(parentDir, cancellationToken, refresh: true).ConfigureAwait(false);
                     var liveById = await _api.GetIncludingTrashAsync(targetId, cancellationToken).ConfigureAwait(false);
                     if (liveById is null || liveById.Trashed)
@@ -2180,15 +2505,43 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                             Index.Entries.TryRemove(normalized, out _);
                         return true;
                     }
-                    if (!liveById.IsFolder && DriveNameCodec.IsGoogleWorkspaceDoc(liveById.MimeType))
+                    if (liveById.IsFolder)
+                        return false;
+                    if (DriveNameCodec.IsGoogleWorkspaceDoc(liveById.MimeType))
                         throw new UnauthorizedAccessException(ReadOnlyDocShortcutDeleteMessage);
                     if (parentFolderId is null
                         || !string.Equals(liveById.ParentId, parentFolderId, StringComparison.Ordinal)
+                        || !MatchesWindowsLeafOrDisambiguation(liveById, leafName)
                         || !string.Equals(VersionToken(liveById), expectedVersion, StringComparison.Ordinal))
                     {
                         return false;
                     }
-                    await _api.TrashAsync(liveById.Id, cancellationToken).ConfigureAwait(false);
+
+                    var capturedRawName = liveById.Name;
+                    var alreadyTrashed = false;
+                    try
+                    {
+                        await _api.TrashAsync(liveById.Id, cancellationToken, async ct =>
+                        {
+                            var current = await _api.GetIncludingTrashAsync(liveById.Id, ct).ConfigureAwait(false);
+                            if (current is null || current.Trashed)
+                            {
+                                alreadyTrashed = true;
+                                return false;
+                            }
+                            return !current.IsFolder
+                                && string.Equals(current.ParentId, parentFolderId, StringComparison.Ordinal)
+                                && string.Equals(current.Name, capturedRawName, StringComparison.Ordinal)
+                                && string.Equals(VersionToken(current), expectedVersion, StringComparison.Ordinal);
+                        }).ConfigureAwait(false);
+                    }
+                    catch (StorageConflictException)
+                    {
+                        lock (_cacheGate)
+                            InvalidateDirectoryCore(parentDir);
+                        if (!alreadyTrashed) return false;
+                    }
+
                     lock (_cacheGate)
                     {
                         InvalidateDirectoryCore(parentDir);
@@ -2220,21 +2573,44 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             if (!live.IsFolder && DriveNameCodec.IsGoogleWorkspaceDoc(live.MimeType))
                 throw new UnauthorizedAccessException(ReadOnlyDocShortcutDeleteMessage);
 
-            if (live.IsFolder != resolved.Child.Item.IsFolder
-                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal))
+            if (live.IsFolder
+                || !string.Equals(live.ParentId, resolved.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(live.Name, resolved.Child.Item.Name, StringComparison.Ordinal))
             {
                 lock (_cacheGate)
                     InvalidateDirectoryCore(resolved.ParentPath);
                 return false;
             }
 
-            if (!string.IsNullOrEmpty(expectedVersion)
-                && !string.Equals(VersionToken(live), expectedVersion, StringComparison.Ordinal))
-            {
+            if (!string.Equals(VersionToken(live), expectedVersion, StringComparison.Ordinal))
                 return false;
+
+            var expectedParentId = resolved.ParentFolderId;
+            var expectedRawName = resolved.Child.Item.Name;
+            var trashedBeforeRetry = false;
+            try
+            {
+                await _api.TrashAsync(live.Id, cancellationToken, async ct =>
+                {
+                    var current = await _api.GetIncludingTrashAsync(live.Id, ct).ConfigureAwait(false);
+                    if (current is null || current.Trashed)
+                    {
+                        trashedBeforeRetry = true;
+                        return false;
+                    }
+                    return !current.IsFolder
+                        && string.Equals(current.ParentId, expectedParentId, StringComparison.Ordinal)
+                        && string.Equals(current.Name, expectedRawName, StringComparison.Ordinal)
+                        && string.Equals(VersionToken(current), expectedVersion, StringComparison.Ordinal);
+                }).ConfigureAwait(false);
+            }
+            catch (StorageConflictException)
+            {
+                lock (_cacheGate)
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                if (!trashedBeforeRetry) return false;
             }
 
-            await _api.TrashAsync(live.Id, cancellationToken).ConfigureAwait(false);
             lock (_cacheGate)
             {
                 InvalidateDirectoryCore(resolved.ParentPath);
@@ -2310,7 +2686,53 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 return false;
             }
 
-            await _api.TrashAsync(liveDir.Id, cancellationToken).ConfigureAwait(false);
+            var expectedParentId = resolved.ParentFolderId;
+            var expectedRawName = resolved.Child.Item.Name;
+            var alreadyTrashed = false;
+            try
+            {
+                await _api.TrashAsync(liveDir.Id, cancellationToken, async ct =>
+                {
+                    var cur = await _api.GetIncludingTrashAsync(liveDir.Id, ct).ConfigureAwait(false);
+                    if (cur is null || cur.Trashed)
+                    {
+                        alreadyTrashed = true;
+                        return false;
+                    }
+                    if (!cur.IsFolder
+                        || !string.Equals(cur.ParentId, expectedParentId, StringComparison.Ordinal)
+                        || !string.Equals(cur.Name, expectedRawName, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                    var retryChildren = await _api.ListAsync(liveDir.Id, ct).ConfigureAwait(false);
+                    return !retryChildren.Any(c => !c.Trashed);
+                }).ConfigureAwait(false);
+            }
+            catch (StorageConflictException)
+            {
+                lock (_cacheGate)
+                {
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                    InvalidateDirectoryCore(resolved.CanonicalPath);
+                }
+                if (!alreadyTrashed) return false;
+            }
+
+            // Post-trash race window rescue: if another device added a child while TrashAsync was in flight,
+            // untrash the folder immediately so the newly arrived file is never hidden in Drive's trash.
+            var postTrashChildren = await _api.ListAsync(liveDir.Id, cancellationToken).ConfigureAwait(false);
+            if (postTrashChildren.Any(c => !c.Trashed))
+            {
+                await _api.UntrashAsync(liveDir.Id, CancellationToken.None).ConfigureAwait(false);
+                lock (_cacheGate)
+                {
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                    InvalidateDirectoryCore(resolved.CanonicalPath);
+                }
+                return false;
+            }
+
             lock (_cacheGate)
             {
                 InvalidateDirectoryCore(resolved.ParentPath);
@@ -2351,7 +2773,52 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             if (liveChildren.Any(child => !child.Trashed))
                 return false;
 
-            await _api.TrashAsync(resolved.Child.Item.Id, cancellationToken).ConfigureAwait(false);
+            var folderId = resolved.Child.Item.Id;
+            var expectedParentId = resolved.ParentFolderId;
+            var expectedRawName = resolved.Child.Item.Name;
+            var alreadyTrashed = false;
+            try
+            {
+                await _api.TrashAsync(folderId, cancellationToken, async ct =>
+                {
+                    var cur = await _api.GetIncludingTrashAsync(folderId, ct).ConfigureAwait(false);
+                    if (cur is null || cur.Trashed)
+                    {
+                        alreadyTrashed = true;
+                        return false;
+                    }
+                    if (!cur.IsFolder
+                        || !string.Equals(cur.ParentId, expectedParentId, StringComparison.Ordinal)
+                        || !string.Equals(cur.Name, expectedRawName, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                    var retryChildren = await _api.ListAsync(folderId, ct).ConfigureAwait(false);
+                    return !retryChildren.Any(c => !c.Trashed);
+                }).ConfigureAwait(false);
+            }
+            catch (StorageConflictException)
+            {
+                lock (_cacheGate)
+                {
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                    InvalidateDirectoryCore(resolved.CanonicalPath);
+                }
+                if (!alreadyTrashed) return false;
+            }
+
+            var postTrashChildren = await _api.ListAsync(folderId, cancellationToken).ConfigureAwait(false);
+            if (postTrashChildren.Any(c => !c.Trashed))
+            {
+                await _api.UntrashAsync(folderId, CancellationToken.None).ConfigureAwait(false);
+                lock (_cacheGate)
+                {
+                    InvalidateDirectoryCore(resolved.ParentPath);
+                    InvalidateDirectoryCore(resolved.CanonicalPath);
+                }
+                return false;
+            }
+
             lock (_cacheGate)
             {
                 InvalidateDirectoryCore(resolved.ParentPath);
@@ -2409,7 +2876,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                         && string.Equals(srcParentSnap.FolderId, src.ParentFolderId, StringComparison.Ordinal)
                         && srcParentSnap.ShowGoogleDocsShortcuts == showDocs)
                     {
-                        srcRecentlyConfirmed = IsRecentlyConfirmedSingleFile(srcParentSnap, src.Child);
+                        srcRecentlyConfirmed = src.Child.ConfirmedByMutation
+                            && IsRecentlyConfirmedSingleFile(srcParentSnap, src.Child);
                     }
                 }
             }
@@ -2499,9 +2967,11 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             }
 
             var baseWindowsName = BaseWindowsNameFor(src.Child);
+            var baseNameFits = baseWindowsName.Length <= DriveNameCodec.MaxWindowsNameLength && DriveNameCodec.IsSafeName(baseWindowsName);
+            var canPromoteBaseName = baseNameFits && !destSnapshot.ByWindowsName.ContainsKey(baseWindowsName);
             var preserveDisambiguatedName = src.Child.IsDisambiguated
                 && string.Equals(destLeaf, src.Child.WindowsName, StringComparison.Ordinal)
-                && !destSnapshot.ByWindowsName.ContainsKey(baseWindowsName);
+                && (canPromoteBaseName || !baseNameFits);
 
             string newDriveName;
             if (preserveDisambiguatedName)
@@ -2581,8 +3051,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 return false;
             }
 
-            var finalLeaf = preserveDisambiguatedName ? baseWindowsName : destLeaf;
-            var finalDisambiguated = false;
+            var finalLeaf = preserveDisambiguatedName && canPromoteBaseName ? baseWindowsName : destLeaf;
+            var finalDisambiguated = preserveDisambiguatedName && !canPromoteBaseName;
 
             var finalCanonicalPath = DriveNameCodec.CombinePath(canonicalDestParent, finalLeaf);
             var updatedChild = src.Child with
@@ -2776,6 +3246,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             if (liveSrc is null || liveSrc.Trashed || liveSrc.IsFolder
                 || liveSrc.IsFolder != src.Child.Item.IsFolder
                 || !string.Equals(liveSrc.ParentId, src.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(liveSrc.Name, src.Child.Item.Name, StringComparison.Ordinal)
                 || DriveNameCodec.IsGoogleWorkspaceDoc(liveSrc.MimeType))
                 return false;
             if (!string.IsNullOrEmpty(expectedSourceVersion)
@@ -2788,7 +3259,8 @@ public sealed class PassthroughDriveBackend : IVaultBackend
 
             var liveDst = await _api.GetIncludingTrashAsync(dst.Child.Item.Id, cancellationToken).ConfigureAwait(false);
             if (liveDst is null || liveDst.Trashed || liveDst.IsFolder
-                || !string.Equals(liveDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal))
+                || !string.Equals(liveDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                || !string.Equals(liveDst.Name, dst.Child.Item.Name, StringComparison.Ordinal))
                 return false;
             if (!string.IsNullOrEmpty(expectedVersion)
                 && !string.Equals(VersionToken(liveDst), expectedVersion, StringComparison.Ordinal))
@@ -2812,6 +3284,7 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 var preUpdateDst = await _api.GetIncludingTrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
                 if (preUpdateDst is null || preUpdateDst.Trashed || preUpdateDst.IsFolder
                     || !string.Equals(preUpdateDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                    || !string.Equals(preUpdateDst.Name, dst.Child.Item.Name, StringComparison.Ordinal)
                     || !string.Equals(VersionToken(preUpdateDst), expectedDstVersion, StringComparison.Ordinal))
                 {
                     lock (_cacheGate)
@@ -2826,24 +3299,84 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     dst.ParentFolderId,
                     cancellationToken).ConfigureAwait(false);
 
+                async Task RollbackMovedSourceAsync()
+                {
+                    try
+                    {
+                        var rollbackName = string.Equals(updated.Name, src.Child.Item.Name, StringComparison.Ordinal)
+                            ? null
+                            : src.Child.Item.Name;
+                        var rollbackFromParent = updated.ParentId ?? dst.ParentFolderId;
+                        if (rollbackName is not null || !string.Equals(rollbackFromParent, src.ParentFolderId, StringComparison.Ordinal))
+                        {
+                            await _api.UpdateAsync(
+                                liveSrc.Id,
+                                rollbackName,
+                                rollbackFromParent,
+                                src.ParentFolderId,
+                                CancellationToken.None).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception) { }
+                    lock (_cacheGate)
+                    {
+                        InvalidateDirectoryCore(src.ParentPath);
+                        InvalidateDirectoryCore(dst.ParentPath);
+                        DropSubtreeCachesCore(src.CanonicalPath);
+                        DropSubtreeCachesCore(dst.CanonicalPath);
+                    }
+                }
+
+                if (updated.Trashed || updated.IsFolder)
+                {
+                    lock (_cacheGate)
+                    {
+                        InvalidateDirectoryCore(src.ParentPath);
+                        InvalidateDirectoryCore(dst.ParentPath);
+                        DropSubtreeCachesCore(src.CanonicalPath);
+                        DropSubtreeCachesCore(dst.CanonicalPath);
+                    }
+                    return false;
+                }
+
                 var postUpdateDst = await _api.GetIncludingTrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
                 if (postUpdateDst is not null && !postUpdateDst.Trashed)
                 {
                     var dstStillMatches = !postUpdateDst.IsFolder
                         && string.Equals(postUpdateDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                        && string.Equals(postUpdateDst.Name, dst.Child.Item.Name, StringComparison.Ordinal)
                         && string.Equals(VersionToken(postUpdateDst), expectedDstVersion, StringComparison.Ordinal);
                     if (!dstStillMatches)
                     {
-                        lock (_cacheGate)
-                        {
-                            InvalidateDirectoryCore(src.ParentPath);
-                            InvalidateDirectoryCore(dst.ParentPath);
-                            DropSubtreeCachesCore(src.CanonicalPath);
-                            DropSubtreeCachesCore(dst.CanonicalPath);
-                        }
+                        await RollbackMovedSourceAsync().ConfigureAwait(false);
                         return false;
                     }
-                    await _api.TrashAsync(liveDst.Id, cancellationToken).ConfigureAwait(false);
+
+                    var dstAlreadyTrashed = false;
+                    try
+                    {
+                        await _api.TrashAsync(liveDst.Id, cancellationToken, async ct =>
+                        {
+                            var currentDst = await _api.GetIncludingTrashAsync(liveDst.Id, ct).ConfigureAwait(false);
+                            if (currentDst is null || currentDst.Trashed)
+                            {
+                                dstAlreadyTrashed = true;
+                                return false;
+                            }
+                            return !currentDst.IsFolder
+                                && string.Equals(currentDst.ParentId, dst.ParentFolderId, StringComparison.Ordinal)
+                                && string.Equals(currentDst.Name, dst.Child.Item.Name, StringComparison.Ordinal)
+                                && string.Equals(VersionToken(currentDst), expectedDstVersion, StringComparison.Ordinal);
+                        }).ConfigureAwait(false);
+                    }
+                    catch (StorageConflictException)
+                    {
+                        if (!dstAlreadyTrashed)
+                        {
+                            await RollbackMovedSourceAsync().ConfigureAwait(false);
+                            return false;
+                        }
+                    }
                 }
             }
             else
@@ -2935,7 +3468,30 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     && string.Equals(currentSrc.ParentId, liveSrc.ParentId, StringComparison.Ordinal);
                 if (sourceUnchanged)
                 {
-                    await _api.TrashAsync(liveSrc.Id, cancellationToken).ConfigureAwait(false);
+                    var srcAlreadyTrashed = false;
+                    try
+                    {
+                        await _api.TrashAsync(liveSrc.Id, cancellationToken, async ct =>
+                        {
+                            var retrySrc = await _api.GetIncludingTrashAsync(liveSrc.Id, ct).ConfigureAwait(false);
+                            if (retrySrc is null || retrySrc.Trashed)
+                            {
+                                srcAlreadyTrashed = true;
+                                return false;
+                            }
+                            return !retrySrc.IsFolder
+                                && retrySrc.Size == liveSrc.Size
+                                && retrySrc.Version == liveSrc.Version
+                                && string.Equals(retrySrc.Md5Checksum, liveSrc.Md5Checksum, StringComparison.OrdinalIgnoreCase)
+                                && string.Equals(VersionToken(retrySrc), liveSrcVersion, StringComparison.Ordinal)
+                                && string.Equals(retrySrc.ParentId, liveSrc.ParentId, StringComparison.Ordinal)
+                                && string.Equals(retrySrc.Name, liveSrc.Name, StringComparison.Ordinal);
+                        }).ConfigureAwait(false);
+                    }
+                    catch (StorageConflictException)
+                    {
+                        sourceTrashed = srcAlreadyTrashed;
+                    }
                 }
                 else
                 {
@@ -3007,10 +3563,13 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 throw new IOException(Loc.F("コピー先に「{0}」が既に存在します。", destLeaf));
 
             var baseWindowsName = BaseWindowsNameFor(src.Child);
+            var baseNameFits = baseWindowsName.Length <= DriveNameCodec.MaxWindowsNameLength && DriveNameCodec.IsSafeName(baseWindowsName);
+            var canPromoteBaseName = baseNameFits && !destSnapshot.ByWindowsName.ContainsKey(baseWindowsName);
             var preserveDisambiguatedName = src.Child.IsDisambiguated
                 && string.Equals(destLeaf, src.Child.WindowsName, StringComparison.Ordinal)
-                && !destSnapshot.ByWindowsName.ContainsKey(baseWindowsName);
+                && (canPromoteBaseName || !baseNameFits);
 
+            var preExistingDestIds = destSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
             if (!src.Child.Item.IsFolder)
             {
                 string destDriveName;
@@ -3031,12 +3590,12 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                     EnsureCanonicalWindowsName(destLeaf);
                     destDriveName = DriveNameCodec.ToDriveName(destLeaf);
                 }
-                await _api.CopyFileAsync(src.Child.Item.Id, destParentId, destDriveName, src.Child.Item.ModifiedUtc, cancellationToken, src.Child.Item).ConfigureAwait(false);
+                await _api.CopyFileAsync(src.Child.Item.Id, destParentId, destDriveName, src.Child.Item.ModifiedUtc, cancellationToken, src.Child.Item, preExistingDestIds).ConfigureAwait(false);
                 InvalidateDirectory(canonicalDestParent);
                 return true;
             }
 
-            // Folder copy: breadth-first server-side folder creation + files.copy (0 bytes downloaded/uploaded).
+            // Folder copy: breadth-first server-side folder creation + batched ListParentsAsync discovery + files.copy (0 bytes downloaded/uploaded).
             // Copies ALL non-trashed non-shortcut Drive children (including Google Docs/Sheets/Slides) regardless of ShowGoogleDocsShortcuts.
             string rootFolderDriveName;
             if (preserveDisambiguatedName)
@@ -3048,41 +3607,46 @@ public sealed class PassthroughDriveBackend : IVaultBackend
                 EnsureCanonicalWindowsName(destLeaf);
                 rootFolderDriveName = DriveNameCodec.ToDriveName(destLeaf);
             }
-            var preExistingDestIds = destSnapshot.Children.Select(c => c.Item.Id).ToHashSet(StringComparer.Ordinal);
             var (rootCopy, rootCreatedDirectly) = await _api.CreateFolderTrackedAsync(destParentId, rootFolderDriveName, cancellationToken, preExistingDestIds).ConfigureAwait(false);
             try
             {
-                var queue = new Queue<(string SrcFolderId, string DstFolderId, int Depth)>();
-                queue.Enqueue((src.Child.Item.Id, rootCopy.Id, 0));
-
-                while (queue.TryDequeue(out var current))
+                var frontier = new List<(string SrcFolderId, string DstFolderId, int Depth)>
                 {
-                    if (current.Depth >= DriveNameCodec.MaxDepth)
-                        throw new PathTooLongException();
+                    (src.Child.Item.Id, rootCopy.Id, 0)
+                };
 
-                    var rawChildren = await _api.ListAsync(current.SrcFolderId, cancellationToken).ConfigureAwait(false);
-                    var createdSubIds = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var child in rawChildren)
+                while (frontier.Count > 0)
+                {
+                    foreach (var node in frontier)
                     {
-                        if (child.Trashed || DriveNameCodec.IsGoogleShortcut(child.MimeType)) continue;
-                        if (child.IsFolder)
+                        if (node.Depth >= DriveNameCodec.MaxDepth)
+                            throw new PathTooLongException();
+                    }
+
+                    var childrenByParent = await _api.ListParentsAsync(frontier.Select(n => n.SrcFolderId).ToArray(), cancellationToken).ConfigureAwait(false);
+                    var nextFrontier = new List<(string SrcFolderId, string DstFolderId, int Depth)>();
+                    foreach (var current in frontier)
+                    {
+                        if (!childrenByParent.TryGetValue(current.SrcFolderId, out var rawChildren))
+                            continue;
+                        var createdChildIds = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (var child in rawChildren)
                         {
-                            var subCopy = await _api.CreateFolderAsync(current.DstFolderId, child.Name, cancellationToken, createdSubIds).ConfigureAwait(false);
-                            createdSubIds.Add(subCopy.Id);
-                            queue.Enqueue((child.Id, subCopy.Id, current.Depth + 1));
-                        }
-                        else
-                        {
-                            try
+                            if (child.Trashed || DriveNameCodec.IsGoogleShortcut(child.MimeType)) continue;
+                            if (child.IsFolder)
                             {
-                                await _api.CopyFileAsync(child.Id, current.DstFolderId, child.Name, child.ModifiedUtc, cancellationToken, child).ConfigureAwait(false);
+                                var subCopy = await _api.CreateFolderAsync(current.DstFolderId, child.Name, cancellationToken, createdChildIds).ConfigureAwait(false);
+                                createdChildIds.Add(subCopy.Id);
+                                nextFrontier.Add((child.Id, subCopy.Id, current.Depth + 1));
                             }
-                            catch (DriveApiException ex) when (IsNonCopyableItemError(ex))
+                            else
                             {
-                                Console.Error.WriteLine($"Skipping non-copyable Drive item during folder copy ({(int)ex.StatusCode}): {Windows.AppLog.Describe(ex)}");
+                                var copiedFile = await _api.CopyFileAsync(child.Id, current.DstFolderId, child.Name, child.ModifiedUtc, cancellationToken, child, createdChildIds).ConfigureAwait(false);
+                                createdChildIds.Add(copiedFile.Id);
                             }
                         }
                     }
+                    frontier = nextFrontier;
                 }
             }
             catch
@@ -3103,14 +3667,6 @@ public sealed class PassthroughDriveBackend : IVaultBackend
             _changeLock.Release();
         }
     }
-
-    private static bool IsNonCopyableItemError(DriveApiException ex) =>
-        ex is not DriveLimitException
-        && ex.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.BadRequest
-        && ex.Reason is not ("rateLimitExceeded" or "userRateLimitExceeded" or "sharingRateLimitExceeded"
-            or "storageQuotaExceeded" or "uploadLimitExceeded" or "dailyLimitExceeded")
-        && !(ex.Reason?.Contains("RateLimit", StringComparison.OrdinalIgnoreCase) == true
-            || ex.Reason?.Contains("Quota", StringComparison.OrdinalIgnoreCase) == true);
 
     public async Task<VaultEntry?> CurrentFileAsync(string vaultPath, CancellationToken cancellationToken = default)
     {

@@ -1455,9 +1455,11 @@ public sealed class GoogleApiSetupGuideTests
         Assert.True(match.Success, $"<pre id=\"{promptId}\"> is missing");
         var expected = GoogleApiSetupGuide.PromptFor(lang);
         Assert.Equal(Normalize(expected), Normalize(System.Net.WebUtility.HtmlDecode(match.Groups[1].Value)));
-        // The public guide never points at the private development repository (or the old CryptDrive name).
+        // The public guide never points at the private development repository (intentional shared OAuth naming
+        // such as "CryptDrive / PlainDrive" or "cryptdrive-*" is allowed for sister-app key reuse).
         Assert.DoesNotContain("PlainDrive-dev", html);
-        Assert.DoesNotContain("CryptDrive", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("CryptDrive-dev", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("cryptdrive://", html, StringComparison.OrdinalIgnoreCase);
 
         // Muse runs inside Chrome's sandbox and cannot see local disk paths, so prompts never ask for a full file path.
         Assert.DoesNotContain("フルパス", expected);

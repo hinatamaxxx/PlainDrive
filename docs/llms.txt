@@ -24,17 +24,24 @@
   - Duplicate filename disambiguation using immutable Google Drive `fileId`: the earliest `CreatedTime` (tie-broken by `fileId` ordinal) keeps the plain name, while others get ` (~<id8>)` (extended/numbered on prefix collision); if the plain-named item is deleted/moved/renamed, a remaining duplicate returns to the plain name on the next listing refresh.
   - Optional read-only `.url` shortcut toggle for Google Docs / Sheets / Slides (default OFF; HTTPS-only URL launch).
   - Server-side 0-byte download move/rename/copy applies inside `PlainDrive Explorer` (individual `files.copy` calls; folders copy items sequentially and skip Google Drive shortcuts or items without copy permission, while external app read+write copies perform normal read/write). Deletion never calls permanent `files.delete` and only moves items to Google Drive Trash (`trashed=true`; typically recoverable from Google Drive Trash for 30 days if not permanently emptied and with restore permission).
+- **Safety, Updates & Mechanical Verification (v1.1.12)**:
+  - 2-device concurrent edit conflict-copy rescue (`revisions.list` preventing silent overwrites), post-trash `UntrashAsync` rescue when another device adds files to a folder concurrently, `beforeRetry` version/name/parent re-validation on HTTP 429/5xx retries, Unicode scalar-safe 255 UTF-16 code-unit boundary clamping with `longPathAware` Win32 manifest, real NTFS `USN` comparison via `CfGetPlaceholderInfo`, Store MSIX Virtual USB (`Z:`) custom volume icon via RAM-only synthetic `\autorun.inf` + `\.plaindrive-volume.ico`, and Windows 11 "Windows Update"-style fixed 56px inline Store updater (`IStoreContext3`).
+  - Backed by a 4-layer verification pyramid: **11 pure-math & data-safety Lean 4.37.1 modules** (`formal/*.lean`), dual-config (`DEFAULT` + `STORE_BUILD`) Roslyn CFG dominance & TOCTOU static verifier validated against **37 sabotage mutants**, 100% production-method sharded audit ledger + BFS/DST tests, and real-binary `Kill-9` crash/update recovery + live 2-device Google Drive concurrency verification.
 - **Privacy & Security**: Zero developer servers, zero telemetry or session replay, direct HTTPS to Google APIs (`googleapis.com`, `accounts.google.com`, `oauth2.googleapis.com`). Loopback OAuth binds `http://127.0.0.1:47821` (or an ephemeral loopback port if busy) with CSPRNG `state` + PKCE (`S256`), redirects the browser to `https://hinatamaxxx.github.io/PlainDrive/auth-complete.html` (or local HTML fallback), and returns to the app via `plaindrive://auth-complete`. OAuth tokens and `SyncState` are DPAPI-encrypted locally (`google-client.json`, change-feed cursors, and locked-folder markers are stored as local plain text). On-disk logs redact item names/paths passed to `AppLog.Redacted` as `[item xxxxxxxx]` (and summarize targeted exceptions); e-mail addresses, OAuth tokens, Windows SIDs, and local user profile paths are additionally scrubbed by `SanitizeDiagnosticLine` when copying diagnostic text via the in-app support button.
 
 ## Official Links
 
 - Official Website (12 languages: `ja`, `en`, `zh-Hans`, `zh-Hant`, `ko`, `es`, `pt-BR`, `fr`, `de`, `id`, `th`, `vi`): https://hinatamaxxx.github.io/PlainDrive/
+- Version History / Changelog (12 languages, newest-first `v1.1.12` to `v1.1.5`): https://hinatamaxxx.github.io/PlainDrive/changelog.html
+- Verification Architecture & Safety Proofs (12 languages): https://hinatamaxxx.github.io/PlainDrive/verification.html
 - Usage Guides Index (12 languages): https://hinatamaxxx.github.io/PlainDrive/guides/index.html
 - Google Drive API Setup Guide: https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html
 - Support & Troubleshooting: https://hinatamaxxx.github.io/PlainDrive/support.html
 - Contact Form: https://hinatamaxxx.github.io/PlainDrive/contact.html
 - Privacy Policy: https://hinatamaxxx.github.io/PlainDrive/privacy.html
 - GitHub Repository: https://github.com/hinatamaxxx/PlainDrive
+- Public Verification Guide (VERIFY.md): https://github.com/hinatamaxxx/PlainDrive/blob/main/VERIFY.md
+- Markdown Changelog (CHANGELOG.md): https://github.com/hinatamaxxx/PlainDrive/blob/main/CHANGELOG.md
 
 ## Usage Guides (12 Languages via `?lang=<code>`)
 

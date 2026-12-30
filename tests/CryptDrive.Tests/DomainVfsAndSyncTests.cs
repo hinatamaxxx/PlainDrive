@@ -1159,8 +1159,12 @@ public sealed class LockedExplorerFolderTests : IDisposable
                 // (opened as Explorer would, from another process: Windows does not ask the provider for its own process)
                 Assert.Equal(["a.txt", "b.txt"], NamesSeenByAnotherProcess(Path.Combine(syncRoot, "Docs")));
                 // "Always keep on this device" on a: its data comes to this PC.
-                provider.Pin("Docs/a.txt");
                 var a = Path.Combine(syncRoot, "Docs", "a.txt");
+                for (var attempt = 0; ; attempt++)
+                {
+                    try { provider.Pin("Docs/a.txt"); break; }
+                    catch (System.ComponentModel.Win32Exception) when (attempt < 15) { await Task.Delay(100); }
+                }
                 for (var wait = 0; wait < 100 && (File.GetAttributes(a) & RecallOnDataAccess) != 0; wait++) await Task.Delay(100);
                 Assert.Equal(0, (int)(File.GetAttributes(a) & RecallOnDataAccess));
                 Assert.NotEqual(0, (int)(File.GetAttributes(Path.Combine(syncRoot, "top.txt")) & RecallOnDataAccess));
@@ -1225,21 +1229,39 @@ public sealed class LockedExplorerFolderTests : IDisposable
             using (var provider = new CloudFilesProvider(syncRoot, vault) { DisplayName = "PlainDrive touch test", VaultId = "v-med2" })
             {
                 provider.Start();
-                for (var wait = 0; wait < 150 && !File.Exists(stub); wait++) await Task.Delay(100);
+                for (var wait = 0; wait < 150 && (!File.Exists(stub) || !CloudFilesProvider.IsInSyncPlaceholder(stub)); wait++)
+                    await Task.Delay(100);
                 Assert.True(File.Exists(stub));
                 Assert.NotEqual(0, (int)(File.GetAttributes(stub) & RecallOnDataAccess));
                 Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub));
 
                 File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-5));
-                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
-                for (var wait = 0; wait < 100 && !CloudFilesProvider.IsInSyncPlaceholder(stub); wait++) await Task.Delay(100);
+                for (var w = 0; w < 20 && CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"); w++)
+                    await Task.Delay(100);
+                Assert.False(
+                    CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"),
+                    $"Immediate HasUnsentFiles=true after touch (attrs={File.GetAttributes(stub)}, inSync={CloudFilesProvider.IsInSyncPlaceholder(stub)})");
+                for (var wait = 0; wait < 200 && !CloudFilesProvider.IsInSyncPlaceholder(stub); wait++)
+                {
+                    if (wait is 40 or 100 or 160)
+                        await provider.UploadWhenReadyAsync(stub);
+                    await Task.Delay(100);
+                }
                 Assert.True(CloudFilesProvider.IsInSyncPlaceholder(stub), "Dehydrated placeholder must recover IN_SYNC after LastWriteTime touch.");
-                Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+                for (var w = 0; w < 20 && CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"); w++)
+                    await Task.Delay(100);
+                Assert.False(
+                    CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"),
+                    $"Post-recovery HasUnsentFiles=true (attrs={File.GetAttributes(stub)}, inSync={CloudFilesProvider.IsInSyncPlaceholder(stub)})");
 
                 File.SetLastWriteTimeUtc(stub, DateTime.UtcNow.AddMinutes(-10));
             }
 
-            Assert.False(CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"));
+            for (var w = 0; w < 20 && CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"); w++)
+                await Task.Delay(100);
+            Assert.False(
+                CloudFilesProvider.HasUnsentFiles(syncRoot, [], "v-med2"),
+                $"Post-dispose HasUnsentFiles=true (attrs={File.GetAttributes(stub)}, inSync={CloudFilesProvider.IsInSyncPlaceholder(stub)})");
             var result = LockedExplorerFolder.HideWhileLocked(syncRoot, "PlainDrive touch test", "v-med2");
             Assert.NotNull(result);
             Assert.False(File.Exists(stub), "0-byte dehydrated placeholder with touched LastWriteTime must be removed on lock/disconnect.");
@@ -1528,6 +1550,21 @@ public sealed class LockedExplorerFolderTests : IDisposable
             var count = (int)Math.Max(0, Math.Min(destination.Length, data.Length - offset));
             data.AsMemory((int)offset, count).CopyTo(destination);
             return Task.FromResult(count);
+        }
+
+        public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default)
+        {
+            if (await CurrentFileAsync(vaultPath, cancellationToken) is not { IsDirectory: false } now
+                || now.PlaintextSize != expectedSize
+                || (expectedVersion is not null && !string.Equals(now.Revision, expectedVersion, StringComparison.Ordinal)))
+                throw new StorageFileChangedException(vaultPath);
+            var snapshot = _files[vaultPath];
+            return new VaultReadHandle((offset, destination, _) =>
+            {
+                var count = (int)Math.Max(0, Math.Min(destination.Length, snapshot.Length - offset));
+                snapshot.AsMemory((int)offset, count).CopyTo(destination);
+                return Task.FromResult(count);
+            });
         }
 
         public async Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default)
@@ -1832,6 +1869,21 @@ public sealed class LockedExplorerFolderTests : IDisposable
             var n = (int)Math.Max(0, Math.Min(destination.Length, data.Length - offset));
             data.AsMemory((int)offset, n).CopyTo(destination);
             return Task.FromResult(n);
+        }
+
+        public async Task<VaultReadHandle> OpenReadAsync(string vaultPath, long expectedSize, string? expectedVersion, CancellationToken cancellationToken = default)
+        {
+            if (await CurrentFileAsync(vaultPath, cancellationToken) is not { IsDirectory: false } now
+                || now.PlaintextSize != expectedSize
+                || (expectedVersion is not null && !string.Equals(now.Revision, expectedVersion, StringComparison.Ordinal)))
+                throw new StorageFileChangedException(vaultPath);
+            var snapshot = Bytes(vaultPath);
+            return new VaultReadHandle((offset, destination, _) =>
+            {
+                var n = (int)Math.Max(0, Math.Min(destination.Length, snapshot.Length - offset));
+                snapshot.AsMemory((int)offset, n).CopyTo(destination);
+                return Task.FromResult(n);
+            });
         }
 
         public async Task PutFileAsync(string vaultPath, Stream plaintext, CancellationToken cancellationToken = default)

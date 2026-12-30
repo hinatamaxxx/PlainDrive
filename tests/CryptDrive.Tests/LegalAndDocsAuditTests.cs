@@ -289,12 +289,28 @@ public sealed class LegalAndDocsAuditTests
                 strictFiles.Add((relDoc, File.ReadAllText(docPath)));
             }
         }
+        // Shared OAuth setup guides, AI prompts, and technical architecture/changelog/verification docs intentionally
+        // reference sister app "CryptDrive" (unified OAuth naming / shared formal core) or actual C# source filenames
+        // (`CryptDriveWindow.cs`, `CryptDrive.slnx`); user-facing legal/support docs and specs/store-listings/*.json
+        // must remain 100% free of "CryptDrive".
+        var sharedOAuthAndTechDocs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "docs/google-api-setup-guide.html",
+            "docs/google-api-setup-guide.md",
+            "docs/agent-setup-guide.md",
+            "docs/ai-prompts.json",
+            "docs/changelog.html",
+            "docs/verification.html",
+            "docs/architecture.md"
+        };
         var staleTokens = new[] { "CryptDrive", "cryptdrive://", "vault.cryptomator", "masterkey.cryptomator", ".c9r" };
         var staleViolations = new List<string>();
         foreach (var (name, content) in strictFiles)
         {
             foreach (var token in staleTokens)
             {
+                if (token == "CryptDrive" && sharedOAuthAndTechDocs.Contains(name))
+                    continue;
                 if (content.Contains(token, StringComparison.OrdinalIgnoreCase))
                     staleViolations.Add($"{name}: contains stale token '{token}'");
             }

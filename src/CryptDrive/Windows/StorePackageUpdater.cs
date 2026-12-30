@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 
 namespace CryptDrive.Windows;
@@ -42,6 +43,7 @@ public static class StorePackageUpdater
     private static long _appliedTicket;
     private static bool _hasPendingUpdate;
     private static string? _pendingVersion;
+    private static int? _downloadProgressPercent;
     private static bool _applyingUpdate;
     private static bool _initialized;
     private static bool _startupBalloonShown;
@@ -70,6 +72,9 @@ public static class StorePackageUpdater
 
     /// <summary>Target version reported by Windows if newer than <see cref="AppUpdater.CurrentVersion"/>, otherwise null.</summary>
     public static string? PendingVersion { get { lock (Gate) return _pendingVersion; } }
+
+    /// <summary>Current whole-percent download progress (0..100) reported by the Store update operation, or null when idle/indeterminate.</summary>
+    public static int? DownloadProgressPercent { get { lock (Gate) return _downloadProgressPercent; } }
 
     /// <summary>True while an intentional in-app Store package update restart is in progress.</summary>
     public static bool ApplyingUpdate { get { lock (Gate) return _applyingUpdate; } }
@@ -269,6 +274,7 @@ public static class StorePackageUpdater
 
         nint updates = 0;
         nint iterable = 0;
+        nint context3 = 0;
         try
         {
             (updates, iterable) = await FetchUpdateIterableAsync(cancellationToken);
@@ -279,19 +285,25 @@ public static class StorePackageUpdater
             }
 
             var context = await Task.Run(StoreLicense.StoreContextInstance, cancellationToken);
-            if (!StoreLicense.InitializeWithWindow(context, ownerHwnd))
-                return StorePackageUpdateOutcome.NotAvailable;
+            var context3Iid = Abi.StoreContext3Interface;
+            if (Marshal.QueryInterface(context, in context3Iid, out context3) >= 0 && context3 != 0
+                && WinRt.CallForBoolean(context3, Abi.Context3CanSilentlyDownloadStorePackageUpdates, "StoreContext3.CanSilentlyDownloadStorePackageUpdates"))
+            {
+                var silentDownloadOp = WinRt.CallForPointer(
+                    context3,
+                    Abi.Context3TrySilentDownloadStorePackageUpdatesAsync,
+                    iterable,
+                    "StoreContext3.TrySilentDownloadStorePackageUpdatesAsync");
 
-            var downloadOp = WinRt.CallForPointer(
-                context,
-                Abi.ContextRequestDownloadStorePackageUpdatesAsync,
-                iterable,
-                "StoreContext.RequestDownloadStorePackageUpdatesAsync");
+                return await WaitForUpdateOutcomeAsync(
+                    silentDownloadOp,
+                    "StoreContext3.TrySilentDownloadStorePackageUpdatesAsync",
+                    cancellationToken);
+            }
 
-            return await WaitForUpdateOutcomeAsync(
-                downloadOp,
-                "StoreContext.RequestDownloadStorePackageUpdatesAsync",
-                cancellationToken);
+            // Silent download is unavailable on this device/account: skip the separate download prompt
+            // so DownloadAndInstallUpdatesAsync shows at most a single Store confirmation dialog.
+            return StorePackageUpdateOutcome.Completed;
         }
         catch (OperationCanceledException error) when (Cancellation.IsRequested(error, cancellationToken))
         {
@@ -308,6 +320,8 @@ public static class StorePackageUpdater
         }
         finally
         {
+            SetDownloadProgress(null);
+            WinRt.Release(context3);
             WinRt.Release(iterable);
             WinRt.Release(updates);
         }
@@ -357,6 +371,7 @@ public static class StorePackageUpdater
 
         nint updates = 0;
         nint iterable = 0;
+        nint context3 = 0;
         var completedInstall = false;
         try
         {
@@ -368,21 +383,41 @@ public static class StorePackageUpdater
             }
 
             var context = await Task.Run(StoreLicense.StoreContextInstance, cancellationToken);
-            if (!StoreLicense.InitializeWithWindow(context, ownerHwnd))
+            var canSilent = false;
+            var context3Iid = Abi.StoreContext3Interface;
+            if (Marshal.QueryInterface(context, in context3Iid, out context3) >= 0 && context3 != 0)
+                canSilent = WinRt.CallForBoolean(context3, Abi.Context3CanSilentlyDownloadStorePackageUpdates, "StoreContext3.CanSilentlyDownloadStorePackageUpdates");
+
+            if (!canSilent && !StoreLicense.InitializeWithWindow(context, ownerHwnd))
                 return StorePackageUpdateOutcome.NotAvailable;
 
             RegisterForUpdateRestart(safeRestartArgs);
 
             SetApplyingUpdate(true);
-            var installOp = WinRt.CallForPointer(
-                context,
-                Abi.ContextRequestDownloadAndInstallStorePackageUpdatesAsync,
-                iterable,
-                "StoreContext.RequestDownloadAndInstallStorePackageUpdatesAsync");
+            nint installOp;
+            string opName;
+            if (canSilent)
+            {
+                opName = "StoreContext3.TrySilentDownloadAndInstallStorePackageUpdatesAsync";
+                installOp = WinRt.CallForPointer(
+                    context3,
+                    Abi.Context3TrySilentDownloadAndInstallStorePackageUpdatesAsync,
+                    iterable,
+                    opName);
+            }
+            else
+            {
+                opName = "StoreContext.RequestDownloadAndInstallStorePackageUpdatesAsync";
+                installOp = WinRt.CallForPointer(
+                    context,
+                    Abi.ContextRequestDownloadAndInstallStorePackageUpdatesAsync,
+                    iterable,
+                    opName);
+            }
 
             var mapped = await WaitForUpdateOutcomeAsync(
                 installOp,
-                "StoreContext.RequestDownloadAndInstallStorePackageUpdatesAsync",
+                opName,
                 cancellationToken);
             if (mapped == StorePackageUpdateOutcome.Completed)
             {
@@ -407,8 +442,10 @@ public static class StorePackageUpdater
         finally
         {
             SetApplyingUpdate(false);
+            SetDownloadProgress(null);
             if (!completedInstall)
                 RegisterForUpdateRestart("tray");
+            WinRt.Release(context3);
             WinRt.Release(iterable);
             WinRt.Release(updates);
         }
@@ -449,26 +486,66 @@ public static class StorePackageUpdater
         string name,
         CancellationToken cancellationToken)
     {
-        // Always pass CancellationToken.None to Task.Run so WaitForPointerWithProgress always owns & releases operation.
-        var state = await Task.Run(() =>
+        var progressHandler = CreateProgressHandler(status => SetDownloadProgress(ProgressPercentFromStatus(status)));
+        try
         {
-            var result = WinRt.WaitForPointerWithProgress(
-                operation,
-                TimeSpan.FromHours(1),
-                cancellationToken,
-                name);
-            try
+            // Always pass CancellationToken.None to Task.Run so WaitForPointerWithProgress always owns & releases operation.
+            var state = await Task.Run(() =>
             {
-                if (result == 0) return 5; // OtherError
-                return WinRt.CallForInt32(result, Abi.StorePackageUpdateResultOverallState, "StorePackageUpdateResult.OverallState");
-            }
-            finally
-            {
-                WinRt.Release(result);
-            }
-        }, CancellationToken.None);
-        return MapUpdateState(state);
+                var result = WinRt.WaitForPointerWithProgress(
+                    operation,
+                    TimeSpan.FromHours(1),
+                    cancellationToken,
+                    name,
+                    progressHandler);
+                try
+                {
+                    if (result == 0) return 5; // OtherError
+                    return WinRt.CallForInt32(result, Abi.StorePackageUpdateResultOverallState, "StorePackageUpdateResult.OverallState");
+                }
+                finally
+                {
+                    WinRt.Release(result);
+                }
+            }, CancellationToken.None);
+            return MapUpdateState(state);
+        }
+        finally
+        {
+            WinRt.Release(progressHandler);
+            SetDownloadProgress(null);
+        }
     }
+
+    internal static int? ProgressPercentFromStatus(StorePackageUpdateStatusAbi status)
+    {
+        if (double.IsFinite(status.TotalDownloadProgress) && status.TotalDownloadProgress >= 0.0)
+        {
+            if (status.TotalDownloadProgress > 0.0)
+                return Math.Clamp((int)Math.Round(status.TotalDownloadProgress * 100.0), 0, 100);
+            if (status.PackageDownloadSizeInBytes > 0 && status.PackageBytesDownloaded > 0)
+                return Math.Clamp((int)Math.Round(status.PackageBytesDownloaded * 100.0 / status.PackageDownloadSizeInBytes), 0, 100);
+            return 0;
+        }
+        return null;
+    }
+
+    internal static void SetDownloadProgress(int? percent)
+    {
+        var clamped = percent is { } value ? Math.Clamp(value, 0, 100) : (int?)null;
+        bool changed;
+        SynchronizationContext? context;
+        lock (Gate)
+        {
+            changed = _downloadProgressPercent != clamped;
+            _downloadProgressPercent = clamped;
+            context = _context;
+        }
+        if (changed) Raise(context, () => Changed?.Invoke());
+    }
+
+    internal static nint CreateProgressHandler(Action<StorePackageUpdateStatusAbi> onProgress) =>
+        WinRtStoreUpdateProgressHandler.Create(Abi.StorePackageUpdateProgressHandler, onProgress);
 
     internal static StorePackageUpdateOutcome MapUpdateState(int overallState) => overallState switch
     {
@@ -608,6 +685,7 @@ public static class StorePackageUpdater
             _appliedTicket = Interlocked.Increment(ref _stateTicket);
             _hasPendingUpdate = false;
             _pendingVersion = null;
+            _downloadProgressPercent = null;
             _applyingUpdate = false;
             _initialized = false;
             _startupBalloonShown = false;
@@ -693,6 +771,19 @@ public static class StorePackageUpdater
         public const int ContextRequestDownloadStorePackageUpdatesAsync = WinRt.FirstMethod + 18;
         public const int ContextRequestDownloadAndInstallStorePackageUpdatesAsync = WinRt.FirstMethod + 19;
 
+        // IStoreContext3 {e26226ca-1a01-4730-85a6-ecc896e4ae38}:
+        // +0 get_CanSilentlyDownloadStorePackageUpdates, +1 TrySilentDownloadStorePackageUpdatesAsync,
+        // +2 TrySilentDownloadAndInstallStorePackageUpdatesAsync.
+        public static readonly Guid StoreContext3Interface = new("e26226ca-1a01-4730-85a6-ecc896e4ae38");
+        public const int Context3CanSilentlyDownloadStorePackageUpdates = WinRt.FirstMethod;
+        public const int Context3TrySilentDownloadStorePackageUpdatesAsync = WinRt.FirstMethod + 1;
+        public const int Context3TrySilentDownloadAndInstallStorePackageUpdatesAsync = WinRt.FirstMethod + 2;
+
+        // IAsyncOperationProgressHandler<StorePackageUpdateResult*, StorePackageUpdateStatus>
+        // {961260f1-7352-5edf-9666-1f9a0a8ee477}: slot 3 Invoke(asyncInfo, StorePackageUpdateStatus).
+        public static readonly Guid StorePackageUpdateProgressHandler = new("961260f1-7352-5edf-9666-1f9a0a8ee477");
+        public const int AsyncOperationWithProgressPutProgress = WinRt.AsyncOperationWithProgressPutProgress;
+
         // IVectorView<StorePackageUpdate> {971c3ea6-4388-5a38-ae13-4929b6d6d780}:
         // +0 GetAt(uint index, IStorePackageUpdate**), +1 get_Size(uint*).
         public static readonly Guid StorePackageUpdateVectorView = new("971c3ea6-4388-5a38-ae13-4929b6d6d780");
@@ -743,5 +834,89 @@ public static class StorePackageUpdater
         // IPackageId {1adb665e-37c7-4790-9980-dd7ae74e8bb2}: +0 get_Name, +1 get_Version(PackageVersion*).
         public static readonly Guid PackageIdInterface = new("1adb665e-37c7-4790-9980-dd7ae74e8bb2");
         public const int PackageIdVersion = WinRt.FirstMethod + 1;
+    }
+
+    /// <summary>C ABI layout of <c>Windows.Services.Store.StorePackageUpdateStatus</c> (48 bytes on x64).</summary>
+    [StructLayout(LayoutKind.Sequential)]
+    internal struct StorePackageUpdateStatusAbi
+    {
+        public nint PackageFamilyName;
+        public ulong PackageDownloadSizeInBytes;
+        public ulong PackageBytesDownloaded;
+        public double PackageDownloadProgress;
+        public double TotalDownloadProgress;
+        public int PackageUpdateState;
+    }
+
+    /// <summary>
+    /// Hand-built agile COM handler for <c>IAsyncOperationProgressHandler&lt;StorePackageUpdateResult*, StorePackageUpdateStatus&gt;</c>.
+    /// </summary>
+    private static unsafe class WinRtStoreUpdateProgressHandler
+    {
+        private struct Instance
+        {
+            public void** Table;
+            public int References;
+            public nint Action;
+            public Guid DelegateId;
+        }
+
+        private static readonly void** Table = CreateTable();
+
+        private static void** CreateTable()
+        {
+            var table = (void**)NativeMemory.Alloc(4, (nuint)sizeof(void*));
+            table[0] = (delegate* unmanaged[Stdcall]<Instance*, Guid*, nint*, int>)&QueryInterface;
+            table[1] = (delegate* unmanaged[Stdcall]<Instance*, uint>)&AddRef;
+            table[2] = (delegate* unmanaged[Stdcall]<Instance*, uint>)&Release;
+            table[3] = (delegate* unmanaged[Stdcall]<Instance*, nint, StorePackageUpdateStatusAbi, int>)&Invoke;
+            return table;
+        }
+
+        public static nint Create(Guid delegateId, Action<StorePackageUpdateStatusAbi> action)
+        {
+            var instance = (Instance*)NativeMemory.Alloc((nuint)sizeof(Instance));
+            instance->Table = Table;
+            instance->References = 1;
+            instance->Action = GCHandle.ToIntPtr(GCHandle.Alloc(action));
+            instance->DelegateId = delegateId;
+            return (nint)instance;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static int QueryInterface(Instance* self, Guid* iid, nint* result)
+        {
+            if (*iid == WinRt.IUnknown || *iid == WinRt.IAgileObject || *iid == self->DelegateId)
+            {
+                Interlocked.Increment(ref self->References);
+                *result = (nint)self;
+                return 0;
+            }
+            *result = 0;
+            return unchecked((int)0x80004002); // E_NOINTERFACE
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static uint AddRef(Instance* self) => (uint)Interlocked.Increment(ref self->References);
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static uint Release(Instance* self)
+        {
+            var left = Interlocked.Decrement(ref self->References);
+            if (left == 0)
+            {
+                GCHandle.FromIntPtr(self->Action).Free();
+                NativeMemory.Free(self);
+            }
+            return (uint)left;
+        }
+
+        [UnmanagedCallersOnly(CallConvs = [typeof(CallConvStdcall)])]
+        private static int Invoke(Instance* self, nint asyncInfo, StorePackageUpdateStatusAbi status)
+        {
+            try { ((Action<StorePackageUpdateStatusAbi>)GCHandle.FromIntPtr(self->Action).Target!)(status); }
+            catch (Exception error) { Console.Error.WriteLine($"Store update progress handler failed: {AppLog.Describe(error)}"); }
+            return 0;
+        }
     }
 }

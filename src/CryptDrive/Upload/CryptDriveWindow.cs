@@ -305,7 +305,7 @@ public sealed partial class CryptDriveWindow : Window
         });
         StoreLicense.Changed += licenseChanged;
         Closed += (_, _) => StoreLicense.Changed -= licenseChanged;
-        Action storeUpdateChanged = () => Dispatcher.BeginInvoke(RefreshInBackground);
+        Action storeUpdateChanged = () => Dispatcher.BeginInvoke(OnStorePackageUpdaterChanged);
         StorePackageUpdater.Changed += storeUpdateChanged;
         Closed += (_, _) => StorePackageUpdater.Changed -= storeUpdateChanged;
         // Back and forward through the pages, as in a browser: the mouse's side buttons, Alt+← and Alt+→.
@@ -334,9 +334,11 @@ public sealed partial class CryptDriveWindow : Window
         Closed += (_, _) =>
         {
             _closePolicy = WindowClosePolicy.Closed;
+            CancelStoreUpdatePreview();
             _activityTimer.Stop();
             _powerGuard.Dispose();
         };
+        ConsumeInAppUpdateCompletion();
         Refresh();
         UpdateActivity();
     }
@@ -1702,6 +1704,13 @@ public sealed partial class CryptDriveWindow : Window
     private void RememberDismissedSisterClient(string clientId)
     {
         if (string.IsNullOrWhiteSpace(clientId)) return;
+#if !STORE_BUILD
+        if (Google.GoogleAuth.IsSisterPreviewActive)
+        {
+            _settings = _settings with { DismissedSisterClientId = clientId };
+            return;
+        }
+#endif
         try { _settings = AppSettings.Update(s => s with { DismissedSisterClientId = clientId }); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
@@ -1713,6 +1722,13 @@ public sealed partial class CryptDriveWindow : Window
     private void ClearDismissedSisterClient()
     {
         if (string.IsNullOrEmpty(_settings.DismissedSisterClientId)) return;
+#if !STORE_BUILD
+        if (Google.GoogleAuth.IsSisterPreviewActive)
+        {
+            _settings = _settings with { DismissedSisterClientId = "" };
+            return;
+        }
+#endif
         try { _settings = AppSettings.Update(s => s with { DismissedSisterClientId = "" }); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

@@ -602,6 +602,9 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
 
     public byte[] ReadAllBytes(string path) => File.ReadAllBytes(Full(path));
 
+    private static bool IsUnreadableVersion(string? version) =>
+        version is not null && (version == "?" || version.EndsWith(":?", StringComparison.Ordinal));
+
     /// <summary>
     /// One handle for the whole reading (FileShare.Read: no one writes to, replaces or deletes the file meanwhile). Its
     /// revision is a number of this opening alone: nothing read through another opening is ever taken for it.
@@ -610,13 +613,25 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
     {
         cancellationToken.ThrowIfCancellationRequested();
         Microsoft.Win32.SafeHandles.SafeFileHandle handle;
-        try { handle = File.OpenHandle(Full(path), FileMode.Open, FileAccess.Read, FileShare.Read, FileOptions.Asynchronous); }
+        try { handle = CryptDrive.Windows.FileHandles.Open(Full(path), CryptDrive.Windows.FileHandles.GenericRead, FileShare.Read); }
         catch (DirectoryNotFoundException) { throw new FileNotFoundException(Loc.T("ドライブにファイルがありません。"), path); }
         try
         {
-            // (the version chosen, compared on the very handle the reading is made through: its id, length, time and bytes)
-            if (expectedVersion is not null && VersionOn(handle).Version != expectedVersion) throw new StorageFileChangedException(path);
-            var id = CryptDrive.Windows.FileHandles.TryIdentity(handle)?.ToString() ?? "noid";
+            var (attributes, tag) = CryptDrive.Windows.FileHandles.AttributeTag(handle);
+            if ((attributes & CryptDrive.Windows.FileHandles.AttributeDirectory) != 0
+                || CryptDrive.Windows.FileHandles.IsForeignReparse(tag))
+            {
+                throw new StorageFileChangedException(path);
+            }
+            // (the version chosen, compared on the very handle the reading is made through: its id, length, time and bytes;
+            // three-valued ':?' / '?' unreadable versions never match)
+            var (identity, version, content) = VersionOn(handle);
+            if (expectedVersion is not null
+                && (content is null || IsUnreadableVersion(expectedVersion) || IsUnreadableVersion(version) || version != expectedVersion))
+            {
+                throw new StorageFileChangedException(path);
+            }
+            var id = identity ?? "noid";
             var session = new LocalReadSession(path, handle, id, $"local:{id}:{Guid.NewGuid():N}", RandomAccess.GetLength(handle));
             return Task.FromResult<IStorageReadSession>(session);
         }
@@ -717,6 +732,8 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
             }
             // (the folder the file is in, held so it is neither renamed nor replaced meanwhile, and the one expected)
             using var parent = CryptDrive.Windows.FileHandles.Open(folder, CryptDrive.Windows.FileHandles.ReadAttributes, FileShare.Read | FileShare.Write, directory: true);
+            if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(parent).ReparseTag))
+                return new MutationResult(MutationOutcome.Conflict, Detail: "reparse folder");
             if (expected?.ParentId is { } parentId && CryptDrive.Windows.FileHandles.TryIdentity(parent)?.ToString() != parentId) return new MutationResult(MutationOutcome.Conflict, Detail: "another folder");
             if (expected is not null)
             {
@@ -737,12 +754,17 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
     /// <summary>
     /// Whether the file the handle is open on is the object <paramref name="expected"/> names, in its version: its id,
     /// and its length, time and the SHA-256 of its bytes, all read on that handle (no one writes to it while it is held).
+    /// Foreign reparse points and unreadable three-valued (<c>:?</c> / <c>?</c>) versions never match.
     /// </summary>
     private static bool Matches(Microsoft.Win32.SafeHandles.SafeFileHandle handle, StorageTarget expected)
     {
-        var (identity, version, _) = VersionOn(handle);
+        if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(handle).ReparseTag))
+            return false;
+        var (identity, version, content) = VersionOn(handle);
         if (expected.ObjectId is not null && expected.ObjectId != identity) return false;
-        return expected.Version is null || expected.Version == version;
+        if (expected.Version is null) return true;
+        if (content is null || IsUnreadableVersion(expected.Version) || IsUnreadableVersion(version)) return false;
+        return expected.Version == version;
     }
 
     public async Task<MutationResult> MutateAsync(StorageTarget expected, StorageMutation change, CancellationToken cancellationToken)
@@ -755,12 +777,18 @@ public sealed class LocalVaultStorage(string folder) : IVaultStorage
         try { parent = CryptDrive.Windows.FileHandles.Open(Path.GetDirectoryName(full)!, CryptDrive.Windows.FileHandles.ReadAttributes, FileShare.Read | FileShare.Write, directory: true); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return new MutationResult(MutationOutcome.Conflict, Detail: "gone"); }
         using var _ = parent;
+        if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(parent).ReparseTag))
+            return new MutationResult(MutationOutcome.Conflict, Detail: "reparse folder");
         if (expected.ParentId is { } parentId && CryptDrive.Windows.FileHandles.TryIdentity(parent)?.ToString() != parentId) return new MutationResult(MutationOutcome.Conflict, Detail: "another folder");
         Microsoft.Win32.SafeHandles.SafeFileHandle handle;
         try { handle = CryptDrive.Windows.FileHandles.Open(full, CryptDrive.Windows.FileHandles.GenericRead | (change is StorageMutation.SetModifiedTime ? CryptDrive.Windows.FileHandles.WriteAttributes : CryptDrive.Windows.FileHandles.Delete), FileShare.Read, directory); }
         catch (Exception error) when (error is FileNotFoundException or DirectoryNotFoundException) { return new MutationResult(MutationOutcome.Conflict, Detail: "gone"); }
         using (handle)
         {
+            if (CryptDrive.Windows.FileHandles.IsForeignReparse(CryptDrive.Windows.FileHandles.AttributeTag(handle).ReparseTag))
+                return new MutationResult(MutationOutcome.Conflict, Detail: "reparse item");
+            if (directory && expected.Version is not null)
+                return new MutationResult(MutationOutcome.Conflict, Detail: "directory");
             if (!directory && !Matches(handle, expected) || directory && expected.ObjectId is { } id && id != CryptDrive.Windows.FileHandles.TryIdentity(handle)?.ToString())
                 return new MutationResult(MutationOutcome.Conflict, Detail: "changed");
             if (change is StorageMutation.Delete && !directory)

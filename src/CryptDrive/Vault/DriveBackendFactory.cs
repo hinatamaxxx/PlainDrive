@@ -252,6 +252,16 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    private static bool IsUnreadableRevision(string? revision) =>
+        revision is not null && (revision == "?" || revision.EndsWith(":?", StringComparison.Ordinal));
+
+    private static bool MatchesRevision(string? liveRevision, string? expectedRevision)
+    {
+        if (string.IsNullOrEmpty(expectedRevision)) return true;
+        if (IsUnreadableRevision(expectedRevision) || IsUnreadableRevision(liveRevision)) return false;
+        return string.Equals(liveRevision, expectedRevision, StringComparison.Ordinal);
+    }
+
     private static string ComputeFileRevision(string fullPath, long length, DateTime modifiedUtc)
     {
         try
@@ -262,7 +272,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            return $"v:{length}:{modifiedUtc.Ticks}";
+            return $"v:{length}:{modifiedUtc.Ticks}:?";
         }
     }
 
@@ -341,7 +351,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
             if (!string.IsNullOrEmpty(expectedVersion))
             {
                 var current = BuildEntry(normalized, new FileInfo(full));
-                if (!string.Equals(current.Revision, expectedVersion, StringComparison.Ordinal))
+                if (!MatchesRevision(current.Revision, expectedVersion))
                     throw new StorageFileChangedException(normalized);
             }
             return Task.FromResult(new VaultReadHandle(async (offset, dest, ct) =>
@@ -432,7 +442,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
                     if (!File.Exists(full))
                         throw new StorageConflictException(normalized, "target gone");
                     var live = BuildEntry(normalized, new FileInfo(full));
-                    if (!string.IsNullOrEmpty(expected.Revision) && !string.Equals(live.Revision, expected.Revision, StringComparison.Ordinal))
+                    if (!MatchesRevision(live.Revision, expected.Revision))
                         throw new StorageConflictException(normalized, "version mismatch");
                 }
 
@@ -461,7 +471,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
             if (!string.IsNullOrEmpty(expectedVersion))
             {
                 var live = BuildEntry(normalized, new FileInfo(full));
-                if (!string.Equals(live.Revision, expectedVersion, StringComparison.Ordinal))
+                if (!MatchesRevision(live.Revision, expectedVersion))
                     throw new StorageConflictException(normalized, "version mismatch");
             }
             VaultStorage.TrySetLastWriteTimeUtc(full, modifiedUtc);
@@ -546,7 +556,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
                 return Task.FromResult(true);
             }
             var live = BuildEntry(normalized, new FileInfo(full));
-            if (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(live.Revision, expectedVersion, StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(expectedVersion) || !MatchesRevision(live.Revision, expectedVersion))
                 return Task.FromResult(false);
             File.Delete(full);
             Index.Entries.TryRemove(normalized, out _);
@@ -607,7 +617,7 @@ public sealed class LocalFolderPassthroughBackend : IVaultBackend
             if (!File.Exists(srcFull) || !File.Exists(dstFull))
                 return Task.FromResult(false);
             var live = BuildEntry(to, new FileInfo(dstFull));
-            if (!string.IsNullOrEmpty(expectedVersion) && !string.Equals(live.Revision, expectedVersion, StringComparison.Ordinal))
+            if (string.IsNullOrEmpty(expectedVersion) || !MatchesRevision(live.Revision, expectedVersion))
                 return Task.FromResult(false);
             File.Move(srcFull, dstFull, overwrite: true);
             Index.Entries.TryRemove(from, out _);

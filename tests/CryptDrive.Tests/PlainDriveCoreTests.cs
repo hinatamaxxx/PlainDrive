@@ -44,6 +44,7 @@ public sealed partial class PlainDriveCoreTests : IDisposable
             public long Version = 1;
             public string? HeadRevision;
             public readonly Dictionary<string, byte[]> Revisions = new(StringComparer.Ordinal);
+            public readonly Dictionary<string, DateTime> RevisionModifiedUtc = new(StringComparer.Ordinal);
             public bool IsFolder => string.Equals(MimeType, DriveApi.FolderType, StringComparison.Ordinal);
         }
 
@@ -70,6 +71,8 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         public bool ForbidRevisionReads;
         public bool OmitHeadRevision;
         public bool CorruptUploadedMd5;
+        public bool SortRevisionsByModifiedTimeAscending;
+        public long UploadVersionIncrement = 1;
         public Func<HttpRequestMessage, Task>? BeforeRequest;
         public Func<HttpRequestMessage, HttpResponseMessage?>? CustomResponse;
         public Func<HttpRequestMessage, HttpResponseMessage, Task>? AfterRequest;
@@ -135,13 +138,13 @@ public sealed partial class PlainDriveCoreTests : IDisposable
             return node;
         }
 
-        public void OverwriteRemote(string id, byte[] newContent)
+        public void OverwriteRemote(string id, byte[] newContent, DateTime? modifiedUtc = null)
         {
             lock (Nodes)
             {
                 var node = Nodes[id];
                 node.Content = newContent;
-                node.Modified = DateTime.UtcNow;
+                node.Modified = modifiedUtc ?? DateTime.UtcNow;
                 node.Version++;
                 PushRevision(node);
                 Changes.Add(id);
@@ -152,6 +155,7 @@ public sealed partial class PlainDriveCoreTests : IDisposable
         {
             var rev = "rev" + Interlocked.Increment(ref _nextRev);
             node.Revisions[rev] = node.Content.ToArray();
+            node.RevisionModifiedUtc[rev] = node.Modified;
             node.HeadRevision = rev;
         }
 
@@ -276,6 +280,26 @@ public sealed partial class PlainDriveCoreTests : IDisposable
                     return JsonResponse(ToJson(copied));
                 }
 
+                if (path.EndsWith("/revisions", StringComparison.Ordinal) && request.Method == HttpMethod.Get)
+                {
+                    var revFileId = Uri.UnescapeDataString(path.Split('/')[^2]);
+                    if (!Nodes.TryGetValue(revFileId, out var revNode))
+                        return Error(HttpStatusCode.NotFound, "notFound");
+                    if (ForbidRevisionReads)
+                        return Error(HttpStatusCode.Forbidden, "forbidden");
+                    IEnumerable<KeyValuePair<string, byte[]>> orderedRevs = SortRevisionsByModifiedTimeAscending
+                        ? revNode.Revisions.OrderBy(kv => revNode.RevisionModifiedUtc.TryGetValue(kv.Key, out var ts) ? ts : revNode.Modified)
+                        : revNode.Revisions;
+                    var arr = new JsonArray(orderedRevs.Select(kv => (JsonNode)new JsonObject
+                    {
+                        ["id"] = kv.Key,
+                        ["md5Checksum"] = Convert.ToHexString(MD5.HashData(kv.Value)).ToLowerInvariant(),
+                        ["size"] = kv.Value.Length.ToString(),
+                        ["modifiedTime"] = (revNode.RevisionModifiedUtc.TryGetValue(kv.Key, out var ts) ? ts : revNode.Modified).ToString("O")
+                    }).ToArray());
+                    return JsonResponse(new JsonObject { ["revisions"] = arr });
+                }
+
                 string? revision = null;
                 var effectivePath = path;
                 if (effectivePath.IndexOf("/revisions/", StringComparison.Ordinal) is var revIdx and > 0)
@@ -300,7 +324,10 @@ public sealed partial class PlainDriveCoreTests : IDisposable
                     if (revision is not null && !node.Revisions.TryGetValue(revision, out content))
                         return Error(HttpStatusCode.NotFound, "revisionNotFound");
 
-                    var range = request.Headers.Range!.Ranges.Single();
+                    if (request.Headers.Range is null)
+                        return new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(content!) };
+
+                    var range = request.Headers.Range.Ranges.Single();
                     var from = (int)range.From!.Value;
                     if (from >= content!.Length)
                     {
@@ -323,10 +350,10 @@ public sealed partial class PlainDriveCoreTests : IDisposable
                 {
                     var change = JsonNode.Parse(body!)!;
                     if (change["parents"] is not null) return Error(HttpStatusCode.Forbidden, "fieldNotWritable");
-                    if ((bool?)change["trashed"] == true)
+                    if ((bool?)change["trashed"] is { } trashedVal)
                     {
-                        node.Trashed = true;
-                        TrashedIds.Add(node.Id);
+                        node.Trashed = trashedVal;
+                        if (trashedVal) TrashedIds.Add(node.Id);
                     }
                     if ((string?)change["name"] is { } newName) node.Name = newName;
                     if ((string?)change["modifiedTime"] is { } modText)
@@ -448,7 +475,7 @@ public sealed partial class PlainDriveCoreTests : IDisposable
                 var node = Nodes[existingId];
                 node.Content = bytes;
                 if (modified is { } m) node.Modified = m;
-                node.Version++;
+                node.Version += UploadVersionIncrement;
                 PushRevision(node);
                 Changes.Add(node.Id);
                 return node;
@@ -1365,7 +1392,7 @@ public sealed partial class PlainDriveCoreTests : IDisposable
     }
 
     [Fact]
-    public async Task R2_A4_Folder_CopyAsync_skips_forbidden_items_and_trashes_rootCopy_on_fatal_failure()
+    public async Task R2_A4_Folder_CopyAsync_propagates_forbidden_item_errors_and_trashes_rootCopy_on_failure()
     {
         var drive = new FakePassthroughDrive();
         var srcOk = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "SrcOk", id: "srcok1");
@@ -1385,10 +1412,12 @@ public sealed partial class PlainDriveCoreTests : IDisposable
 
         await using var backend = new PassthroughDriveBackend(drive.CreateApi(), "root");
 
-        // 403 Forbidden item is skipped while remaining files copy cleanly.
-        Assert.True(await backend.CopyAsync("SrcOk", "DstOk"));
-        var okList = await backend.ListChildrenNowAsync("DstOk");
-        Assert.Single(okList, e => e.Path == "DstOk/keep.txt");
+        // 403 Forbidden on a child item propagates honestly instead of silently returning true, and rolls back rootCopy.
+        var forbiddenEx = await Assert.ThrowsAsync<DriveApiException>(() => backend.CopyAsync("SrcOk", "DstOk"));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenEx.StatusCode);
+        var okRootList = await backend.ListChildrenNowAsync("");
+        Assert.DoesNotContain(okRootList, e => e.Path == "DstOk");
+        Assert.Contains(drive.Nodes.Values, n => n.Name == "DstOk" && n.Trashed);
 
         // Fatal error (404 on child copy) aborts and trashes the partial rootCopy folder.
         await Assert.ThrowsAsync<DriveApiException>(() => backend.CopyAsync("SrcFail", "DstFail"));
@@ -4816,6 +4845,290 @@ public sealed partial class PlainDriveCoreTests : IDisposable
             Assert.False(f2.Trashed);
             Assert.Equal(f2.Id, await backend.DirectoryObjectIdAsync("F1"));
         }
+    }
+
+    [Fact]
+    public async Task V1_1_12_CE01_through_CE06_and_rescue_invariants_hold()
+    {
+        // CE01: Bijective ToWindowsName stays exact, while ResolveDirectoryItems routes single >255-char items
+        // (e.g. 43x U+0080 -> 258 encoded chars) into pinned <=255-char (~id) alias path.
+        var ce01Raw = new string('\u0080', 43);
+        var ce01Encoded = DriveNameCodec.ToWindowsName(ce01Raw);
+        Assert.Equal(258, ce01Encoded.Length);
+        Assert.Equal(ce01Raw, DriveNameCodec.ToDriveName(ce01Encoded));
+        Assert.False(DriveNameCodec.IsSafeName(ce01Encoded));
+        Assert.False(CloudFilesProvider.IsShowableName(ce01Encoded));
+
+        var ce01Item = new DriveItem("ce01-item-id-99", ce01Raw, false, 10, DateTime.UtcNow, "root", Md5Checksum: "abc");
+        var ce01Resolved = Assert.Single(DriveNameCodec.ResolveDirectoryItems([ce01Item], showGoogleDocsShortcuts: true));
+        Assert.True(ce01Resolved.IsDisambiguated);
+        Assert.InRange(ce01Resolved.WindowsName.Length, 1, DriveNameCodec.MaxWindowsNameLength);
+        Assert.True(DriveNameCodec.IsSafeName(ce01Resolved.WindowsName));
+        Assert.True(CloudFilesProvider.IsShowableName(ce01Resolved.WindowsName));
+
+        // CE02: Two duplicate 255-char items (including surrogate-pair emojis) produce 2 distinct <=255-char safe names with no split surrogates.
+        var emojiBase = string.Concat(Enumerable.Repeat("😀", 125)) + "a.txt"; // 255 UTF-16 code units
+        Assert.Equal(255, emojiBase.Length);
+        var dup1 = new DriveItem("dup-id-11111111", emojiBase, false, 5, DateTime.UtcNow, "root", CreatedUtc: new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var dup2 = new DriveItem("dup-id-22222222", emojiBase, false, 5, DateTime.UtcNow, "root", CreatedUtc: new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
+        var ce02Resolved = DriveNameCodec.ResolveDirectoryItems([dup1, dup2], showGoogleDocsShortcuts: true);
+        Assert.Equal(2, ce02Resolved.Count);
+        Assert.Equal(2, ce02Resolved.Select(r => r.WindowsName).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        foreach (var child in ce02Resolved)
+        {
+            Assert.InRange(child.WindowsName.Length, 1, DriveNameCodec.MaxWindowsNameLength);
+            Assert.True(DriveNameCodec.IsSafeName(child.WindowsName));
+            Assert.True(Rune.TryGetRuneAt(child.WindowsName, 0, out _));
+            Assert.Equal(child.WindowsName, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(child.WindowsName)));
+        }
+
+        // CE03: ConflictNames.Free, AppendSuffixBeforeExtension, TransferQueue.UniqueName, FreeLocalName clamp to <=255 on scalar boundaries.
+        var conflict = ConflictNames.Free(emojiBase, " (このPCで変更 2026-12-30 0102)", _ => false);
+        Assert.InRange(conflict.Length, 1, DriveNameCodec.MaxWindowsNameLength);
+        Assert.True(DriveNameCodec.IsSafeName(conflict));
+        Assert.Equal(conflict, Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(conflict)));
+        var unique = TransferQueue.UniqueName(emojiBase, isDirectory: false, taken: n => string.Equals(n, emojiBase, StringComparison.OrdinalIgnoreCase));
+        Assert.InRange(unique.Length, 1, DriveNameCodec.MaxWindowsNameLength);
+        Assert.True(DriveNameCodec.IsSafeName(unique));
+        var freeLocal = Path.GetFileName(TransferQueue.FreeLocalName(_root, emojiBase, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.Combine(_root, emojiBase) }));
+        Assert.InRange(freeLocal.Length, 1, DriveNameCodec.MaxWindowsNameLength);
+        Assert.True(DriveNameCodec.IsSafeName(freeLocal));
+
+        // CE04: DeleteVersionAsync aborts retry after HTTP 429 when Device B updates v1 -> v2 during retry backoff.
+        {
+            var drive = new FakePassthroughDrive();
+            var target = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "shared.txt", "v1"u8.ToArray(), id: "ce04-file");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var listed = Assert.Single(await backend.ListChildrenNowAsync(""));
+            var patchAttempts = 0;
+            drive.CustomResponse = req =>
+            {
+                if (req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.EndsWith($"/files/{target.Id}", StringComparison.Ordinal))
+                {
+                    patchAttempts++;
+                    if (patchAttempts == 1)
+                    {
+                        drive.OverwriteRemote(target.Id, "v2-from-device-B"u8.ToArray());
+                        return new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+                        {
+                            Content = new StringContent("""{"error":{"message":"rate","errors":[{"reason":"rateLimitExceeded"}]}}""", Encoding.UTF8, "application/json")
+                        };
+                    }
+                }
+                return null;
+            };
+
+            Assert.False(await backend.DeleteVersionAsync("shared.txt", listed.Revision!));
+            Assert.Equal(1, patchAttempts);
+            Assert.False(target.Trashed);
+            Assert.Equal("v2-from-device-B", Encoding.UTF8.GetString(target.Content));
+        }
+
+        // CE05: Three-valued ':?' / '?' unreadable version tokens fail closed on LocalVaultStorage.
+        {
+            var storageDir = Path.Combine(_root, "ce05-storage");
+            Directory.CreateDirectory(storageDir);
+            using var storage = new LocalVaultStorage(storageDir);
+            storage.WriteAllBytes("secret.bin", "payload"u8.ToArray());
+            var entry = storage.Find("secret.bin");
+            Assert.NotNull(entry);
+            var unreadableVersion = $"{entry!.ObjectId}:7:123:?";
+            await Assert.ThrowsAsync<StorageFileChangedException>(() => storage.OpenReadSessionAsync("secret.bin", unreadableVersion, CancellationToken.None));
+            await Assert.ThrowsAsync<StorageFileChangedException>(() => storage.OpenReadSessionAsync("secret.bin", "?", CancellationToken.None));
+            var delResult = await storage.MutateAsync(new StorageTarget("secret.bin", entry.ObjectId, entry.ParentId, "secret.bin", unreadableVersion), new StorageMutation.Delete(), CancellationToken.None);
+            Assert.Equal(MutationOutcome.Conflict, delResult.Outcome);
+            Assert.True(storage.FileExists("secret.bin"));
+        }
+
+        // CE06: ReplaceAsync rolls back src back to a.txt and NEVER trashes dst when dst changes concurrently after UpdateAsync(src).
+        {
+            var drive = new FakePassthroughDrive();
+            var srcNode = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "a.txt", "v1-src"u8.ToArray(), id: "ce06-src");
+            var dstNode = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "b.txt", "v1-dst"u8.ToArray(), id: "ce06-dst");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var entries = await backend.ListChildrenNowAsync("");
+            var dstEntry = Assert.Single(entries, e => e.ObjectId == dstNode.Id);
+
+            var mutatedDst = false;
+            drive.AfterRequest = (req, _) =>
+            {
+                if (!mutatedDst && req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.EndsWith($"/files/{srcNode.Id}", StringComparison.Ordinal))
+                {
+                    mutatedDst = true;
+                    drive.OverwriteRemote(dstNode.Id, "v2-dst-concurrent"u8.ToArray());
+                }
+                return Task.CompletedTask;
+            };
+
+            Assert.False(await backend.ReplaceAsync("a.txt", "b.txt", dstEntry.Revision!));
+            Assert.True(mutatedDst);
+            Assert.False(srcNode.Trashed);
+            Assert.Equal("a.txt", srcNode.Name);
+            Assert.False(dstNode.Trashed);
+            Assert.Equal("b.txt", dstNode.Name);
+            Assert.Equal("v2-dst-concurrent", Encoding.UTF8.GetString(dstNode.Content));
+        }
+
+        // Collaborator in-folder rename protection + Empty-folder post-trash untrash rescue + Post-upload predecessor revision rescue.
+        {
+            var drive = new FakePassthroughDrive();
+            var collabFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "draft.txt", "orig"u8.ToArray(), id: "collab-1");
+            var emptyFolder = drive.AddFolder(FakePassthroughDrive.CanonicalRootId, "RaceEmpty", id: "race-empty");
+            var revFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "doc.txt", "v1"u8.ToArray(), id: "rev-1");
+            await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+            var initial = await backend.ListChildrenNowAsync("");
+            var collabEntry = Assert.Single(initial, e => e.ObjectId == collabFile.Id);
+            var revEntry = Assert.Single(initial, e => e.ObjectId == revFile.Id);
+
+            // Collaborator renames draft.txt -> FINAL_SPEC.txt in same folder: PutVersionAsync & DeleteVersionAsync reject!
+            collabFile.Name = "FINAL_SPEC.txt";
+            await Assert.ThrowsAsync<StorageConflictException>(() => backend.PutVersionAsync("draft.txt", new MemoryStream("stale-write"u8.ToArray()), collabEntry));
+            Assert.False(await backend.DeleteVersionAsync("draft.txt", collabEntry.Revision!));
+            Assert.False(collabFile.Trashed);
+            Assert.Equal("orig", Encoding.UTF8.GetString(collabFile.Content));
+
+            // Empty-folder post-trash untrash rescue: concurrent device adds a child during TrashAsync -> folder is untrashed and returns false!
+            var addedMidTrash = false;
+            drive.AfterRequest = (req, _) =>
+            {
+                if (!addedMidTrash && req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.EndsWith($"/files/{emptyFolder.Id}", StringComparison.Ordinal))
+                {
+                    addedMidTrash = true;
+                    drive.AddFile(emptyFolder.Id, "late-child.txt", "precious"u8.ToArray(), id: "late-1");
+                }
+                return Task.CompletedTask;
+            };
+            Assert.False(await backend.DeleteEmptyDirectoryAsync("RaceEmpty", emptyFolder.Id));
+            Assert.True(addedMidTrash);
+            Assert.False(emptyFolder.Trashed);
+
+            // Post-upload concurrent overwrite rescue via revisions.list: collaborator writes v2 in the upload race window -> rescued as conflict copy!
+            var injectedIntervening = false;
+            drive.AfterRequest = null;
+            drive.BeforeRequest = req =>
+            {
+                if (!injectedIntervening && req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.Contains($"/upload/drive/v3/files/{revFile.Id}", StringComparison.Ordinal))
+                {
+                    injectedIntervening = true;
+                    drive.OverwriteRemote(revFile.Id, "v2-collaborator"u8.ToArray());
+                }
+                return Task.CompletedTask;
+            };
+            await backend.PutFileAsync("doc.txt", new MemoryStream("v3-local"u8.ToArray()));
+            Assert.True(injectedIntervening);
+            var afterRescue = await backend.ListChildrenNowAsync("");
+            Assert.Contains(afterRescue, e => e.Path != "doc.txt" && e.Path.StartsWith("doc (", StringComparison.Ordinal) && e.Path.EndsWith(".txt", StringComparison.Ordinal));
+            var rescuedNode = Assert.Single(drive.Nodes.Values, n => !n.Trashed && n.Id != revFile.Id && n.Name.StartsWith("doc (", StringComparison.Ordinal));
+            Assert.Equal("v2-collaborator", Encoding.UTF8.GetString(rescuedNode.Content));
+        }
+    }
+
+    [Fact]
+    public async Task PostUploadRevisionRescue_ModifiedTimeAscendingHeadAtIndexZero_RescuesOverwrittenDeviceBRevision()
+    {
+        // LIVE-GDRIVE-01 regression: Google Drive v3 revisions.list sorts by client-supplied modifiedTime ascending,
+        // NOT server commit order. When Device A commits an older modifiedTime than Device B's concurrent edit,
+        // Drive places Device A's headRevisionId at index 0 and Device B's overwritten revision at index 2.
+        var drive = new FakePassthroughDrive { SortRevisionsByModifiedTimeAscending = true };
+        var tBase = new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc);
+        var tDeviceBNewer = tBase.AddMinutes(10);
+        var tDeviceAOlder = tBase.AddMinutes(-10);
+
+        var revFile = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "report.txt", "v1-baseline"u8.ToArray(), createdUtc: tBase, id: "rev-mtime-1");
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+        var listed = await backend.ListChildrenNowAsync("");
+        var revEntry = Assert.Single(listed, e => e.ObjectId == revFile.Id);
+
+        var injected = false;
+        drive.BeforeRequest = req =>
+        {
+            if (!injected && req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.Contains($"/upload/drive/v3/files/{revFile.Id}", StringComparison.Ordinal))
+            {
+                injected = true;
+                drive.OverwriteRemote(revFile.Id, "v2-device-b-newer-mtime"u8.ToArray(), modifiedUtc: tDeviceBNewer);
+            }
+            return Task.CompletedTask;
+        };
+
+        await backend.PutVersionAsync("report.txt", new MemoryStream("v3-device-a-older-mtime"u8.ToArray()), expected: revEntry, modifiedUtc: tDeviceAOlder);
+
+        Assert.True(injected);
+        // Verify headRevisionId truly landed at index 0 (oldest modifiedTime) and Device B sits at index 2 (newest).
+        var revisions = await drive.CreateApi().ListRevisionsAsync(revFile.Id, CancellationToken.None);
+        Assert.Equal(3, revisions.Count);
+        Assert.Equal(revFile.HeadRevision, revisions[0].Id);
+        Assert.Equal(Convert.ToHexString(MD5.HashData("v2-device-b-newer-mtime"u8.ToArray())).ToLowerInvariant(), revisions[2].Md5Checksum);
+
+        // Verify Device B's overwritten revision was 100% rescued as a conflict copy with zero data loss.
+        Assert.Equal("v3-device-a-older-mtime", Encoding.UTF8.GetString(revFile.Content));
+        var rescuedNode = Assert.Single(drive.Nodes.Values, n => !n.Trashed && n.Id != revFile.Id && n.Name.StartsWith("report (", StringComparison.Ordinal) && n.Name.EndsWith(".txt", StringComparison.Ordinal));
+        Assert.Equal("v2-device-b-newer-mtime", Encoding.UTF8.GetString(rescuedNode.Content));
+    }
+
+    [Fact]
+    public async Task PostUploadRevisionRescue_SequentialThreeSavesWithVersionJumpAndOlderMtime_CreatesZeroConflictCopies()
+    {
+        // Opus's repro: on real Google Drive v3, a single upload can advance file.version by >= 2.
+        // Normal 1-device sequential saves r1 -> r2 -> r3 (even with r3.ModifiedUtc < r1.ModifiedUtc) must create ZERO conflict copies.
+        var drive = new FakePassthroughDrive
+        {
+            SortRevisionsByModifiedTimeAscending = true,
+            UploadVersionIncrement = 2
+        };
+        var tBase = new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc);
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+
+        var e1 = await backend.PutVersionEntryAsync("seq.txt", new MemoryStream("r1-first"u8.ToArray()), expected: null, modifiedUtc: tBase);
+        Assert.NotNull(e1);
+        var e2 = await backend.PutVersionEntryAsync("seq.txt", new MemoryStream("r2-second"u8.ToArray()), expected: e1, modifiedUtc: tBase.AddMinutes(5));
+        Assert.NotNull(e2);
+        var e3 = await backend.PutVersionEntryAsync("seq.txt", new MemoryStream("r3-third-older-mtime"u8.ToArray()), expected: e2, modifiedUtc: tBase.AddMinutes(-15));
+        Assert.NotNull(e3);
+
+        var live = drive.Nodes.Values.Where(n => !n.Trashed && !n.IsFolder).ToList();
+        var only = Assert.Single(live);
+        Assert.Equal("seq.txt", only.Name);
+        Assert.Equal("r3-third-older-mtime", Encoding.UTF8.GetString(only.Content));
+        Assert.Equal(e3!.ObjectId, only.Id);
+    }
+
+    [Theory]
+    [InlineData(-30, 0, 10, -10)]   // ascending order: [old, A, base, B]
+    [InlineData(-10, 0, -30, 10)]   // ascending order: [B, old, base, A]
+    public async Task PostUploadRevisionRescue_SetSubtraction_RescuesOnlyConcurrentB_NeverHistoricalOld(
+        int oldMinOffset, int baseMinOffset, int bMinOffset, int aMinOffset)
+    {
+        // Astra's repros: old -> base -> B -> A with arbitrary modifiedTime orderings ([old, A, base, B] and [B, old, base, A]).
+        // Exact set subtraction R_post \ (R_pre U {r_own}) must rescue ONLY B and NEVER historical old.
+        var drive = new FakePassthroughDrive { SortRevisionsByModifiedTimeAscending = true };
+        var t0 = new DateTime(2026, 6, 15, 12, 0, 0, DateTimeKind.Utc);
+        var file = drive.AddFile(FakePassthroughDrive.CanonicalRootId, "doc.txt", "v0-old-history"u8.ToArray(), createdUtc: t0.AddMinutes(oldMinOffset), id: "rev-set-1");
+        drive.OverwriteRemote(file.Id, "v1-base"u8.ToArray(), modifiedUtc: t0.AddMinutes(baseMinOffset));
+
+        await using var backend = new PassthroughDriveBackend(drive.CreateApi(), FakePassthroughDrive.CanonicalRootId);
+        var baseEntry = Assert.Single(await backend.ListChildrenNowAsync(""), e => e.ObjectId == file.Id);
+
+        var injected = false;
+        drive.BeforeRequest = req =>
+        {
+            if (!injected && req.Method == HttpMethod.Patch && req.RequestUri!.AbsolutePath.Contains($"/upload/drive/v3/files/{file.Id}", StringComparison.Ordinal))
+            {
+                injected = true;
+                drive.OverwriteRemote(file.Id, "v2-concurrent-b"u8.ToArray(), modifiedUtc: t0.AddMinutes(bMinOffset));
+            }
+            return Task.CompletedTask;
+        };
+
+        await backend.PutVersionAsync("doc.txt", new MemoryStream("v3-local-a"u8.ToArray()), expected: baseEntry, modifiedUtc: t0.AddMinutes(aMinOffset));
+
+        Assert.True(injected);
+        Assert.Equal("v3-local-a", Encoding.UTF8.GetString(file.Content));
+        var conflictCopies = drive.Nodes.Values
+            .Where(n => !n.Trashed && !n.IsFolder && n.Id != file.Id)
+            .ToList();
+        var rescued = Assert.Single(conflictCopies);
+        Assert.Equal("v2-concurrent-b", Encoding.UTF8.GetString(rescued.Content));
+        Assert.DoesNotContain(conflictCopies, n => Encoding.UTF8.GetString(n.Content) == "v0-old-history");
     }
 
     private sealed class DelayedListHandler(Func<Task> onList) : HttpMessageHandler

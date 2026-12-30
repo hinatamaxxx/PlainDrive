@@ -1,8 +1,12 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
 using CryptDrive.Windows;
 
 namespace CryptDrive.Upload;
@@ -407,180 +411,951 @@ public sealed partial class CryptDriveWindow
 
     internal enum StoreUpdateStage { Idle, Checking, Installing }
 
+    internal enum StoreUpdatePhase { Idle, Checking, VerifyingSafety, Downloading, Restarting }
+
+    internal enum StoreUpdateNoticeKind
+    {
+        None,
+        UpToDate,
+        JustUpdated,
+        BlockedByTransfers,
+        BlockedByFilesInUse,
+        CheckUnavailable,
+        CheckFailed,
+        InstallUnavailable,
+        InstallFailed
+    }
+
+    internal readonly record struct StoreUpdateUiState(
+        StoreUpdatePhase Phase = StoreUpdatePhase.Idle,
+        StoreUpdateNoticeKind NoticeKind = StoreUpdateNoticeKind.None,
+        string NoticeDetail = "");
+
     private StoreUpdateStage _storeUpdateStage;
+    private StoreUpdateUiState _updateUiState;
+    private TextBlock? _updateBannerHeadline;
+    private ProgressBar? _updateBannerProgressBar;
+
+#if !STORE_BUILD
+    internal enum UpdatePreviewMode { Off, UpToDate, FullFlow }
+
+    private UpdatePreviewMode _updatePreviewMode;
+    private string? _previewPendingVersion;
+    private int _previewRunId;
+
+    private bool IsUpdatePreviewEnabled => _updatePreviewMode != UpdatePreviewMode.Off && !MsixPackage.HasStoreIdentity && !AppUpdater.IsStoreBuild;
+    private bool HasPendingUpdateForUi => IsUpdatePreviewEnabled ? _previewPendingVersion is not null : StorePackageUpdater.HasPendingUpdate;
+    private string? PendingVersionForUi => IsUpdatePreviewEnabled ? _previewPendingVersion : StorePackageUpdater.PendingVersion;
+
+    private void CancelStoreUpdatePreview()
+    {
+        _previewRunId++;
+        StorePackageUpdater.SetDownloadProgress(null);
+    }
+#else
+    private bool IsUpdatePreviewEnabled => false;
+    private bool HasPendingUpdateForUi => StorePackageUpdater.HasPendingUpdate;
+    private string? PendingVersionForUi => StorePackageUpdater.PendingVersion;
+    private static void CancelStoreUpdatePreview() { }
+#endif
+
+    private bool IsStoreUpdateUiActive => MsixPackage.IsStorePackage || IsUpdatePreviewEnabled;
+
+    /// <summary>Updates the inline banner state directly (used by layout verification and preview transitions).</summary>
+    internal void SetUpdateUiState(StoreUpdateUiState state) => _updateUiState = state;
 
     /// <summary>For unit tests: overrides open-file detection during pre-update safety checks.</summary>
     internal static Func<IEnumerable<VaultProfile>, (VaultProfile Vault, FileInUseInfo File)?>? FindFilesInUseForUpdateTesting;
 
     /// <summary>
-    /// Checks for Microsoft Store package updates via <c>StoreContext.GetAppAndOptionalStorePackageUpdatesAsync</c>.
-    /// When an update is available, immediately enters <see cref="TryInstallStoreUpdateAsync"/>; otherwise notifies the user.
+    /// Consumes a one-shot <see cref="AppSettings.InAppUpdateFromVersion"/> marker persisted right before an intentional
+    /// in-app "更新して再起動" restart: clears the marker, and when the running version is newer, opens on
+    /// <see cref="Page.Updates"/> with the inline completion banner.
+    /// </summary>
+    private void ConsumeInAppUpdateCompletion()
+    {
+        var fromVersion = _settings.InAppUpdateFromVersion;
+        if (string.IsNullOrWhiteSpace(fromVersion)) return;
+        try
+        {
+            _settings = AppSettings.Update(s => s with { InAppUpdateFromVersion = "" });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not clear InAppUpdateFromVersion: {AppLog.Describe(error)}");
+        }
+        if (StorePackageUpdater.IsNewerVersion(AppUpdater.CurrentVersion, fromVersion))
+        {
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.JustUpdated, AppUpdater.CurrentVersion);
+            _page = Page.Updates;
+        }
+    }
+
+    private void OnStorePackageUpdaterChanged()
+    {
+        if (_page == Page.Updates
+            && _updateUiState.Phase == StoreUpdatePhase.Downloading
+            && _updateBannerHeadline is { IsLoaded: true } headline
+            && _updateBannerProgressBar is { IsLoaded: true } bar)
+        {
+            var pct = StorePackageUpdater.DownloadProgressPercent;
+            headline.Text = DownloadingHeadlineText(pct);
+            headline.ToolTip = headline.Text;
+            bar.IsIndeterminate = pct is null;
+            bar.Value = pct ?? 0;
+            return;
+        }
+        RefreshInBackground();
+    }
+
+    private static string DownloadingHeadlineText(int? percent) =>
+        percent is { } value
+            ? Loc.F("更新をダウンロードしています…（{0}%）", value)
+            : Loc.T("更新をダウンロードしています…");
+
+    private static bool IsErrorOrBlockNotice(StoreUpdateNoticeKind kind) => kind is
+        StoreUpdateNoticeKind.BlockedByTransfers or
+        StoreUpdateNoticeKind.BlockedByFilesInUse or
+        StoreUpdateNoticeKind.CheckUnavailable or
+        StoreUpdateNoticeKind.CheckFailed or
+        StoreUpdateNoticeKind.InstallUnavailable or
+        StoreUpdateNoticeKind.InstallFailed;
+
+    private static string CollapseSingleLine(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        return string.Join(" ", text
+            .Replace("\r", " ", StringComparison.Ordinal)
+            .Replace("\n", " ", StringComparison.Ordinal)
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
+    private static string FormatLastUpdateChecked(string utcIso)
+    {
+        if (!string.IsNullOrWhiteSpace(utcIso)
+            && DateTimeOffset.TryParse(utcIso, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            return Loc.F("最終確認: {0}", parsed.ToLocalTime().ToString("yyyy/MM/dd HH:mm", CultureInfo.InvariantCulture));
+        }
+        return Loc.T("最終確認: 未確認");
+    }
+
+    private void SaveLastUpdateCheckedUtc()
+    {
+        var now = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        try { _settings = AppSettings.Update(s => s with { LastUpdateCheckedUtc = now }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not save LastUpdateCheckedUtc: {AppLog.Describe(error)}");
+        }
+    }
+
+    private void PersistInAppUpdatePending(string fromVersion)
+    {
+        var now = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        try
+        {
+            _settings = AppSettings.Update(s => s with
+            {
+                InAppUpdateFromVersion = fromVersion,
+                LastUpdateCheckedUtc = now
+            });
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not save InAppUpdateFromVersion: {AppLog.Describe(error)}");
+        }
+    }
+
+    private void ClearInAppUpdatePending()
+    {
+        try { _settings = AppSettings.Update(s => s with { InAppUpdateFromVersion = "" }); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Console.Error.WriteLine($"Could not clear InAppUpdateFromVersion: {AppLog.Describe(error)}");
+        }
+    }
+
+    private async Task YieldRenderFrameAsync()
+    {
+        if (IsLoaded && IsVisible)
+            await Dispatcher.Yield(DispatcherPriority.Render);
+    }
+
+    private nint ResolveOwnerHwnd(Window? owner)
+    {
+        var hwnd = new WindowInteropHelper(owner ?? this).Handle;
+        return hwnd != 0 ? hwnd : new WindowInteropHelper(this).Handle;
+    }
+
+    /// <summary>
+    /// Checks for Microsoft Store package updates via <c>StoreContext.GetAppAndOptionalStorePackageUpdatesAsync</c>
+    /// using Windows 11 "Windows Update" inline status transitions (zero modal popups).
     /// </summary>
     internal Task CheckAndPromptStoreUpdateAsync() => CheckAndPromptStoreUpdateAsync(null);
 
     internal async Task CheckAndPromptStoreUpdateAsync(Window? ownerWindow)
     {
         if (_storeUpdateStage != StoreUpdateStage.Idle) return;
+#if !STORE_BUILD
+        if (IsUpdatePreviewEnabled)
+        {
+            await RunPreviewCheckAsync();
+            return;
+        }
+#endif
         _storeUpdateStage = StoreUpdateStage.Checking;
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Checking);
+        Refresh();
+        await YieldRenderFrameAsync();
+        var started = Stopwatch.StartNew();
         try
         {
             var result = await StorePackageUpdater.CheckForUpdatesAsync();
-            Refresh();
+            if (StorePackageUpdater.CheckUpdatesForTesting is null)
+            {
+                var remaining = 350 - (int)started.ElapsedMilliseconds;
+                if (remaining > 0) await Task.Delay(remaining);
+            }
             var targetOwner = ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
             if (result.Available)
             {
-                _storeUpdateStage = StoreUpdateStage.Installing;
-                await InstallStoreUpdateCoreAsync(targetOwner);
+                SaveLastUpdateCheckedUtc();
+                if (MsixPackage.IsStorePackage)
+                {
+                    _storeUpdateStage = StoreUpdateStage.Installing;
+                    _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Downloading);
+                    Refresh();
+                    await YieldRenderFrameAsync();
+                    var downloadOutcome = await StorePackageUpdater.DownloadUpdatesOnlyAsync(ResolveOwnerHwnd(targetOwner));
+                    if (downloadOutcome != StorePackageUpdateOutcome.Completed)
+                    {
+                        ApplyStoreUpdateFailureOutcome(downloadOutcome);
+                        return;
+                    }
+                }
+                _updateUiState = default;
                 return;
             }
             if (result.NotAvailable)
             {
-                Dialogs.Message(targetOwner, Loc.T("更新を確認できませんでした"),
-                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"));
+                _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.CheckUnavailable);
                 return;
             }
             if (result.Failed)
             {
-                Dialogs.Message(targetOwner, Loc.T("更新を確認できませんでした"),
-                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"));
+                _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.CheckFailed);
                 return;
             }
-            Dialogs.Message(targetOwner, Loc.T("更新"), Loc.T("最新バージョンをお使いです。"));
+            SaveLastUpdateCheckedUtc();
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.UpToDate);
         }
-        finally { _storeUpdateStage = StoreUpdateStage.Idle; }
+        finally
+        {
+            _storeUpdateStage = StoreUpdateStage.Idle;
+            if (_updateUiState.Phase != StoreUpdatePhase.Idle)
+                _updateUiState = _updateUiState with { Phase = StoreUpdatePhase.Idle };
+            StorePackageUpdater.SetDownloadProgress(null);
+            Refresh();
+        }
     }
 
     /// <summary>
-    /// Shared pre-update safety check and Store package update launcher:
-    /// refuses while transfers are active or drive files are open in other programs, confirms restart (connected drives
-    /// reconnect automatically after restart), downloads updates in Phase 1 while protected, re-verifies transfers and
-    /// open files after download, registers <c>"gui"</c> or <c>"tray"</c> with <c>RegisterApplicationRestart</c>, and
-    /// invokes <see cref="StorePackageUpdater.DownloadAndInstallUpdatesAsync"/>.
+    /// Shared pre-update safety check and Store package update launcher (inline Windows Update UX, zero modal popups):
+    /// refuses while transfers are active or drive files are open in other programs, downloads/stages updates in Phase 1
+    /// while protected, re-verifies transfers and open files after download, persists <see cref="AppSettings.InAppUpdateFromVersion"/>,
+    /// registers <c>"gui"</c> or <c>"tray"</c> with <c>RegisterApplicationRestart</c>, and invokes
+    /// <see cref="StorePackageUpdater.DownloadAndInstallUpdatesAsync"/>.
     /// </summary>
     internal Task<bool> TryInstallStoreUpdateAsync() => TryInstallStoreUpdateAsync(null);
 
     internal async Task<bool> TryInstallStoreUpdateAsync(Window? ownerWindow)
     {
         if (_storeUpdateStage != StoreUpdateStage.Idle) return false;
+#if !STORE_BUILD
+        if (IsUpdatePreviewEnabled)
+            return await RunPreviewInstallAsync();
+#endif
         _storeUpdateStage = StoreUpdateStage.Installing;
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.VerifyingSafety);
+        Refresh();
+        await YieldRenderFrameAsync();
         try
         {
             return await InstallStoreUpdateCoreAsync(ownerWindow);
         }
-        finally { _storeUpdateStage = StoreUpdateStage.Idle; }
+        finally
+        {
+            _storeUpdateStage = StoreUpdateStage.Idle;
+            if (_updateUiState.Phase != StoreUpdatePhase.Idle)
+                _updateUiState = _updateUiState with { Phase = StoreUpdatePhase.Idle };
+            StorePackageUpdater.SetDownloadProgress(null);
+            Refresh();
+        }
     }
 
     private async Task<bool> InstallStoreUpdateCoreAsync(Window? ownerWindow)
     {
-            Window? ResolveOwner() => ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
-            var targetOwner = ResolveOwner();
-            if (Busy || HasUnfinishedTransfers)
-            {
-                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
-                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
-                return false;
-            }
+        Window? ResolveOwner() => ownerWindow is { IsLoaded: true, IsVisible: true } ? ownerWindow : DialogOwner;
+        var targetOwner = ResolveOwner();
 
-            var findFilesInUse = FindFilesInUseForUpdateTesting ?? VaultFilesInUse.FindInAnyVault;
-            var connectedBefore = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
-            if (await Task.Run(() => findFilesInUse(connectedBefore)) is var (_, open))
-            {
-                Dialogs.Message(targetOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(open));
-                return false;
-            }
-
-            if (!Dialogs.Confirm(
-                    targetOwner,
-                    Loc.T("PlainDrive を更新して再起動しますか？"),
-                    Loc.T("Microsoft Store の更新を適用するため、PlainDrive を一度終了して自動で再起動します。"),
-                    Loc.T("更新して再起動"),
-                    cancelFirst: true,
-                    cancelText: Loc.T("あとで")))
-                return false;
-
-            if (Busy || HasUnfinishedTransfers)
-            {
-                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
-                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
-                return false;
-            }
-
-            nint ResolveOwnerHwnd(Window? owner)
-            {
-                var hwnd = new WindowInteropHelper(owner ?? this).Handle;
-                return hwnd != 0 ? hwnd : new WindowInteropHelper(this).Handle;
-            }
-
-            // Phase 1: Download and stage the update package while PlainDrive remains open and protected.
-            if (MsixPackage.IsStorePackage)
-            {
-                var downloadOutcome = await StorePackageUpdater.DownloadUpdatesOnlyAsync(ResolveOwnerHwnd(targetOwner));
-                targetOwner = ResolveOwner();
-                if (downloadOutcome != StorePackageUpdateOutcome.Completed)
-                {
-                    Refresh();
-                    return HandleStoreUpdateFailureOutcome(targetOwner, downloadOutcome);
-                }
-            }
-
-            // Phase 2: Post-download safety verification (transfers + open files + re-checking transfers right after scan).
-            if (Busy || HasUnfinishedTransfers)
-            {
-                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
-                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
-                return false;
-            }
-            var connectedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
-            if (await Task.Run(() => findFilesInUse(connectedAfter)) is var (_, openAfter))
-            {
-                Dialogs.Message(targetOwner, Loc.T("ファイルが使用中です"), VaultFilesInUse.OperationBlockedMessage(openAfter));
-                return false;
-            }
-            if (Busy || HasUnfinishedTransfers)
-            {
-                Dialogs.Message(targetOwner, Loc.T("転送中のため更新できません"),
-                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"));
-                return false;
-            }
-
-            // Phase 3: Install staged package and restart cleanly.
-            var restartArgs = StorePackageUpdater.ResolveRestartCommandLine(IsVisible, ExplorerWindows.Count);
-            var ownerHwnd = ResolveOwnerHwnd(targetOwner);
-            var outcome = await StorePackageUpdater.DownloadAndInstallUpdatesAsync(ownerHwnd, restartArgs);
-            Refresh();
-            if (outcome == StorePackageUpdateOutcome.Completed)
-                return true;
-            return HandleStoreUpdateFailureOutcome(ResolveOwner(), outcome);
-    }
-
-    private static bool HandleStoreUpdateFailureOutcome(Window? targetOwner, StorePackageUpdateOutcome outcome)
-    {
-        switch (outcome)
+        if (Busy || HasUnfinishedTransfers)
         {
-            case StorePackageUpdateOutcome.NoUpdates:
-                Dialogs.Message(targetOwner, Loc.T("更新"), Loc.T("最新バージョンをお使いです。"));
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.BlockedByTransfers);
+            return false;
+        }
+
+        var findFilesInUse = FindFilesInUseForUpdateTesting ?? VaultFilesInUse.FindInAnyVault;
+        var connectedBefore = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
+        if (await Task.Run(() => findFilesInUse(connectedBefore)) is var (_, open))
+        {
+            _updateUiState = new StoreUpdateUiState(
+                StoreUpdatePhase.Idle,
+                StoreUpdateNoticeKind.BlockedByFilesInUse,
+                CollapseSingleLine(VaultFilesInUse.OperationBlockedMessage(open)));
+            return false;
+        }
+
+        if (Busy || HasUnfinishedTransfers)
+        {
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.BlockedByTransfers);
+            return false;
+        }
+
+        // Phase 1: Download and stage the update package while PlainDrive remains open and protected.
+        if (MsixPackage.IsStorePackage)
+        {
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Downloading);
+            Refresh();
+            await YieldRenderFrameAsync();
+            var downloadOutcome = await StorePackageUpdater.DownloadUpdatesOnlyAsync(ResolveOwnerHwnd(targetOwner));
+            targetOwner = ResolveOwner();
+            if (downloadOutcome != StorePackageUpdateOutcome.Completed)
+            {
+                ApplyStoreUpdateFailureOutcome(downloadOutcome);
                 return false;
-            case StorePackageUpdateOutcome.Canceled:
-                return false;
-            case StorePackageUpdateOutcome.NotAvailable:
-                Dialogs.Message(targetOwner, Loc.T("更新を完了できませんでした"),
-                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"));
-                return false;
-            default:
-                Dialogs.Message(targetOwner, Loc.T("更新を完了できませんでした"),
-                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"));
-                return false;
+            }
+        }
+
+        // Phase 2: Post-download safety verification (transfers + open files + re-checking transfers right after scan).
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.VerifyingSafety);
+        Refresh();
+        if (Busy || HasUnfinishedTransfers)
+        {
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.BlockedByTransfers);
+            return false;
+        }
+        var connectedAfter = AppSettings.Load().Vaults.Where(NativeUnlock.IsConnected).ToList();
+        if (await Task.Run(() => findFilesInUse(connectedAfter)) is var (_, openAfter))
+        {
+            _updateUiState = new StoreUpdateUiState(
+                StoreUpdatePhase.Idle,
+                StoreUpdateNoticeKind.BlockedByFilesInUse,
+                CollapseSingleLine(VaultFilesInUse.OperationBlockedMessage(openAfter)));
+            return false;
+        }
+        if (Busy || HasUnfinishedTransfers)
+        {
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.BlockedByTransfers);
+            return false;
+        }
+
+        // Phase 3: Install staged package and restart cleanly.
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Restarting);
+        Refresh();
+        await YieldRenderFrameAsync();
+
+        var restartArgs = StorePackageUpdater.ResolveRestartCommandLine(IsVisible, ExplorerWindows.Count);
+        var ownerHwnd = ResolveOwnerHwnd(targetOwner);
+        PersistInAppUpdatePending(AppUpdater.CurrentVersion);
+        var completed = false;
+        try
+        {
+            var outcome = await StorePackageUpdater.DownloadAndInstallUpdatesAsync(ownerHwnd, restartArgs);
+            if (outcome == StorePackageUpdateOutcome.Completed)
+            {
+                completed = true;
+                return true;
+            }
+            ApplyStoreUpdateFailureOutcome(outcome);
+            return false;
+        }
+        finally
+        {
+            if (!completed) ClearInAppUpdatePending();
         }
     }
 
+    private void ApplyStoreUpdateFailureOutcome(StorePackageUpdateOutcome outcome)
+    {
+        _updateUiState = outcome switch
+        {
+            StorePackageUpdateOutcome.NoUpdates => new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.UpToDate),
+            StorePackageUpdateOutcome.Canceled => default,
+            StorePackageUpdateOutcome.NotAvailable => new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.InstallUnavailable),
+            _ => new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.InstallFailed)
+        };
+    }
+
+#if !STORE_BUILD
+    private static string NextPatchVersion(string current)
+    {
+        if (Version.TryParse(current, out var v))
+            return $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build) + 1}";
+        return "1.0.1";
+    }
+
+    private async Task RunPreviewCheckAsync()
+    {
+        var runId = ++_previewRunId;
+        var mode = _updatePreviewMode;
+        _storeUpdateStage = StoreUpdateStage.Checking;
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Checking);
+        Refresh();
+        await YieldRenderFrameAsync();
+        try
+        {
+            if (mode == UpdatePreviewMode.UpToDate)
+            {
+                await Task.Delay(900);
+                if (runId != _previewRunId || !IsUpdatePreviewEnabled) return;
+                SaveLastUpdateCheckedUtc();
+                _previewPendingVersion = null;
+                _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.UpToDate);
+                return;
+            }
+
+            await Task.Delay(800);
+            if (runId != _previewRunId || !IsUpdatePreviewEnabled) return;
+            SaveLastUpdateCheckedUtc();
+
+            _storeUpdateStage = StoreUpdateStage.Installing;
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Downloading);
+            StorePackageUpdater.SetDownloadProgress(0);
+            Refresh();
+            await YieldRenderFrameAsync();
+
+            foreach (var pct in new[] { 25, 55, 85, 100 })
+            {
+                await Task.Delay(300);
+                if (runId != _previewRunId || !IsUpdatePreviewEnabled) return;
+                StorePackageUpdater.SetDownloadProgress(pct);
+            }
+
+            _previewPendingVersion = NextPatchVersion(AppUpdater.CurrentVersion);
+            _updateUiState = default;
+        }
+        finally
+        {
+            if (runId == _previewRunId)
+            {
+                _storeUpdateStage = StoreUpdateStage.Idle;
+                if (_updateUiState.Phase != StoreUpdatePhase.Idle)
+                    _updateUiState = _updateUiState with { Phase = StoreUpdatePhase.Idle };
+                StorePackageUpdater.SetDownloadProgress(null);
+                Refresh();
+            }
+        }
+    }
+
+    private async Task<bool> RunPreviewInstallAsync()
+    {
+        var runId = ++_previewRunId;
+        var targetVersion = _previewPendingVersion ?? NextPatchVersion(AppUpdater.CurrentVersion);
+        _storeUpdateStage = StoreUpdateStage.Installing;
+        _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.VerifyingSafety);
+        Refresh();
+        await YieldRenderFrameAsync();
+        try
+        {
+            if (Busy || HasUnfinishedTransfers)
+            {
+                _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.BlockedByTransfers);
+                return false;
+            }
+            await Task.Delay(350);
+            if (runId != _previewRunId || !IsUpdatePreviewEnabled) return false;
+
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Restarting);
+            Refresh();
+            await YieldRenderFrameAsync();
+            await Task.Delay(800);
+            if (runId != _previewRunId || !IsUpdatePreviewEnabled) return false;
+
+            SaveLastUpdateCheckedUtc();
+            _previewPendingVersion = null;
+            _updateUiState = new StoreUpdateUiState(StoreUpdatePhase.Idle, StoreUpdateNoticeKind.JustUpdated, targetVersion);
+            return true;
+        }
+        finally
+        {
+            if (runId == _previewRunId)
+            {
+                _storeUpdateStage = StoreUpdateStage.Idle;
+                if (_updateUiState.Phase != StoreUpdatePhase.Idle)
+                    _updateUiState = _updateUiState with { Phase = StoreUpdatePhase.Idle };
+                StorePackageUpdater.SetDownloadProgress(null);
+                Refresh();
+            }
+        }
+    }
+
+    private Border? StoreUpdatePreviewCard()
+    {
+        if (MsixPackage.HasStoreIdentity || AppUpdater.IsStoreBuild) return null;
+
+        var outer = new StackPanel();
+        var headerRow = new Grid();
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition());
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        headerRow.Children.Add(new TextBlock
+        {
+            Text = "\uEBE8",
+            FontFamily = IconFont,
+            FontSize = 18,
+            Margin = new Thickness(0, 0, 14, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(text, 1);
+        text.Children.Add(Strong(Loc.T("更新動作のテストモード（開発・確認用）"), 13.5));
+        text.Children.Add(Caption(Loc.T("オンにすると Microsoft Store 版と同じ更新 UI と進行アニメーションをローカルで確認できます（実プロセスは終了しません）。")));
+        headerRow.Children.Add(text);
+
+        var toggle = ToggleSwitch(IsUpdatePreviewEnabled, on =>
+        {
+            CancelStoreUpdatePreview();
+            _storeUpdateStage = StoreUpdateStage.Idle;
+            _previewPendingVersion = null;
+            _updateUiState = default;
+            _updatePreviewMode = on ? UpdatePreviewMode.FullFlow : UpdatePreviewMode.Off;
+            Refresh();
+        });
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        toggle.Margin = new Thickness(16, 0, 0, 0);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(toggle, "StoreUpdatePreviewToggle");
+        System.Windows.Automation.AutomationProperties.SetName(toggle, Loc.T("更新動作のテストモード（開発・確認用）"));
+        Grid.SetColumn(toggle, 2);
+        headerRow.Children.Add(toggle);
+        outer.Children.Add(headerRow);
+
+        if (IsUpdatePreviewEnabled)
+        {
+            var scenarios = new WrapPanel { Margin = new Thickness(32, 10, 0, 0) };
+            var upToDateBtn = ActionButton(
+                Loc.T("シナリオ: 最新状態の確認"),
+                () =>
+                {
+                    CancelStoreUpdatePreview();
+                    _storeUpdateStage = StoreUpdateStage.Idle;
+                    _previewPendingVersion = null;
+                    _updateUiState = default;
+                    _updatePreviewMode = UpdatePreviewMode.UpToDate;
+                    Refresh();
+                },
+                accent: _updatePreviewMode == UpdatePreviewMode.UpToDate,
+                glyph: "\uE73E");
+            upToDateBtn.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(upToDateBtn, "StoreUpdatePreviewUpToDateButton");
+            scenarios.Children.Add(upToDateBtn);
+
+            var fullFlowBtn = ActionButton(
+                Loc.T("シナリオ: 新バージョン検出〜更新完了"),
+                () =>
+                {
+                    CancelStoreUpdatePreview();
+                    _storeUpdateStage = StoreUpdateStage.Idle;
+                    _previewPendingVersion = null;
+                    _updateUiState = default;
+                    _updatePreviewMode = UpdatePreviewMode.FullFlow;
+                    Refresh();
+                },
+                accent: _updatePreviewMode == UpdatePreviewMode.FullFlow,
+                glyph: "\uE895");
+            fullFlowBtn.Margin = new Thickness(0, 0, 0, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(fullFlowBtn, "StoreUpdatePreviewFullFlowButton");
+            scenarios.Children.Add(fullFlowBtn);
+            outer.Children.Add(scenarios);
+        }
+
+        var card = Card(outer, 8);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, "StoreUpdatePreviewCard");
+        return card;
+    }
+
+    private Border? SisterOAuthPreviewCard()
+    {
+        if (MsixPackage.HasStoreIdentity || AppUpdater.IsStoreBuild) return null;
+
+        var active = Google.GoogleAuth.IsSisterPreviewActive;
+        var mode = Google.GoogleAuth.SisterPreviewMode;
+
+        var outer = new StackPanel();
+        var headerRow = new Grid();
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition());
+        headerRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+
+        headerRow.Children.Add(new TextBlock
+        {
+            Text = "\uEBE8",
+            FontFamily = IconFont,
+            FontSize = 18,
+            Margin = new Thickness(0, 0, 14, 0),
+            VerticalAlignment = VerticalAlignment.Center
+        });
+
+        var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        Grid.SetColumn(text, 1);
+        text.Children.Add(Strong(Loc.T("OAuth・姉妹アプリ連携のテストモード（開発・確認用）"), 13.5));
+        text.Children.Add(Caption(Loc.T("オンにすると実際の google-client.json を変更せずに、未設定時や姉妹アプリ（CryptDrive）の接続キー検出 UI をローカルで確認できます。")));
+        headerRow.Children.Add(text);
+
+        var toggle = ToggleSwitch(active, on =>
+        {
+            if (on)
+            {
+                _settings = _settings with { DismissedSisterClientId = "" };
+                Google.GoogleAuth.SisterPreviewMode = Google.GoogleAuth.DevSisterPreviewMode.SisterAvailableUnconfigured;
+            }
+            else
+            {
+                Google.GoogleAuth.SisterPreviewMode = Google.GoogleAuth.DevSisterPreviewMode.Off;
+                _settings = AppSettings.Load();
+            }
+            Refresh();
+        });
+        toggle.VerticalAlignment = VerticalAlignment.Center;
+        toggle.Margin = new Thickness(16, 0, 0, 0);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(toggle, "SisterOAuthPreviewToggle");
+        System.Windows.Automation.AutomationProperties.SetName(toggle, Loc.T("OAuth・姉妹アプリ連携のテストモード（開発・確認用）"));
+        Grid.SetColumn(toggle, 2);
+        headerRow.Children.Add(toggle);
+        outer.Children.Add(headerRow);
+
+        if (active)
+        {
+            var scenarios = new WrapPanel { Margin = new Thickness(32, 10, 0, 0) };
+            var detectedBtn = ActionButton(
+                Loc.T("シナリオ: 姉妹アプリ（CryptDrive）のキー検出"),
+                () =>
+                {
+                    _settings = _settings with { DismissedSisterClientId = "" };
+                    Google.GoogleAuth.SisterPreviewMode = Google.GoogleAuth.DevSisterPreviewMode.SisterAvailableUnconfigured;
+                    Refresh();
+                },
+                accent: mode == Google.GoogleAuth.DevSisterPreviewMode.SisterAvailableUnconfigured,
+                glyph: "\uE73E");
+            detectedBtn.Margin = new Thickness(0, 0, 8, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(detectedBtn, "SisterOAuthPreviewDetectedButton");
+            scenarios.Children.Add(detectedBtn);
+
+            var cleanBtn = ActionButton(
+                Loc.T("シナリオ: 完全未設定（姉妹キーなし）"),
+                () =>
+                {
+                    _settings = _settings with { DismissedSisterClientId = "" };
+                    Google.GoogleAuth.SisterPreviewMode = Google.GoogleAuth.DevSisterPreviewMode.CleanUnconfigured;
+                    Refresh();
+                },
+                accent: mode == Google.GoogleAuth.DevSisterPreviewMode.CleanUnconfigured,
+                glyph: "\uE8E5");
+            cleanBtn.Margin = new Thickness(0, 0, 0, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(cleanBtn, "SisterOAuthPreviewCleanButton");
+            scenarios.Children.Add(cleanBtn);
+            outer.Children.Add(scenarios);
+
+            var quickActions = new WrapPanel { Margin = new Thickness(32, 6, 0, 0) };
+            if (mode == Google.GoogleAuth.DevSisterPreviewMode.SisterAvailableUnconfigured)
+            {
+                var startupDialogBtn = ActionButton(
+                    Loc.T("起動時の取り込み案内ダイアログを開く"),
+                    () =>
+                    {
+                        Google.GoogleAuth.ResetSisterPreviewImported();
+                        _settings = _settings with { DismissedSisterClientId = "" };
+                        if (Google.GoogleAuth.TryFindSisterClient(excludeRegisteredClient: false) is { } previewSister)
+                        {
+                            var outcome = PromptSisterClientStartupDialog(previewSister);
+                            if (outcome == SisterPromptOutcome.ConfigureOtherKey)
+                                ShowGoogleSetupWizardDialog();
+                        }
+                        Refresh();
+                    },
+                    accent: false,
+                    glyph: "\uE8A7");
+                startupDialogBtn.Margin = new Thickness(0, 0, 8, 4);
+                System.Windows.Automation.AutomationProperties.SetAutomationId(startupDialogBtn, "SisterOAuthPreviewStartupDialogButton");
+                quickActions.Children.Add(startupDialogBtn);
+            }
+
+            var wizardBtn = ActionButton(
+                Loc.T("接続設定ウィザードで確認"),
+                ShowGoogleSetupWizardDialog,
+                accent: false,
+                glyph: "\uE82D");
+            wizardBtn.Margin = new Thickness(0, 0, 0, 4);
+            System.Windows.Automation.AutomationProperties.SetAutomationId(wizardBtn, "SisterOAuthPreviewWizardButton");
+            quickActions.Children.Add(wizardBtn);
+            outer.Children.Add(quickActions);
+        }
+
+        var card = Card(outer, 8);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, "SisterOAuthPreviewCard");
+        return card;
+    }
+#endif
+
     /// <summary>
-    /// "更新" for the Store's package: delivered exclusively by the Microsoft Store via official <c>StoreContext</c>
-    /// package update APIs (Store Policy 10.2.4), displaying version, pending update status, durable add-on license
-    /// status, and safe in-app check/install actions.
+    /// 20×20 circular 270° arc spinner matching Windows 11 Windows Update live animation.
     /// </summary>
-    private Border StoreUpdateCard()
+    private static FrameworkElement CreateStoreUpdateSpinner()
+    {
+        const double size = 20.0;
+        const double thickness = 2.2;
+        const double radius = (size - thickness) / 2.0;
+        const double center = size / 2.0;
+
+        var start = new Point(center, center - radius);
+        var end = new Point(center - radius, center); // 270° clockwise from top
+        var figure = new PathFigure { StartPoint = start, IsClosed = false, IsFilled = false };
+        figure.Segments.Add(new ArcSegment(end, new Size(radius, radius), 0, isLargeArc: true, SweepDirection.Clockwise, isStroked: true));
+        var geometry = new PathGeometry([figure]);
+        geometry.Freeze();
+
+        var track = new Ellipse
+        {
+            Width = size - thickness,
+            Height = size - thickness,
+            StrokeThickness = thickness,
+            Opacity = 0.16,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        };
+        track.SetResourceReference(Shape.StrokeProperty, "TextFillColorSecondaryBrush");
+
+        var arc = new System.Windows.Shapes.Path
+        {
+            Data = geometry,
+            StrokeThickness = thickness,
+            StrokeStartLineCap = PenLineCap.Round,
+            StrokeEndLineCap = PenLineCap.Round
+        };
+        arc.SetResourceReference(Shape.StrokeProperty, "AccentTextFillColorPrimaryBrush");
+
+        var rotation = new RotateTransform();
+        var ring = new Grid
+        {
+            Width = size,
+            Height = size,
+            RenderTransform = rotation,
+            RenderTransformOrigin = new Point(0.5, 0.5),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+            IsHitTestVisible = false,
+            SnapsToDevicePixels = false
+        };
+        ring.Children.Add(track);
+        ring.Children.Add(arc);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(ring, "StoreUpdateSpinner");
+        System.Windows.Automation.AutomationProperties.SetName(ring, Loc.T("処理中"));
+
+        void StartSpin()
+        {
+            if (rotation.HasAnimatedProperties) return;
+            rotation.BeginAnimation(RotateTransform.AngleProperty,
+                new DoubleAnimation(0, 360, new Duration(TimeSpan.FromMilliseconds(850)))
+                {
+                    RepeatBehavior = RepeatBehavior.Forever
+                });
+        }
+        StartSpin();
+        ring.Loaded += (_, _) => StartSpin();
+        ring.IsVisibleChanged += (_, e) => { if (e.NewValue is true) StartSpin(); };
+        ring.Unloaded += (_, _) => rotation.BeginAnimation(RotateTransform.AngleProperty, null);
+        return ring;
+    }
+
+    private (string Headline, string HeadlineId, string SubStatus, string Glyph, string? AccentResource) DescribeUpdateBanner(AppSettings settings)
+    {
+        var lastChecked = FormatLastUpdateChecked(settings.LastUpdateCheckedUtc);
+        switch (_updateUiState.Phase)
+        {
+            case StoreUpdatePhase.Checking:
+                return (Loc.T("更新を確認しています…"), "StoreUpdateStatusHeadline", Loc.T("Microsoft Store の最新バージョンを確認しています。"), "\uE895", "AccentTextFillColorPrimaryBrush");
+            case StoreUpdatePhase.VerifyingSafety:
+                return (Loc.T("更新の準備を確認しています…"), "StoreUpdateStatusHeadline", Loc.T("転送中のファイルや使用中のファイルがないか確認しています。"), "\uE895", "AccentTextFillColorPrimaryBrush");
+            case StoreUpdatePhase.Downloading:
+                return (DownloadingHeadlineText(StorePackageUpdater.DownloadProgressPercent), "StoreUpdateStatusHeadline", Loc.T("バックグラウンドで更新パッケージを取得しています。"), "\uE895", "AccentTextFillColorPrimaryBrush");
+            case StoreUpdatePhase.Restarting:
+                return (Loc.T("更新を適用して再起動しています…"), "StoreUpdateStatusHeadline", Loc.T("まもなく PlainDrive が自動で再起動します。"), "\uE777", "AccentTextFillColorPrimaryBrush");
+        }
+
+        if (IsErrorOrBlockNotice(_updateUiState.NoticeKind))
+        {
+            var warningBrush = TryFindResource("SystemFillColorCautionBrush") is not null
+                ? "SystemFillColorCautionBrush"
+                : "AccentTextFillColorPrimaryBrush";
+            return _updateUiState.NoticeKind switch
+            {
+                StoreUpdateNoticeKind.BlockedByTransfers => (
+                    Loc.T("転送中のため更新できません"),
+                    "StoreUpdateStatusHeadline",
+                    Loc.T("現在ファイルの転送を実行中です。転送が完了してから、もう一度更新を実行してください。"),
+                    "\uE7BA",
+                    warningBrush),
+                StoreUpdateNoticeKind.BlockedByFilesInUse => (
+                    Loc.T("ファイルが使用中です"),
+                    "StoreUpdateStatusHeadline",
+                    _updateUiState.NoticeDetail,
+                    "\uE7BA",
+                    warningBrush),
+                StoreUpdateNoticeKind.CheckUnavailable => (
+                    Loc.T("更新を確認できませんでした"),
+                    "StoreUpdateStatusHeadline",
+                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"),
+                    "\uE7BA",
+                    warningBrush),
+                StoreUpdateNoticeKind.CheckFailed => (
+                    Loc.T("更新を確認できませんでした"),
+                    "StoreUpdateStatusHeadline",
+                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"),
+                    "\uE7BA",
+                    warningBrush),
+                StoreUpdateNoticeKind.InstallUnavailable => (
+                    Loc.T("更新を完了できませんでした"),
+                    "StoreUpdateStatusHeadline",
+                    Loc.T("このビルドではアプリ内からの更新を利用できません。Microsoft Store から確認してください。"),
+                    "\uE7BA",
+                    warningBrush),
+                _ => (
+                    Loc.T("更新を完了できませんでした"),
+                    "StoreUpdateStatusHeadline",
+                    Loc.T("Microsoft Store への接続を確認してから、もう一度お試しください。"),
+                    "\uE7BA",
+                    warningBrush)
+            };
+        }
+
+        if (IsStoreUpdateUiActive && HasPendingUpdateForUi)
+        {
+            var pendingText = PendingVersionForUi is { Length: > 0 } pendingVersion
+                ? Loc.F("新しいバージョン（{0}）の更新準備ができています。", pendingVersion)
+                : Loc.T("新しいバージョンの更新準備ができています。");
+            return (pendingText, "StoreUpdatePendingStatus", lastChecked, "\uE895", "AccentTextFillColorPrimaryBrush");
+        }
+
+        if (_updateUiState.NoticeKind == StoreUpdateNoticeKind.JustUpdated)
+        {
+            var ver = string.IsNullOrWhiteSpace(_updateUiState.NoticeDetail) ? AppUpdater.CurrentVersion : _updateUiState.NoticeDetail;
+            return (Loc.F("バージョン {0} に更新しました", ver), "StoreUpdateStatusHeadline", lastChecked, "\uE73E", "AccentTextFillColorPrimaryBrush");
+        }
+
+        if (_updateUiState.NoticeKind == StoreUpdateNoticeKind.UpToDate)
+            return (Loc.T("最新の状態です"), "StoreUpdateStatusHeadline", lastChecked, "\uE73E", "AccentTextFillColorPrimaryBrush");
+
+        return (Loc.T("更新は Microsoft Store から自動で配信されます。"), "StoreUpdateStatusHeadline", lastChecked, "\uE895", null);
+    }
+
+    /// <summary>
+    /// "更新" for the Store's package: Windows 11 "Windows Update" inline status header with fixed height
+    /// (mathematically 0.0 px button shift across all states), live spinning ring + progress bar, and safe in-app
+    /// check/install actions delivered exclusively through official <c>StoreContext</c> APIs (Store Policy 10.2.4).
+    /// </summary>
+    private Border StoreUpdateCard(AppSettings settings)
     {
         var outer = new StackPanel();
+        var isBusy = _updateUiState.Phase != StoreUpdatePhase.Idle;
+        var (headlineText, headlineId, subStatusText, glyph, accentBrush) = DescribeUpdateBanner(settings);
+
+        // Fixed-height top status banner (Height = 56, Margin = 0,0,0,12): reserves space for 2 lines + 3px ProgressBar
+        // using Visibility.Hidden when idle so buttons below NEVER shift vertically by even 0.1 px.
+        var banner = new Grid
+        {
+            Height = 56,
+            Margin = new Thickness(0, 0, 0, 12)
+        };
+        banner.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(36) });
+        banner.ColumnDefinitions.Add(new ColumnDefinition());
+        System.Windows.Automation.AutomationProperties.SetAutomationId(banner, "StoreUpdateStatusBanner");
+
+        if (isBusy)
+        {
+            banner.Children.Add(CreateStoreUpdateSpinner());
+        }
+        else
+        {
+            var icon = new TextBlock
+            {
+                Text = glyph,
+                FontFamily = IconFont,
+                FontSize = 20,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
+            if (accentBrush is not null)
+                icon.SetResourceReference(TextBlock.ForegroundProperty, accentBrush);
+            banner.Children.Add(icon);
+        }
+
+        var bannerBody = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) };
+        bannerBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bannerBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        bannerBody.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        Grid.SetColumn(bannerBody, 1);
+
+        var headline = new TextBlock
+        {
+            Text = headlineText,
+            FontSize = 13.5,
+            FontWeight = FontWeights.SemiBold,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            ToolTip = headlineText
+        };
+        if (headlineId == "StoreUpdatePendingStatus")
+            headline.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+        System.Windows.Automation.AutomationProperties.SetAutomationId(headline, headlineId);
+        Grid.SetRow(headline, 0);
+        bannerBody.Children.Add(headline);
+        _updateBannerHeadline = headline;
+
+        var subStatus = new TextBlock
+        {
+            Text = subStatusText,
+            FontSize = 12,
+            Opacity = 0.78,
+            TextWrapping = TextWrapping.NoWrap,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(0, 2, 0, 0),
+            ToolTip = string.IsNullOrEmpty(subStatusText) ? null : subStatusText
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(subStatus, "StoreUpdateSubStatus");
+        Grid.SetRow(subStatus, 1);
+        bannerBody.Children.Add(subStatus);
+
+        var pct = StorePackageUpdater.DownloadProgressPercent;
+        var progressBar = new ProgressBar
+        {
+            Height = 3,
+            Minimum = 0,
+            Maximum = 100,
+            Margin = new Thickness(0, 5, 0, 0),
+            IsIndeterminate = _updateUiState.Phase != StoreUpdatePhase.Downloading || pct is null,
+            Value = pct ?? 0,
+            Visibility = isBusy ? Visibility.Visible : Visibility.Hidden
+        };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(progressBar, "StoreUpdateProgressBar");
+        Grid.SetRow(progressBar, 2);
+        bannerBody.Children.Add(progressBar);
+        _updateBannerProgressBar = progressBar;
+
+        banner.Children.Add(bannerBody);
+        outer.Children.Add(banner);
+
         var top = new Grid();
         top.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         top.ColumnDefinitions.Add(new ColumnDefinition());
@@ -592,25 +1367,6 @@ public sealed partial class CryptDriveWindow
         var version = Caption(Loc.F("PlainDrive {0}（Google ドライブ直接マウント）", AppUpdater.CurrentVersion));
         version.Margin = new Thickness(0, 4, 0, 0);
         text.Children.Add(version);
-        text.Children.Add(Caption(Loc.T("更新は Microsoft Store から自動で配信されます。")));
-
-        if (MsixPackage.IsStorePackage && StorePackageUpdater.HasPendingUpdate)
-        {
-            var pendingText = StorePackageUpdater.PendingVersion is { Length: > 0 } pendingVersion
-                ? Loc.F("新しいバージョン（{0}）の更新準備ができています。", pendingVersion)
-                : Loc.T("新しいバージョンの更新準備ができています。");
-            var pendingLine = new TextBlock
-            {
-                Text = pendingText,
-                FontSize = 12.5,
-                FontWeight = FontWeights.SemiBold,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(0, 4, 0, 0)
-            };
-            pendingLine.SetResourceReference(TextBlock.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
-            System.Windows.Automation.AutomationProperties.SetAutomationId(pendingLine, "StoreUpdatePendingStatus");
-            text.Children.Add(pendingLine);
-        }
 
         var licenseLine = Caption(StoreLicense.IsLicensed
             ? Loc.T("製品版ライセンス：有効")
@@ -622,25 +1378,42 @@ public sealed partial class CryptDriveWindow
         outer.Children.Add(top);
 
         var buttons = new WrapPanel { Margin = new Thickness(64, 12, 0, 0) };
-        if (MsixPackage.IsStorePackage)
+        if (IsStoreUpdateUiActive)
         {
-            if (StorePackageUpdater.HasPendingUpdate)
+            var probeCheck = ActionButton(Loc.T("更新を確認"), () => { }, glyph: "\uE895");
+            var probeInstall = ActionButton(Loc.T("更新して再起動"), () => { }, accent: true, glyph: "\uE777");
+            probeCheck.Margin = new Thickness(0);
+            probeInstall.Margin = new Thickness(0);
+            probeCheck.FontFamily = FontFamily;
+            probeInstall.FontFamily = FontFamily;
+            probeCheck.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            probeInstall.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            var primaryWidth = Math.Ceiling(Math.Max(probeCheck.DesiredSize.Width, probeInstall.DesiredSize.Width));
+
+            if (HasPendingUpdateForUi)
             {
                 var install = ActionButton(Loc.T("更新して再起動"), () => TryInstallStoreUpdateAsync(), accent: true, glyph: "\uE777");
+                install.Width = primaryWidth;
+                install.HorizontalContentAlignment = HorizontalAlignment.Center;
                 install.Margin = new Thickness(0, 0, 8, 4);
                 System.Windows.Automation.AutomationProperties.SetAutomationId(install, "StoreInstallUpdateButton");
+                if (isBusy) ConfigureEnabled(install, enabled: false, disabledReason: Loc.T("更新の処理中です"));
                 buttons.Children.Add(install);
             }
             else
             {
                 var check = ActionButton(Loc.T("更新を確認"), () => CheckAndPromptStoreUpdateAsync(), glyph: "\uE895");
+                check.Width = primaryWidth;
+                check.HorizontalContentAlignment = HorizontalAlignment.Center;
                 check.Margin = new Thickness(0, 0, 8, 4);
                 System.Windows.Automation.AutomationProperties.SetAutomationId(check, "StoreCheckUpdateButton");
+                if (isBusy) ConfigureEnabled(check, enabled: false, disabledReason: Loc.T("更新の処理中です"));
                 buttons.Children.Add(check);
             }
         }
         var store = ActionButton(Loc.T("Microsoft Store で確認"), OpenStorePage, glyph: "\uE719");
         store.Margin = new Thickness(0, 0, 8, 4);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(store, "OpenMicrosoftStoreButton");
         buttons.Children.Add(store);
         if (!StoreLicense.IsLicensed)
         {
@@ -649,6 +1422,8 @@ public sealed partial class CryptDriveWindow
             buttons.Children.Add(refresh);
         }
         outer.Children.Add(buttons);
-        return Card(outer, 8);
+        var card = Card(outer, 8);
+        System.Windows.Automation.AutomationProperties.SetAutomationId(card, "StoreUpdateCard");
+        return card;
     }
 }

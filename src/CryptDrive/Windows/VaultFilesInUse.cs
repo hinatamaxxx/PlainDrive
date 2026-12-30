@@ -164,9 +164,9 @@ public static class VaultFilesInUse
             return usbOpen;
         if (vault.SyncFolder.Length > 0)
         {
-            var local = vaultRelativePath.Length == 0
+            var local = normalized.Length == 0
                 ? vault.SyncFolder
-                : Path.Combine(vault.SyncFolder, vaultRelativePath.Replace('/', '\\'));
+                : Path.Combine(vault.SyncFolder, normalized.Replace('/', '\\'));
             if (FindInPath(local, VaultCatalog.LocalOnlyFolders(vault)) is { } synced)
                 return synced;
         }

@@ -90,7 +90,13 @@ public sealed class StorePackageTests
         Assert.DoesNotContain("FileExplorerContextMenus", names);
         Assert.Contains("StartupTask", names);
         Assert.Equal(["runFullTrust"], document.Descendants().Where(element => element.Name.LocalName == "Capability").Select(element => (string?)element.Attribute("Name")));
-        Assert.Equal(["ja-jp"], document.Descendants().Where(element => element.Name.LocalName == "Resource").Select(element => (string?)element.Attribute("Language")));
+        Assert.Equal(
+            ["ja-jp", "en-us", "zh-hans", "zh-hant", "ko-kr", "es-es", "pt-br", "fr-fr", "de-de", "id-id", "th-th", "vi-vn"],
+            document.Descendants().Where(element => element.Name.LocalName == "Resource").Select(element => (string?)element.Attribute("Language")));
+        var appManifestPath = Path.Combine(folder!.FullName, "src", "CryptDrive", "app.manifest");
+        Assert.True(File.Exists(appManifestPath), "src/CryptDrive/app.manifest must exist.");
+        var appManifest = System.Xml.Linq.XDocument.Load(appManifestPath);
+        Assert.Equal("true", appManifest.Descendants().FirstOrDefault(e => e.Name.LocalName == "longPathAware")?.Value);
         var allValues = document.Descendants()
             .SelectMany(element => element.Attributes().Select(attr => attr.Value).Append(element.Value))
             .ToList();
@@ -1074,6 +1080,17 @@ public sealed class StorePackageTests
         Assert.Equal(WinRt.FirstMethod + 18, StorePackageUpdater.Abi.ContextRequestDownloadStorePackageUpdatesAsync);
         Assert.Equal(WinRt.FirstMethod + 19, StorePackageUpdater.Abi.ContextRequestDownloadAndInstallStorePackageUpdatesAsync);
 
+        // IStoreContext3 {e26226ca-1a01-4730-85a6-ecc896e4ae38}
+        Assert.Equal(new Guid("e26226ca-1a01-4730-85a6-ecc896e4ae38"), StorePackageUpdater.Abi.StoreContext3Interface);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.Context3CanSilentlyDownloadStorePackageUpdates);
+        Assert.Equal(WinRt.FirstMethod + 1, StorePackageUpdater.Abi.Context3TrySilentDownloadStorePackageUpdatesAsync);
+        Assert.Equal(WinRt.FirstMethod + 2, StorePackageUpdater.Abi.Context3TrySilentDownloadAndInstallStorePackageUpdatesAsync);
+
+        // IAsyncOperationProgressHandler<StorePackageUpdateResult*, StorePackageUpdateStatus>
+        Assert.Equal(new Guid("961260f1-7352-5edf-9666-1f9a0a8ee477"), StorePackageUpdater.Abi.StorePackageUpdateProgressHandler);
+        Assert.Equal(WinRt.FirstMethod, StorePackageUpdater.Abi.AsyncOperationWithProgressPutProgress);
+        Assert.Equal(6, WinRt.AsyncOperationWithProgressPutProgress);
+
         // IAsyncOperationWithProgress<TResult, TProgress>: GetResults is slot 10 (FirstMethod + 4), NOT slot 8!
         Assert.Equal(10, StorePackageUpdater.Abi.AsyncOperationWithProgressGetResults);
         Assert.Equal(WinRt.FirstMethod + 4, WinRt.AsyncOperationWithProgressGetResults);
@@ -1114,6 +1131,7 @@ public sealed class StorePackageTests
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetPtr(nint self, out nint value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComGetUInt64(nint self, out ulong value);
     [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComEventInvoke(nint self, nint sender, nint args);
+    [UnmanagedFunctionPointer(CallingConvention.StdCall)] private delegate int ComProgressInvoke(nint self, nint asyncInfo, StorePackageUpdater.StorePackageUpdateStatusAbi status);
 
     private sealed class FakeComObject : IDisposable
     {
@@ -1447,39 +1465,43 @@ public sealed class StorePackageTests
                         Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: false, hasPendingUpdate: true));
                         Assert.False(TrayApplication.ShouldOpenUpdatesPageOnBalloonClick(pendingUpdateBalloonActive: true, hasPendingUpdate: false));
 
-                        // 3. Active transfer blocks TryInstallStoreUpdateAsync BEFORE confirmation or Store API call.
+                        // 3. Active transfer blocks TryInstallStoreUpdateAsync inline (zero modal popups) BEFORE Store API call.
                         var transferGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                         var job = window.Queue.Enqueue(new TransferJob("Upload", "", async (_, ct) => await transferGate.Task.WaitAsync(ct)));
                         Pump();
                         shownDialogs.Clear();
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("転送中のため更新できません", shownDialogs[0].Title);
+                        Assert.Empty(shownDialogs);
+                        var blockedTransferPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var blockedTransferHeadline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedTransferPage, "StoreUpdateStatusHeadline"));
+                        Assert.Equal("転送中のため更新できません", blockedTransferHeadline.Text);
                         Assert.Empty(appliedArgs);
                         transferGate.TrySetResult();
                         while (!job.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 4. Open file in a connected drive blocks TryInstallStoreUpdateAsync.
+                        // 4. Open file in a connected drive blocks TryInstallStoreUpdateAsync inline (zero modal popups).
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = _ => (drive, new FileInUseInfo(Path.Combine(driveDir, "notes.docx"), "notes.docx", "Word"));
                         shownDialogs.Clear();
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("ファイルが使用中です", shownDialogs[0].Title);
-                        Assert.Contains("notes.docx", shownDialogs[0].Body);
+                        Assert.Empty(shownDialogs);
+                        var blockedFilePage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var blockedFileHeadline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedFilePage, "StoreUpdateStatusHeadline"));
+                        var blockedFileSub = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blockedFilePage, "StoreUpdateSubStatus"));
+                        Assert.Equal("ファイルが使用中です", blockedFileHeadline.Text);
+                        Assert.Contains("notes.docx", blockedFileSub.Text);
                         Assert.Empty(appliedArgs);
                         CryptDriveWindow.FindFilesInUseForUpdateTesting = null;
 
-                        // 5. Idle + hidden window -> PlainDrive confirmation (no encryption/password wording) & registers "tray".
+                        // 5. Idle + hidden window -> installs directly without redundant confirmation popup & registers "tray".
                         shownDialogs.Clear();
-                        confirmAnswer = true;
+                        confirmAnswer = false;
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
-                        Assert.Equal("PlainDrive を更新して再起動しますか？", shownDialogs[0].Title);
-                        Assert.Equal("Microsoft Store の更新を適用するため、PlainDrive を一度終了して自動で再起動します。", shownDialogs[0].Body.Split('\n').Last());
+                        Assert.Empty(shownDialogs);
                         Assert.Equal(["tray"], appliedArgs);
                         Assert.Equal([("tray", 3u)], registeredRestarts);
+                        Assert.Equal(AppUpdater.CurrentVersion, AppSettings.Load().InAppUpdateFromVersion);
 
-                        // 6. Idle + visible window -> registers "gui".
+                        // 6. Idle + visible window -> registers "gui" with zero modal popups.
                         window.Show();
                         Pump();
                         shownDialogs.Clear();
@@ -1488,7 +1510,7 @@ public sealed class StorePackageTests
                         StorePackageUpdater.SimulateExternalUpdateBlockedForTesting();
                         Pump();
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
-                        Assert.Single(shownDialogs);
+                        Assert.Empty(shownDialogs);
                         Assert.Equal(["gui"], appliedArgs);
                         Assert.Equal([("gui", 3u)], registeredRestarts);
                     }
@@ -1713,9 +1735,9 @@ public sealed class StorePackageTests
 
                         Assert.True(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download", "install:tray"], phases);
-                        Assert.Single(shownDialogs);
+                        Assert.Empty(shownDialogs);
 
-                        // 2. Transfer started DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync.
+                        // 2. Transfer started DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync (inline banner, zero popups).
                         phases.Clear();
                         shownDialogs.Clear();
                         var postDownloadGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1734,11 +1756,13 @@ public sealed class StorePackageTests
 
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download"], phases);
-                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        Assert.Empty(shownDialogs);
+                        var postDownloadPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postDownloadPage, "StoreUpdateStatusHeadline")).Text);
                         postDownloadGate.TrySetResult();
                         while (postDownloadJob is not null && !postDownloadJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 3. Transfer started DURING the post-download findFilesInUse scan aborts BEFORE DownloadAndInstallUpdatesAsync.
+                        // 3. Transfer started DURING the post-download findFilesInUse scan aborts BEFORE DownloadAndInstallUpdatesAsync (inline banner, zero popups).
                         phases.Clear();
                         shownDialogs.Clear();
                         var postScanGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1768,11 +1792,13 @@ public sealed class StorePackageTests
 
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download"], phases);
-                        Assert.Contains(shownDialogs, d => d.Title == "転送中のため更新できません");
+                        Assert.Empty(shownDialogs);
+                        var postScanPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postScanPage, "StoreUpdateStatusHeadline")).Text);
                         postScanGate.TrySetResult();
                         while (postScanJob is not null && !postScanJob.Finished.IsCompleted) { Pump(); Thread.Sleep(10); }
 
-                        // 4. File opened DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync.
+                        // 4. File opened DURING DownloadUpdatesOnlyAsync aborts BEFORE DownloadAndInstallUpdatesAsync (inline banner, zero popups).
                         phases.Clear();
                         shownDialogs.Clear();
                         var fileScanCount = 0;
@@ -1793,7 +1819,10 @@ public sealed class StorePackageTests
 
                         Assert.False(RunAsyncOnSta(window.TryInstallStoreUpdateAsync()));
                         Assert.Equal(["download"], phases);
-                        Assert.Contains(shownDialogs, d => d.Title == "ファイルが使用中です" && d.Body.Contains("editing.xlsx"));
+                        Assert.Empty(shownDialogs);
+                        var postFilePage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Equal("ファイルが使用中です", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postFilePage, "StoreUpdateStatusHeadline")).Text);
+                        Assert.Contains("editing.xlsx", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(postFilePage, "StoreUpdateSubStatus")).Text);
                     }
                     finally
                     {
@@ -1822,6 +1851,324 @@ public sealed class StorePackageTests
             catch (IOException) { }
         }
     }
+
+    [Fact]
+    public void StorePackageUpdateProgressHandler_ABI_invoke_updates_DownloadProgressPercent()
+    {
+        StorePackageUpdater.ResetForTesting();
+        try
+        {
+            var handler = StorePackageUpdater.CreateProgressHandler(
+                status => StorePackageUpdater.SetDownloadProgress(StorePackageUpdater.ProgressPercentFromStatus(status)));
+            try
+            {
+                // Verify QI responds to IUnknown, IAgileObject, and IAsyncOperationProgressHandler IID.
+                foreach (var iid in new[] { WinRt.IUnknown, WinRt.IAgileObject, StorePackageUpdater.Abi.StorePackageUpdateProgressHandler })
+                {
+                    Assert.Equal(0, Marshal.QueryInterface(handler, in iid, out var same));
+                    Assert.Equal(handler, same);
+                    Assert.Equal(1, Marshal.Release(same));
+                }
+
+                // Invoke vtable slot 3 with a 48-byte StorePackageUpdateStatusAbi struct passed by value (Win64 stdcall ABI).
+                Assert.Equal(48, Marshal.SizeOf<StorePackageUpdater.StorePackageUpdateStatusAbi>());
+                var invoke = Method<ComProgressInvoke>(handler, 3);
+                var status = new StorePackageUpdater.StorePackageUpdateStatusAbi
+                {
+                    PackageFamilyName = 0,
+                    PackageDownloadSizeInBytes = 100_000,
+                    PackageBytesDownloaded = 64_000,
+                    PackageDownloadProgress = 0.64,
+                    TotalDownloadProgress = 0.64,
+                    PackageUpdateState = 2
+                };
+                Assert.Equal(0, invoke(handler, 0, status));
+                Assert.Equal(64, StorePackageUpdater.DownloadProgressPercent);
+            }
+            finally
+            {
+                Assert.Equal(0, Marshal.Release(handler));
+            }
+        }
+        finally
+        {
+            StorePackageUpdater.ResetForTesting();
+        }
+    }
+
+    [Fact]
+    public void StoreUpdateCard_keeps_zero_pixel_button_position_across_all_update_states()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-layout-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings().Save();
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false, Left = -20000, Top = -20000 };
+                    try
+                    {
+                        (double PrimaryY, double StoreBtnY, System.Windows.Controls.Border Card) MeasureState(string expectedPrimaryId)
+                        {
+                            var page = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                            page.Measure(new Size(page.Width, double.PositiveInfinity));
+                            page.Arrange(new Rect(0, 0, page.Width, page.DesiredSize.Height));
+                            page.UpdateLayout();
+
+                            var card = Assert.IsType<System.Windows.Controls.Border>(FindByAutomationId(page, "StoreUpdateCard"));
+                            var primary = Assert.IsType<System.Windows.Controls.Button>(FindByAutomationId(card, expectedPrimaryId));
+                            var storeBtn = Assert.IsType<System.Windows.Controls.Button>(FindByAutomationId(card, "OpenMicrosoftStoreButton"));
+                            return (primary.TranslatePoint(new Point(0, 0), card).Y, storeBtn.TranslatePoint(new Point(0, 0), card).Y, card);
+                        }
+
+                        // 1. DefaultIdle
+                        window.SetUpdateUiState(default);
+                        var baseline = MeasureState("StoreCheckUpdateButton");
+                        var idleBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(baseline.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Hidden, idleBar.Visibility);
+
+                        // 2. Checking (spinner + visible progress bar)
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Checking));
+                        var checking = MeasureState("StoreCheckUpdateButton");
+                        Assert.NotNull(FindByAutomationId(checking.Card, "StoreUpdateSpinner"));
+                        var checkingBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(checking.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Visible, checkingBar.Visibility);
+                        Assert.True(checkingBar.IsIndeterminate);
+                        Assert.True(Math.Abs(checking.PrimaryY - baseline.PrimaryY) < 0.5, $"Checking primary Y shifted: {checking.PrimaryY} vs {baseline.PrimaryY}");
+                        Assert.True(Math.Abs(checking.StoreBtnY - baseline.StoreBtnY) < 0.5, $"Checking store Y shifted: {checking.StoreBtnY} vs {baseline.StoreBtnY}");
+
+                        // 3. UpToDate (with LastUpdateCheckedUtc populated)
+                        AppSettings.Update(s => s with { LastUpdateCheckedUtc = DateTime.UtcNow.ToString("O") });
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.UpToDate));
+                        var upToDate = MeasureState("StoreCheckUpdateButton");
+                        Assert.Equal("最新の状態です", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(upToDate.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.Contains("最終確認:", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(upToDate.Card, "StoreUpdateSubStatus")).Text);
+                        Assert.Equal(Visibility.Hidden, Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(upToDate.Card, "StoreUpdateProgressBar")).Visibility);
+                        Assert.True(Math.Abs(upToDate.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(upToDate.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 4. PendingUpdate (9.9.9)
+                        StorePackageUpdater.SimulateExternalUpdateBlockedForTesting("9.9.9");
+                        window.SetUpdateUiState(default);
+                        var pending = MeasureState("StoreInstallUpdateButton");
+                        Assert.Contains("9.9.9", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(pending.Card, "StoreUpdatePendingStatus")).Text);
+                        Assert.True(Math.Abs(pending.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(pending.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 5. Downloading (45%)
+                        StorePackageUpdater.SetDownloadProgress(45);
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Downloading));
+                        var downloading = MeasureState("StoreInstallUpdateButton");
+                        Assert.Contains("45%", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(downloading.Card, "StoreUpdateStatusHeadline")).Text);
+                        var dlBar = Assert.IsType<System.Windows.Controls.ProgressBar>(FindByAutomationId(downloading.Card, "StoreUpdateProgressBar"));
+                        Assert.Equal(Visibility.Visible, dlBar.Visibility);
+                        Assert.False(dlBar.IsIndeterminate);
+                        Assert.Equal(45.0, dlBar.Value);
+                        Assert.True(Math.Abs(downloading.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(downloading.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 6. BlockedByTransfers
+                        StorePackageUpdater.SetDownloadProgress(null);
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.BlockedByTransfers));
+                        var blocked = MeasureState("StoreInstallUpdateButton");
+                        Assert.Equal("転送中のため更新できません", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(blocked.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.True(Math.Abs(blocked.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(blocked.StoreBtnY - baseline.StoreBtnY) < 0.5);
+
+                        // 7. JustUpdated (current version)
+                        StorePackageUpdater.ResetForTesting();
+                        window.SetUpdateUiState(new CryptDriveWindow.StoreUpdateUiState(CryptDriveWindow.StoreUpdatePhase.Idle, CryptDriveWindow.StoreUpdateNoticeKind.JustUpdated, AppUpdater.CurrentVersion));
+                        var justUpdated = MeasureState("StoreCheckUpdateButton");
+                        Assert.Equal($"バージョン {AppUpdater.CurrentVersion} に更新しました", Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(justUpdated.Card, "StoreUpdateStatusHeadline")).Text);
+                        Assert.True(Math.Abs(justUpdated.PrimaryY - baseline.PrimaryY) < 0.5);
+                        Assert.True(Math.Abs(justUpdated.StoreBtnY - baseline.StoreBtnY) < 0.5);
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                        StorePackageUpdater.ResetForTesting();
+                        MsixPackage.KindForTesting.Value = null;
+                        StoreLicense.LicensedForTesting.Value = null;
+                        AppSettings.PathForTesting.Value = null;
+                        Loc.SetForTesting(Loc.Source);
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+    [Fact]
+    public void InAppUpdateFromVersion_opens_Updates_page_with_completion_banner_only_after_in_app_update()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-postupd-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.Store;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+
+                    // 1. Persisted InAppUpdateFromVersion older than current -> clears settings, opens Page.Updates, shows completion headline.
+                    new AppSettings { InAppUpdateFromVersion = "1.1.11" }.Save();
+                    var updatedWindow = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        Assert.Equal("", AppSettings.Load().InAppUpdateFromVersion);
+                        Assert.Equal(CryptDriveWindow.Page.Updates, updatedWindow.CurrentPageForTesting);
+                        var page = updatedWindow.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var headline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(page, "StoreUpdateStatusHeadline"));
+                        Assert.Equal($"バージョン {AppUpdater.CurrentVersion} に更新しました", headline.Text);
+                    }
+                    finally
+                    {
+                        updatedWindow.Close();
+                    }
+
+                    // 2. Empty InAppUpdateFromVersion (automatic background Store update) -> stays on Page.Vaults and does NOT show completion headline.
+                    new AppSettings { InAppUpdateFromVersion = "" }.Save();
+                    var normalWindow = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        Assert.Equal(CryptDriveWindow.Page.Vaults, normalWindow.CurrentPageForTesting);
+                        var page = normalWindow.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        var headline = Assert.IsType<System.Windows.Controls.TextBlock>(FindByAutomationId(page, "StoreUpdateStatusHeadline"));
+                        Assert.DoesNotContain("に更新しました", headline.Text);
+                    }
+                    finally
+                    {
+                        normalWindow.Close();
+                    }
+
+                    Dispatcher.CurrentDispatcher.InvokeShutdown();
+                }
+                catch (Exception ex) { error = ex; }
+                finally
+                {
+                    StorePackageUpdater.ResetForTesting();
+                    MsixPackage.KindForTesting.Value = null;
+                    StoreLicense.LicensedForTesting.Value = null;
+                    AppSettings.PathForTesting.Value = null;
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
+#if !STORE_BUILD
+    [Fact]
+    public void StoreUpdatePreviewToggle_enables_update_controls_on_non_store_builds_and_resets_when_turned_off()
+    {
+        var root = Path.Combine(TestIsolation.Root, "store-preview-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(root);
+        try
+        {
+            var settingsPath = Path.Combine(root, "settings.json");
+            Exception? error = null;
+            var thread = new Thread(() =>
+            {
+                try
+                {
+                    SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+                    Loc.SetForTesting(Loc.Source);
+                    MsixPackage.KindForTesting.Value = PackageKind.None;
+                    StoreLicense.LicensedForTesting.Value = true;
+                    AppSettings.PathForTesting.Value = settingsPath;
+                    StorePackageUpdater.ResetForTesting();
+                    new AppSettings().Save();
+
+                    var window = new CryptDriveWindow(_ => null, () => []) { AllowClose = true, ShowActivated = false, ShowInTaskbar = false };
+                    try
+                    {
+                        // Default OFF on non-Store build: no StoreCheckUpdateButton, preview toggle exists and is OFF.
+                        var offPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Null(FindByAutomationId(offPage, "StoreCheckUpdateButton"));
+                        var toggle = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(offPage, "StoreUpdatePreviewToggle"));
+                        Assert.False(toggle.IsChecked == true);
+
+                        // Toggle ON -> exposes StoreCheckUpdateButton and scenario buttons.
+                        toggle.IsChecked = true;
+                        var onPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreCheckUpdateButton"));
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreUpdatePreviewUpToDateButton"));
+                        Assert.NotNull(FindByAutomationId(onPage, "StoreUpdatePreviewFullFlowButton"));
+                        var toggleOn = Assert.IsType<System.Windows.Controls.Primitives.ToggleButton>(FindByAutomationId(onPage, "StoreUpdatePreviewToggle"));
+                        Assert.True(toggleOn.IsChecked == true);
+
+                        // Toggle OFF -> resets cleanly and hides StoreCheckUpdateButton.
+                        toggleOn.IsChecked = false;
+                        var resetPage = window.BuildPageForTesting(CryptDriveWindow.Page.Updates, CryptDriveWindow.DefaultWidth);
+                        Assert.Null(FindByAutomationId(resetPage, "StoreCheckUpdateButton"));
+                        Assert.Null(FindByAutomationId(resetPage, "StoreUpdatePreviewUpToDateButton"));
+                    }
+                    finally
+                    {
+                        window.Close();
+                        Dispatcher.CurrentDispatcher.InvokeShutdown();
+                    }
+                }
+                catch (Exception ex) { error = ex; }
+                finally
+                {
+                    StorePackageUpdater.ResetForTesting();
+                    MsixPackage.KindForTesting.Value = null;
+                    StoreLicense.LicensedForTesting.Value = null;
+                    AppSettings.PathForTesting.Value = null;
+                    Loc.SetForTesting(Loc.Source);
+                }
+            });
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
+            Assert.True(thread.Join(TimeSpan.FromSeconds(30)));
+            if (error is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+#endif
 
     [Fact]
     public void PackageStartupTask_and_WinRt_HString_roundtrip_and_unpackaged_fallbacks()

@@ -37,7 +37,7 @@ Google Cloud の画面構成は頻繁に変わります。ボタンの位置で�
 - Microsoft Store でのサインイン・購入・インストール
 - Google アカウントへのログイン、パスワード入力、2 段階認証
 - 利用規約やポリシーへの同意（Google Cloud 初回同意、Google API ユーザーデータポリシーなど）
-- PlainDrive の「Google にログイン」と同意画面（「詳細」→「PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」）
+- PlainDrive の「Google にログイン」と同意画面（「詳細」→「CryptDrive / PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」）
 - Windows のユーザーアカウント制御（UAC）の承認（Dokan Library v2 導入時など）
 
 ※ 内容と結果を明示したうえで、利用者からその操作を明示的に委任された場合のみ代行できます（許可はその 1 回限り）。購入操作やパスワード入力などツール・ポリシー上代行できない操作は常に利用者へ返します。代行時であっても、シークレットをチャットやログへ書き出してはいけません。
@@ -105,9 +105,9 @@ PlainDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 | 項目 | あるべき状態 | 理由 |
 | --- | --- | --- |
-| プロジェクト | 利用者の Google アカウントが所有する専用プロジェクト（例: `PlainDrive`） | 割り当てと権限を他用途と分けるため |
+| プロジェクト | 利用者の Google アカウントが所有する専用プロジェクト（新規作成時の推奨名: `CryptDrive - PlainDrive`、ID 案: `cryptdrive-plaindrive-<英数字>`。既存の `CryptDrive - PlainDrive`／`PlainDrive`／`CryptDrive` プロジェクトがあれば再利用推奨） | 割り当てと権限を他用途と分けるため（Google Cloud の制約上、プロジェクト名に `/` は使用不可） |
 | API | Google Drive API が有効 | ドライブの一覧取得・読み書き・変更フィードに必須 |
-| ブランディング | アプリ名 `PlainDrive`、サポートメール・連絡先メール、ホームページ `https://hinatamaxxx.github.io/PlainDrive/`、プライバシー ポリシー `https://hinatamaxxx.github.io/PlainDrive/privacy.html`、承認済みドメイン `hinatamaxxx.github.io` | これらを保存しないと「アプリを公開」が有効にならないため |
+| ブランディング | アプリ名 `CryptDrive / PlainDrive`（姉妹アプリ `CryptDrive` とも同じ OAuth キーを自然なログイン画面表示で共用できる推奨名）、サポートメール・連絡先メール、ホームページ `https://hinatamaxxx.github.io/PlainDrive/`、プライバシー ポリシー `https://hinatamaxxx.github.io/PlainDrive/privacy.html`、承認済みドメイン `hinatamaxxx.github.io` | これらを保存しないと「アプリを公開」が有効にならないため |
 | 対象（Audience） | ユーザーの種類「外部」、公開ステータス「本番環境」 | 「テスト中」だと 403 エラーや 7 日失効が起きるため |
 | データアクセス（スコープ） | `https://www.googleapis.com/auth/drive` のみ（`openid`・`email` は自動要求のため追加不要） | アカウント全体のストレージ（マイドライブ）を直接マウントするため |
 | クライアント | 種類「デスクトップ アプリ」（「AI 搭載エージェントに使用する」はオフ） | `http://127.0.0.1:47821`（空きポート自動フォールバック）と PKCE（S256）で認証を受け取るため |
@@ -118,9 +118,9 @@ PlainDrive は開発者サーバーや共有キーを持たず、利用者自身
 
 利用者自身が進める場合は [docs/google-api-setup-guide.md](docs/google-api-setup-guide.md)（Web 版：`https://hinatamaxxx.github.io/PlainDrive/google-api-setup-guide.html`）を案内します。エージェントが進める手順は次のとおりです。
 
-1. **プロジェクト作成と API 有効化**：`gcloud` が導入・ログイン済みならコマンドで作成できます。なければコンソールで作成します。
+1. **プロジェクト作成と API 有効化**：まず既存の `CryptDrive - PlainDrive`・`PlainDrive`・`CryptDrive` プロジェクトがないか確認し、新規作成する場合のみ作成します。`gcloud` が導入・ログイン済みならコマンドで作成できます。なければコンソールで作成します。
    ```powershell
-   gcloud projects create <プロジェクトID> --name="PlainDrive"
+   gcloud projects create <プロジェクトID> --name="CryptDrive - PlainDrive"
    gcloud services enable drive.googleapis.com --project=<プロジェクトID>
    ```
 2. **Google Auth Platform の設定**（CLI 非対応のためブラウザー操作または利用者への案内）：
@@ -149,7 +149,7 @@ PlainDrive.exe sign-in | Out-String
 ブラウザーで Google 同意画面が開いたら、利用者に次の操作を依頼します。
 
 1. マウントしたい Google ドライブのアカウントを選ぶ。
-2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
+2. 「このアプリは Google で確認されていません」と出たら**「詳細」→「CryptDrive / PlainDrive（安全ではないページ）に移動」→「Google ドライブ権限にチェックして次へ」**を押す（Google ドライブのチェックは外さない）。
 3. 認証後はローカルループバック（`http://127.0.0.1:47821` 等）から完了ページ（`https://hinatamaxxx.github.io/PlainDrive/auth-complete.html` またはローカル HTML）へリダイレクトし、`plaindrive://auth-complete` でアプリへ戻ります。
 
 完了後、`PlainDrive.exe status | Out-String` で `google-sign-in: yes` であることを確認します。なお、アプリ画面（GUI）から未登録アカウントでログインした場合は、そのアカウントのマイドライブ全体が自動登録されます（Dokan Library v2 導入済み環境では仮想 USB モード、未導入環境では標準モードを初期選択）。
@@ -173,6 +173,9 @@ GUI ログイン時に未登録アカウントのマイドライブ全体が自�
 - **常時マウント＆複数アカウント管理**：Google アカウントへログイン中は登録したドライブが自動でマウントされます。マウントを解除したい場合は、ドライブの「設定」から一覧より削除するか、「アカウント」ページから対象アカウントをログアウトしてください（転送中・ファイル使用中は安全のため自動ブロックされます）。
 - **Google ドキュメント等のショートカット表示（既定オフ）**：「全般」ページのトグルをオンにすると、Google ドキュメント・スプレッドシート・スライドを読み取り専用の `.url` ショートカットとして表示し、ダブルクリックで既定のブラウザーから開けます。
 - **PlainDrive エクスプローラー**：`PlainDrive.exe explore [ドライブ名]` または通知領域アイコンから開きます。ドラッグ＆ドロップによる一時コピーなしの直接アップロード、Google ドライブ内のサーバーサイド即時移動・コピー、検索、転送進捗ウィンドウを備えています。
+- **インライン更新 ＆ 長パス対応（v1.1.12〜）**：Microsoft Store 版はアプリ上部の Windows Update 風インラインバナーから更新確認・適用でき、`longPathAware` と 255 UTF-16 文字境界・サロゲートペア対応の重複名クランプ、全 12 言語マニフェストに対応しています。
+
+関連ドキュメント：[検証設計（verification.html）](https://hinatamaxxx.github.io/PlainDrive/verification.html) / [バージョン履歴（changelog.html）](https://hinatamaxxx.github.io/PlainDrive/changelog.html) / [VERIFY.md](https://github.com/hinatamaxxx/PlainDrive/blob/main/VERIFY.md) / [CHANGELOG.md](https://github.com/hinatamaxxx/PlainDrive/blob/main/CHANGELOG.md)
 
 ---
 

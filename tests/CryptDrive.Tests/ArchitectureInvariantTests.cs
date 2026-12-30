@@ -548,13 +548,14 @@ public sealed class ArchitectureInvariantTests
         RegexOptions.CultureInvariant);
 
     private static readonly Regex SisterSharingUiText = new(
-        @"^(?:この PC で設定済みの )?CryptDrive の\s*(?:Google ドライブ接続キー|接続キー|設定済み接続キー|キー)",
+        @"(?:^(?:この PC で設定済みの )?CryptDrive の\s*(?:Google ドライブ接続キー|接続キー|設定済み接続キー|キー)|姉妹アプリ（CryptDrive）)",
         RegexOptions.CultureInvariant);
 
     /// <summary>
     /// 100% PlainDrive isolation invariant: NO string literal in <c>src\CryptDrive</c> may contain
     /// <c>CryptDrive</c>, <c>cryptdrive</c>, <c>CRYPTDRIVE_</c>, <c>vault.cryptomator</c>, or <c>masterkey.cryptomator</c>,
-    /// except for the explicit read-only sister-app OAuth client sharing constants in <c>AppBrand.cs</c> and its Japanese UI copy.
+    /// except for the explicit read-only sister-app OAuth client sharing constants in <c>AppBrand.cs</c>,
+    /// the sister-app OAuth UI copy / dev preview synthetic descriptor, and the unified OAuth setup prompts in <c>Google/GoogleApiSetupGuide.cs</c>.
     /// </summary>
     internal static IEnumerable<string> NoCryptDriveIsolationLeaks(string file, string code)
     {
@@ -563,6 +564,16 @@ public sealed class ArchitectureInvariantTests
         {
             if (IsolationLeakPattern.Match(text) is not { Success: true } match) continue;
             var lineNumber = LineOf(code, offset);
+            if (match.Value is "CryptDrive" or "cryptdrive")
+            {
+                if (file == "Google/GoogleApiSetupGuide.cs"
+                    && !text.Contains("cryptdrive://", StringComparison.OrdinalIgnoreCase)
+                    && !text.Contains("CRYPTDRIVE_", StringComparison.Ordinal))
+                    continue;
+                if (file == "Google/GoogleAuth.cs"
+                    && (text == "<dev-preview>/CryptDrive/google-client.json" || text == "cryptdrive-plaindrive-demo"))
+                    continue;
+            }
             if (match.Value == "CryptDrive")
             {
                 if (file == "AppBrand.cs" && lineNumber >= 1 && lineNumber <= lines.Length
@@ -1338,14 +1349,14 @@ public sealed class ArchitectureInvariantTests
         if (syncScript is not null)
         {
             if (!syncScript.Contains("ai-factory\\formal", StringComparison.Ordinal)
-                || !syncScript.Contains("exportedLeanCount -lt 13", StringComparison.Ordinal)
+                || !syncScript.Contains("exportedLeanCount -lt 11", StringComparison.Ordinal)
                 || !syncScript.Contains("formal\\golden-vectors.json", StringComparison.Ordinal)
                 || !syncScript.Contains("gh run watch", StringComparison.Ordinal)
                 || !syncScript.Contains("GOLDEN_VECTORS_PARITY_PASS", StringComparison.Ordinal)
                 || !syncScript.Contains("LEAN_KERNEL_AUDIT_PASS", StringComparison.Ordinal)
                 || !syncScript.Contains("select(.conclusion != \"success\")", StringComparison.Ordinal))
             {
-                issues.Add("Sync-PublicRepository.ps1 must fail-closed on >=13 formal/*.lean + golden-vectors.json export and verify LEAN_KERNEL_AUDIT_PASS + GOLDEN_VECTORS_PARITY_PASS + CI steps");
+                issues.Add("Sync-PublicRepository.ps1 must fail-closed on >=11 formal/*.lean + golden-vectors.json export and verify LEAN_KERNEL_AUDIT_PASS + GOLDEN_VECTORS_PARITY_PASS + CI steps");
             }
             var enableActionsIdx = syncScript.IndexOf("actions/permissions", StringComparison.Ordinal);
             var pushMainIdx = syncScript.IndexOf("push origin main", StringComparison.Ordinal);
@@ -1359,8 +1370,8 @@ public sealed class ArchitectureInvariantTests
 
         if (isExportedPublicTree)
         {
-            if (formalLeanCount < 13)
-                issues.Add($"exported public tree must bundle >= 13 formal/*.lean modules (found {formalLeanCount})");
+            if (formalLeanCount < 11)
+                issues.Add($"exported public tree must bundle >= 11 formal/*.lean modules (found {formalLeanCount})");
             if (!hasGoldenVectors)
                 issues.Add("exported public tree is missing formal/golden-vectors.json");
             if (!hasTheoremStatements)
@@ -1383,8 +1394,8 @@ public sealed class ArchitectureInvariantTests
         var verifyMd = File.Exists(verifyMdPath) ? File.ReadAllText(verifyMdPath) : null;
         var syncScript = File.Exists(syncScriptPath) ? File.ReadAllText(syncScriptPath) : null;
 
-        Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 13, true, true));
-        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 13, true, true));
+        Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 11, true, true));
+        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 11, true, true));
         Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript, isExportedPublicTree: true, formalLeanCount: 0, hasGoldenVectors: false, hasTheoremStatements: false));
 
         var formalDir = Path.Combine(repoRoot, "formal");

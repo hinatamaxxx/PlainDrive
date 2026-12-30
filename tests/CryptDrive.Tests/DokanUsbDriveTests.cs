@@ -322,6 +322,149 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
         }
     }
 
+    [Fact]
+    public void ApplyDevLaunchFlags_dev_sandbox_sets_dev_profile_only_in_non_store_dev_build()
+    {
+        var previousSandbox = Environment.GetEnvironmentVariable(Program.SandboxDirVariable);
+        var previousDev = Environment.GetEnvironmentVariable(AppBrand.DevModeEnvVar);
+        var expectedDevProfile = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "PlainDrive-DevProfile");
+        try
+        {
+            // Store build / Store identity: strips --dev-sandbox and never sets SandboxDirVariable.
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, null);
+            Environment.SetEnvironmentVariable(AppBrand.DevModeEnvVar, null);
+            Assert.Equal(["gui"], Program.ApplyDevLaunchFlags(["gui", "--dev-sandbox"], hasStoreIdentity: true, storeBuild: false));
+            Assert.Null(Environment.GetEnvironmentVariable(Program.SandboxDirVariable));
+            Assert.Null(Environment.GetEnvironmentVariable(AppBrand.DevModeEnvVar));
+
+            Assert.Equal(["gui"], Program.ApplyDevLaunchFlags(["gui", "--dev-sandbox"], hasStoreIdentity: false, storeBuild: true));
+            Assert.Null(Environment.GetEnvironmentVariable(Program.SandboxDirVariable));
+            Assert.Null(Environment.GetEnvironmentVariable(AppBrand.DevModeEnvVar));
+
+            // Non-Store dev build: strips --dev-sandbox and points SandboxDirVariable to %LOCALAPPDATA%\PlainDrive-DevProfile.
+            Assert.Equal(["gui"], Program.ApplyDevLaunchFlags(["gui", "--dev-sandbox"], hasStoreIdentity: false, storeBuild: false));
+            Assert.Equal(expectedDevProfile, Environment.GetEnvironmentVariable(Program.SandboxDirVariable));
+            Assert.True(Directory.Exists(expectedDevProfile));
+            Assert.Equal("1", Environment.GetEnvironmentVariable(AppBrand.DevModeEnvVar));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(Program.SandboxDirVariable, previousSandbox);
+            Environment.SetEnvironmentVariable(AppBrand.DevModeEnvVar, previousDev);
+        }
+    }
+
+    [Fact]
+    public async Task Synthetic_volume_icon_files_are_readable_and_exact_findable_without_appearing_in_wildcard_listings()
+    {
+        var (backend, _) = CreateTestBackend();
+        await using (backend)
+        {
+            using (var ms = new MemoryStream(Encoding.UTF8.GetBytes("hello")))
+                await backend.PutFileAsync("hello.txt", ms);
+
+            using var cts = new CancellationTokenSource();
+            using var ops = new VaultDokanOperations(backend, "IconTestVault", cts.Token);
+
+            // 1. Prime root cache; wildcard listings must omit both synthetic files completely.
+            var rootInfo = new FakeFileInfo { IsDirectory = true };
+            Assert.Equal(DokanResult.Success, ops.CreateFile("\\", DokanFileAccess.ReadData, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Directory, rootInfo));
+            Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out var wildcardAll, rootInfo));
+            Assert.DoesNotContain(wildcardAll, e => e.FileName.Equals("autorun.inf", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(wildcardAll, e => e.FileName.Equals(".plaindrive-volume.ico", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(wildcardAll, e => e.FileName == "hello.txt");
+
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern("\\", "*.*", out var wildcardDot, rootInfo));
+            Assert.DoesNotContain(wildcardDot, e => e.FileName.Equals("autorun.inf", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(wildcardDot, e => e.FileName.Equals(".plaindrive-volume.ico", StringComparison.OrdinalIgnoreCase));
+
+            var callsAfterRoot = ops.DirectoryListCalls;
+            var expectedAttrs = FileAttributes.ReadOnly | FileAttributes.Hidden | FileAttributes.System;
+            var expectedAutorun = Encoding.ASCII.GetBytes("[autorun]\r\nicon=.plaindrive-volume.ico,0\r\n");
+            var expectedIcon = AppIcon.ReadIconBytes();
+            Assert.True(expectedIcon.Length > 22);
+            // Valid ICO header: reserved=0x0000, type=0x0001 (icon).
+            Assert.Equal(0, expectedIcon[0]);
+            Assert.Equal(0, expectedIcon[1]);
+            Assert.Equal(1, expectedIcon[2]);
+            Assert.Equal(0, expectedIcon[3]);
+
+            // 2. Exact-name FindFilesWithPattern on root returns each synthetic file with expected attributes and length.
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern("\\", "AUTORUN.INF", out var autorunMatch, rootInfo));
+            var autorunEntry = Assert.Single(autorunMatch);
+            Assert.Equal("autorun.inf", autorunEntry.FileName);
+            Assert.Equal(expectedAttrs, autorunEntry.Attributes);
+            Assert.Equal(expectedAutorun.Length, autorunEntry.Length);
+
+            Assert.Equal(DokanResult.Success, ops.FindFilesWithPattern("\\", ".plaindrive-volume.ico", out var iconMatch, rootInfo));
+            var iconEntry = Assert.Single(iconMatch);
+            Assert.Equal(".plaindrive-volume.ico", iconEntry.FileName);
+            Assert.Equal(expectedAttrs, iconEntry.Attributes);
+            Assert.Equal(expectedIcon.Length, iconEntry.Length);
+
+            ops.Cleanup("\\", rootInfo);
+            ops.CloseFile("\\", rootInfo);
+
+            // 3. Direct read-only CreateFile + GetFileInformation + ReadFile + Cleanup/CloseFile for both files (0 extra Drive list calls).
+            var autorunInfo = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile("\\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, autorunInfo));
+            Assert.Equal(DokanResult.Success, ops.GetFileInformation("\\autorun.inf", out var autorunFileInfo, autorunInfo));
+            Assert.Equal(expectedAttrs, autorunFileInfo.Attributes);
+            Assert.Equal(expectedAutorun.Length, autorunFileInfo.Length);
+            var autorunBuf = new byte[expectedAutorun.Length + 16];
+            Assert.Equal(DokanResult.Success, ops.ReadFile("\\autorun.inf", autorunBuf, out var autorunRead, 0, autorunInfo));
+            Assert.Equal(expectedAutorun.Length, autorunRead);
+            Assert.Equal(expectedAutorun, autorunBuf[..autorunRead]);
+            // Mutating operations on synthetic handle must be denied.
+            Assert.Equal(DokanResult.AccessDenied, ops.WriteFile("\\autorun.inf", [1, 2], out _, 0, autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.DeleteFile("\\autorun.inf", autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.MoveFile("\\autorun.inf", "\\other.inf", replace: false, autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.SetEndOfFile("\\autorun.inf", 0, autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.SetAllocationSize("\\autorun.inf", 0, autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.SetFileAttributes("\\autorun.inf", FileAttributes.Normal, autorunInfo));
+            Assert.Equal(DokanResult.AccessDenied, ops.SetFileTime("\\autorun.inf", DateTime.UtcNow, null, null, autorunInfo));
+            ops.Cleanup("\\autorun.inf", autorunInfo);
+            ops.CloseFile("\\autorun.inf", autorunInfo);
+
+            var iconInfo = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile("\\.plaindrive-volume.ico", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, iconInfo));
+            Assert.Equal(DokanResult.Success, ops.GetFileInformation("\\.plaindrive-volume.ico", out var iconFileInfo, iconInfo));
+            Assert.Equal(expectedAttrs, iconFileInfo.Attributes);
+            Assert.Equal(expectedIcon.Length, iconFileInfo.Length);
+            var iconBuf = new byte[expectedIcon.Length];
+            Assert.Equal(DokanResult.Success, ops.ReadFile("\\.plaindrive-volume.ico", iconBuf, out var iconRead, 0, iconInfo));
+            Assert.Equal(expectedIcon.Length, iconRead);
+            Assert.Equal(expectedIcon, iconBuf);
+            ops.Cleanup("\\.plaindrive-volume.ico", iconInfo);
+            ops.CloseFile("\\.plaindrive-volume.ico", iconInfo);
+
+            // 4. Write/create/overwrite/delete-on-close CreateFile returns AccessDenied; CreateNew returns ObjectNameCollision.
+            Assert.Equal(NtStatus.ObjectNameCollision, ops.CreateFile("\\autorun.inf", DokanFileAccess.GenericWrite, FileShare.None, FileMode.CreateNew, FileOptions.None, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile("\\autorun.inf", DokanFileAccess.WriteData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile("\\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Create, FileOptions.None, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile("\\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Truncate, FileOptions.None, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile("\\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.DeleteOnClose, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(DokanResult.AccessDenied, ops.CreateFile("\\.plaindrive-volume.ico", DokanFileAccess.Delete, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, new FakeFileInfo()));
+            Assert.Equal(callsAfterRoot, ops.DirectoryListCalls);
+
+            // 5. Real user file named autorun.inf in root takes precedence over synthetic file.
+            var realAutorun = Encoding.UTF8.GetBytes("[autorun]\r\nlabel=MyRealUserAutorun\r\n");
+            using (var ms = new MemoryStream(realAutorun))
+                await backend.PutFileAsync("autorun.inf", ms);
+            ops.InvalidateAllDirectories();
+
+            var realInfo = new FakeFileInfo();
+            Assert.Equal(DokanResult.Success, ops.CreateFile("\\autorun.inf", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, realInfo));
+            var realBuf = new byte[realAutorun.Length + 16];
+            Assert.Equal(DokanResult.Success, ops.ReadFile("\\autorun.inf", realBuf, out var realRead, 0, realInfo));
+            Assert.Equal(realAutorun, realBuf[..realRead]);
+            ops.Cleanup("\\autorun.inf", realInfo);
+            ops.CloseFile("\\autorun.inf", realInfo);
+        }
+    }
+
     // ---------------------------------------------------------------- 2. VaultDokanOperations in-memory against real NativeVaultBackend
 
     [Fact]
@@ -346,7 +489,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             Assert.Equal(DokanResult.Success, ops.GetDiskFreeSpace(out var freeAvail, out var totalBytes, out var totalFree, new FakeFileInfo()));
             Assert.True(totalBytes > 0 && freeAvail > 0 && totalFree > 0);
 
-            // Prime root cache and verify missing paths (desktop.ini, Thumbs.db, autorun.inf) are rejected with 0 extra Drive API calls.
+            // Prime root cache and verify missing paths (desktop.ini, Thumbs.db, missing.txt) are rejected with 0 extra Drive API calls.
             var rootInfo = new FakeFileInfo { IsDirectory = true };
             Assert.Equal(DokanResult.Success, ops.CreateFile("\\", DokanFileAccess.ReadData, FileShare.ReadWrite, FileMode.Open, FileOptions.None, FileAttributes.Directory, rootInfo));
             Assert.Equal(DokanResult.Success, ops.FindFiles("\\", out var rootEntries, rootInfo));
@@ -355,7 +498,7 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             ops.CloseFile("\\", rootInfo);
 
             var callsAfterRoot = ops.DirectoryListCalls;
-            foreach (var missing in new[] { "\\desktop.ini", "\\Thumbs.db", "\\autorun.inf", "\\missing.txt" })
+            foreach (var missing in new[] { "\\desktop.ini", "\\Thumbs.db", "\\missing.txt" })
             {
                 var probe = new FakeFileInfo();
                 Assert.Equal(DokanResult.FileNotFound, ops.CreateFile(missing, DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, probe));
