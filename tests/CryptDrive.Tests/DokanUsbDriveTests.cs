@@ -1457,18 +1457,62 @@ public sealed class DokanUsbDriveTests(Xunit.Abstractions.ITestOutputHelper outp
             var info = new FakeFileInfo();
             Assert.Equal(DokanResult.Success, ops.CreateFile("\\video.mp4", DokanFileAccess.ReadData, FileShare.Read, FileMode.Open, FileOptions.None, FileAttributes.Normal, info));
 
+            // Use 16 dedicated OS threads with readiness + slice-0 head-start barriers so 2-vCPU CI runners
+            // exercise genuine 16-way concurrent reads rather than .NET ThreadPool LIFO reverse serialization.
+            using var ready = new CountdownEvent(concurrentSlices);
+            using var slice0Gate = new ManualResetEventSlim(false);
             using var startGate = new ManualResetEventSlim(false);
-            var tasks = Enumerable.Range(0, concurrentSlices).Select(index => Task.Run(() =>
+            var results = new (int Index, NtStatus Status, int Read, byte[] Data)[concurrentSlices];
+            var errors = new Exception?[concurrentSlices];
+            var threads = new Thread[concurrentSlices];
+            for (var i = 0; i < concurrentSlices; i++)
             {
-                startGate.Wait(cts.Token);
-                var buf = new byte[sliceSize];
-                var offset = (long)index * sliceSize;
-                var status = ops.ReadFile("\\video.mp4", buf, out var read, offset, info);
-                return (Index: index, Status: status, Read: read, Data: buf);
-            })).ToArray();
+                var index = i;
+                var thread = new Thread(() =>
+                {
+                    try
+                    {
+                        ready.Signal();
+                        if (index == 0)
+                        {
+                            slice0Gate.Wait(cts.Token);
+                            startGate.Set();
+                        }
+                        else
+                        {
+                            startGate.Wait(cts.Token);
+                        }
+                        var buf = new byte[sliceSize];
+                        var offset = (long)index * sliceSize;
+                        var status = ops.ReadFile("\\video.mp4", buf, out var read, offset, info);
+                        results[index] = (Index: index, Status: status, Read: read, Data: buf);
+                    }
+                    catch (Exception ex)
+                    {
+                        errors[index] = ex;
+                    }
+                })
+                {
+                    IsBackground = true,
+                    Name = $"DokanReadCoalesce-{index}"
+                };
+                threads[index] = thread;
+                thread.Start();
+            }
 
-            startGate.Set();
-            var results = await Task.WhenAll(tasks);
+            try
+            {
+                ready.Wait(cts.Token);
+                slice0Gate.Set();
+                foreach (var thread in threads) thread.Join();
+            }
+            finally
+            {
+                startGate.Set();
+            }
+
+            foreach (var err in errors)
+                if (err is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(err).Throw();
 
             foreach (var r in results)
             {

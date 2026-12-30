@@ -1309,6 +1309,10 @@ public sealed class ArchitectureInvariantTests
             issues.Add("verify.yml must enforce read-only 'permissions: contents: read'");
         if (Regex.IsMatch(verifyYml, @"(?i)(contents\s*:\s*write|gh\s+release|action-gh-release|upload-artifact|Pack-StoreMsix)"))
             issues.Add("verify.yml must never contain write permissions or release/artifact upload steps");
+        if (Regex.IsMatch(verifyYml, @"actions/(checkout|setup-dotnet|upload-artifact|download-artifact|cache|github-script)@v[1-4]\b", RegexOptions.IgnoreCase))
+            issues.Add("verify.yml must never reference deprecated Node 16/20 GitHub Action majors (@v1..@v4); use Node 24+ majors");
+        if (!verifyYml.Contains("/warnaserror", StringComparison.Ordinal))
+            issues.Add("verify.yml must enforce /warnaserror on dotnet build");
         var longpathsIdx = verifyYml.IndexOf("core.longpaths true", StringComparison.Ordinal);
         var checkoutIdx = verifyYml.IndexOf("actions/checkout@", StringComparison.Ordinal);
         if (longpathsIdx < 0 || checkoutIdx < 0 || longpathsIdx > checkoutIdx)
@@ -1366,6 +1370,17 @@ public sealed class ArchitectureInvariantTests
                 issues.Add("Sync-PublicRepository.ps1 must enable GitHub Actions permissions BEFORE 'push origin main'");
             if (watchCiIdx < 0 || pushTagIdx < 0 || watchCiIdx > pushTagIdx)
                 issues.Add("Sync-PublicRepository.ps1 must verify Public CI (gh run watch) BEFORE creating/pushing the release tag");
+
+            var checkRunsIdx = syncScript.IndexOf("check-runs/", StringComparison.Ordinal);
+            var annotationsIdx = syncScript.IndexOf("/annotations", StringComparison.Ordinal);
+            var logWarningIdx = syncScript.IndexOf("##[warning]", StringComparison.Ordinal);
+            var deprecationIdx = syncScript.IndexOf("DeprecationWarning", StringComparison.Ordinal);
+            var dependabotAlertsIdx = syncScript.IndexOf("dependabot/alerts?state=open", StringComparison.Ordinal);
+            var secretAlertsIdx = syncScript.IndexOf("secret-scanning/alerts?state=open", StringComparison.Ordinal);
+            if (checkRunsIdx < 0 || annotationsIdx < 0 || logWarningIdx < 0 || deprecationIdx < 0 || dependabotAlertsIdx < 0 || secretAlertsIdx < 0)
+                issues.Add("Sync-PublicRepository.ps1 must enforce Fail-Closed zero-annotation (check-runs/*/annotations), zero-warning (##[warning] / DeprecationWarning), and zero open Dependabot/Secret-Scanning alert gates");
+            else if (pushTagIdx >= 0 && (checkRunsIdx > pushTagIdx || annotationsIdx > pushTagIdx || logWarningIdx > pushTagIdx || deprecationIdx > pushTagIdx || dependabotAlertsIdx > pushTagIdx || secretAlertsIdx > pushTagIdx))
+                issues.Add("Sync-PublicRepository.ps1 must execute zero-annotation, zero-warning, and zero open security alert gates BEFORE 'push origin \"refs/tags/$Tag\"'");
         }
 
         if (isExportedPublicTree)
@@ -1396,7 +1411,19 @@ public sealed class ArchitectureInvariantTests
 
         Assert.NotEmpty(PublicVerificationViolations(verifyYml?.Replace("core.longpaths true", ""), verifyMd, syncScript, false, 11, true, true));
         Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "") + "\nif: ${{ hashFiles('formal/VerifyAll.lean') != '' }}", verifyMd, syncScript, false, 11, true, true));
+        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "").Replace("actions/checkout@v7", "actions/checkout@v4"), verifyMd, syncScript, false, 11, true, true));
+        Assert.NotEmpty(PublicVerificationViolations((verifyYml ?? "").Replace("/warnaserror", ""), verifyMd, syncScript, false, 11, true, true));
         Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript, isExportedPublicTree: true, formalLeanCount: 0, hasGoldenVectors: false, hasTheoremStatements: false));
+        var syncScriptWithoutAnnotationsGate = (syncScript
+            ?? "ai-factory\\formal exportedLeanCount -lt 11 formal\\golden-vectors.json actions/permissions push origin main gh run watch LEAN_KERNEL_AUDIT_PASS GOLDEN_VECTORS_PARITY_PASS select(.conclusion != \"success\") ##[warning] DeprecationWarning dependabot/alerts?state=open secret-scanning/alerts?state=open push origin \"refs/tags/$Tag\"")
+            .Replace("check-runs/", "")
+            .Replace("/annotations", "");
+        Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScriptWithoutAnnotationsGate, false, 11, true, true));
+        if (syncScript is not null)
+        {
+            Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript.Replace("##[warning]", ""), false, 11, true, true));
+            Assert.NotEmpty(PublicVerificationViolations(verifyYml, verifyMd, syncScript.Replace("dependabot/alerts?state=open", ""), false, 11, true, true));
+        }
 
         var formalDir = Path.Combine(repoRoot, "formal");
         var leanCount = Directory.Exists(formalDir) ? Directory.GetFiles(formalDir, "*.lean").Length : 0;
